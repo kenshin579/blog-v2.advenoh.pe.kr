@@ -592,7 +592,7 @@ kubectl rollout restart deployment/myapp -n myapp
 
 # 5) 모든 Pod가 새 비밀번호로 붙은 걸 확인한 뒤 옛 비밀번호 폐기
 ALTER USER 'myapp'@'%' DISCARD OLD PASSWORD;</code></pre></div>
-<div class="note">4번은 Deployment에 Reloader 어노테이션(<code>reloader.stakater.com/auto: "true"</code>)을 달아 두면 Secret이 바뀔 때 자동으로 된다. 이 손작업 자체를 없애고 싶으면 Vault Database 엔진의 <b>동적 계정</b>으로 넘어간다. 앱 데이터 보호 페이지에서 다룬 방식이다.</div>
+<div class="note">4번은 Deployment에 Reloader 어노테이션(<code>reloader.stakater.com/auto: "true"</code>)을 달아 두면 Secret이 바뀔 때 자동으로 된다. 이 손작업 자체를 없애고 싶으면 Vault Database 엔진의 <b>동적 계정</b>으로 넘어간다. <a href="/vault로-앱-데이터-지키기/">Vault로 앱 데이터 지키기</a>에서 다룬 방식이다.</div>
 </li>
 </ol>
 </section>

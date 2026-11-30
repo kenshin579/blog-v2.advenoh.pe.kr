@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vault 앱 데이터 보호</title>
+<style>
+/* blog-v2 Bento 테마용 blog.html. embed-blog-html 스킬 템플릿에서 시작했다.
+   원본 의도: 약 상자 라벨. 초록 칸 = Vault가 지키는 영역, 분홍 칸 = 주의할 점.
+   앱 → Transit → MySQL 경로와, 실제로 DB에 저장된 암호문 행을 첫 그림으로 둔다. */
+
+/* ---------- 테마 토큰 (app/globals.css 의 --bento-* 값과 같다) ---------- */
+:root{
+  color-scheme:light;
+  --bg:#F2EFEA;--card:#FFFFFF;--ink:#0F0F0F;--dim:#6B6B6B;
+  --line:rgb(15 15 15/.10);--line-soft:rgb(15 15 15/.06);
+  --accent:#16A968;--accent-ink:#0B7A48;--accent-soft:#CDEFDD;
+  --butter:#F5E6A8;--rose:#F5D5CB;--sage:#D9E4D4;--lavender:#E0D5F0;
+  --code-bg:#0F0F0F;--code-ink:#E8E6E1;--inline-code:rgb(15 15 15/.06);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme=light]){
+    color-scheme:dark;
+    --bg:#161512;--card:#1F1D1A;--ink:#F4F1EA;--dim:#8C857A;
+    --line:rgb(244 241 234/.12);--line-soft:rgb(244 241 234/.07);
+    --accent:#16A968;--accent-ink:#5BD39A;--accent-soft:#164C31;
+    --butter:#4A4220;--rose:#4A2F2F;--sage:#3A4A3A;--lavender:#3A3050;
+    --code-bg:#0B0B0B;--code-ink:#E8E6E1;--inline-code:rgb(255 255 255/.10);
+  }
+}
+:root[data-theme=dark]{
+  color-scheme:dark;
+  --bg:#161512;--card:#1F1D1A;--ink:#F4F1EA;--dim:#8C857A;
+  --line:rgb(244 241 234/.12);--line-soft:rgb(244 241 234/.07);
+  --accent:#16A968;--accent-ink:#5BD39A;--accent-soft:#164C31;
+  --butter:#4A4220;--rose:#4A2F2F;--sage:#3A4A3A;--lavender:#3A3050;
+  --code-bg:#0B0B0B;--code-ink:#E8E6E1;--inline-code:rgb(255 255 255/.10);
+}
+
+/* ---------- 기본 (블로그 .prose-bento 와 같은 타이포그래피) ---------- */
+*{box-sizing:border-box;min-width:0}
+html{background:var(--bg)}
+html[data-framed]{background:transparent}
+body{
+  margin:0 auto;max-width:760px;padding:32px 16px 48px;
+  color:var(--ink);
+  font:17px/1.75 var(--font-sans,"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif);
+  -webkit-font-smoothing:antialiased;overflow-x:clip;
+}
+[data-framed] body{max-width:none;padding:0}
+
+h2,h3{margin:0;color:var(--ink)}
+h2{font-size:1.875rem;font-weight:900;letter-spacing:-.035em;line-height:1.25;margin:0 0 .75rem;text-wrap:balance}
+h3{font-size:1.125rem;font-weight:800;letter-spacing:-.02em;line-height:1.35;margin-bottom:6px}
+p{margin:0 0 1.25rem}
+b,strong{font-weight:700}
+a{color:var(--accent-ink);text-underline-offset:2px;text-decoration-thickness:1px}
+a:hover{text-decoration-thickness:2px}
+ul,ol{padding-left:1.5rem;margin:0 0 1.25rem}
+li{margin-bottom:.5rem}
+li::marker{color:var(--dim)}
+code{font-family:var(--font-mono,"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace);font-size:.875em;padding:.125em .375em;border-radius:4px;background:var(--inline-code);overflow-wrap:anywhere}
+pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 var(--font-mono,"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace)}
+pre code{padding:0;background:none;font-size:inherit}
+
+section+section{margin-top:3.5rem}
+.small{font-size:14px;color:var(--dim);line-height:1.65}
+.mt{margin-top:28px}
+
+/* ---------- 자주 쓰는 블록 ---------- */
+.card{background:var(--card);border-radius:20px;padding:20px}
+.card p,.card li{font-size:15.5px;line-height:1.7}
+.card p:last-child,.card ul:last-child{margin-bottom:0}
+.card ul{margin:6px 0 0;padding-left:20px}
+.note{padding:14px 16px;background:var(--accent-soft);border-radius:14px;font-size:15px;line-height:1.65;margin:12px 0}
+.warn{padding:14px 16px;border-radius:14px;background:var(--rose);font-size:15px;line-height:1.65;margin:12px 0}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.stackv{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+
+/* 표 (블로그 GFM 표) */
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;margin-top:16px;font-size:15px;line-height:1.6}
+thead{border-bottom:2px solid var(--line)}
+th,td{text-align:left;vertical-align:top;padding:10px 10px 10px 0}
+th{font-weight:700;font-size:13px;color:var(--dim)}
+tbody tr{border-bottom:1px solid var(--line-soft)}
+td:first-child{font-weight:700}
+
+/* 코드 블록 + 복사 버튼 */
+.cb{position:relative;margin:8px 0 12px}
+.cb pre{background:var(--code-bg);color:var(--code-ink);border-radius:16px;padding:46px 18px 16px;white-space:pre;overflow-x:auto;overflow-wrap:normal;font-size:13.5px;tab-size:4}
+.copy{position:absolute;top:8px;right:8px;min-height:30px;padding:3px 14px;font:600 13px var(--font-sans,system-ui,sans-serif);border-radius:999px;background:color-mix(in srgb,var(--code-ink) 10%,transparent);color:var(--code-ink);border:1px solid color-mix(in srgb,var(--code-ink) 22%,transparent);cursor:pointer}
+.copy:hover{background:color-mix(in srgb,var(--code-ink) 18%,transparent)}
+.copy:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.fname{font:600 13.5px var(--font-mono,ui-monospace,monospace);color:var(--dim);margin:18px 0 0}
+
+/* ---------- 첫 그림: 앱 → Transit → MySQL ---------- */
+.lede b{color:var(--accent-ink)}
+.box{margin-top:24px;display:grid;gap:12px}
+.flow{display:grid;grid-template-columns:minmax(0,1fr) 56px minmax(0,1.15fr) 56px minmax(0,1fr);align-items:stretch;padding:20px;border-radius:20px;background:var(--accent-soft)}
+.node{background:var(--card);border-radius:14px;padding:14px}
+.node.v{box-shadow:inset 0 0 0 2.5px var(--accent)}
+.node svg{width:30px;height:30px;display:block;margin-bottom:8px;color:var(--ink)}
+.node b{display:block;font-size:15.5px;line-height:1.35}
+.node small{display:block;font-size:13px;color:var(--dim);line-height:1.5;margin-top:4px}
+.node code{font-size:12px}
+.ns{display:block;font:600 12px/1.35 var(--font-mono,ui-monospace,monospace);color:var(--dim);margin-bottom:8px;overflow-wrap:anywhere}
+.arr{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:6px;padding:0 6px;font-size:12px;color:var(--dim);text-align:center;line-height:1.3}
+.arr i{display:block;width:100%;height:2px;background:var(--ink);opacity:.55;position:relative}
+.arr i::after{content:"";position:absolute;right:-1px;top:-5px;border:6px solid transparent;border-left:8px solid var(--ink);border-right:0}
+.arr i.back::after{right:auto;left:-1px;border-left:0;border-right:8px solid var(--ink)}
+.keyin{margin-top:10px;display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:700;color:var(--accent-ink);line-height:1.4}
+.keyin span{flex:none;width:12px;height:12px;background:var(--accent);border-radius:50%;box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 25%,transparent);animation:pulse 2.4s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 8px color-mix(in srgb,var(--accent) 0%,transparent)}}
+@media (prefers-reduced-motion:reduce){.keyin span{animation:none}}
+.dbrow{background:var(--card);border-radius:20px;padding:18px 20px 20px}
+.dbrow h3{font-size:15px;margin-bottom:4px}
+.dbrow table{font:12.5px/1.5 var(--font-mono,ui-monospace,monospace)}
+.dbrow td{white-space:nowrap;font-weight:400}
+.dbrow td.enc{color:var(--accent-ink)}
+.dbrow td.h{color:var(--dim)}
+.cap{font-size:13px;color:var(--dim);margin:8px 0 0;line-height:1.6}
+
+/* ---------- 세 가지 용도 ---------- */
+.tri{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:18px}
+.tri>div{background:var(--card);border-radius:20px;padding:20px}
+.lab{font-size:13px;font-weight:700;color:var(--accent-ink);display:block;margin-bottom:4px}
+.tri p{font-size:15px;line-height:1.7;margin:0}
+.tri .eg{margin-top:10px;font-size:14px;color:var(--dim)}
+
+/* ---------- 클러스터 배치 ---------- */
+.cluster{background:var(--card);border-radius:20px;margin-top:18px;overflow:hidden}
+.cluster-h{padding:12px 18px;font-weight:800;background:var(--accent-soft)}
+.nsgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0}
+.nsgrid>div{padding:16px 18px}
+.nsgrid>div:nth-child(even){border-left:1px solid var(--line)}
+.nsgrid>div:nth-child(n+3){border-top:1px solid var(--line)}
+.nsgrid h3{font:700 14px var(--font-mono,ui-monospace,monospace);margin-bottom:10px;color:var(--accent-ink)}
+.res{list-style:none;padding:0;margin:0;font-size:14px;line-height:1.5}
+.res li{background:var(--bg);border-radius:10px;padding:7px 12px;margin-bottom:6px}
+.res li small{display:block;color:var(--dim);font-size:12.5px}
+.links{list-style:none;padding:0;margin:0;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.links li{padding:12px 18px;margin:0;font-size:14.5px;line-height:1.6;border-bottom:1px solid var(--line-soft)}
+.links li:nth-child(odd){border-right:1px solid var(--line-soft)}
+.links b{color:var(--accent-ink);margin-right:6px;font-size:1.15em}
+.auth2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:10px}
+
+/* ---------- 하지 말 것 ---------- */
+.no{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.no>div{background:var(--rose);border-radius:20px;padding:18px 20px}
+.no p{font-size:15px;line-height:1.7;margin:0}
+
+/* ---------- FAQ ---------- */
+.qa{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;padding:24px 0;border-top:1px solid var(--line)}
+.qa:first-of-type{border-top:0;padding-top:8px}
+.qa h3{font-size:19px;margin-bottom:10px}
+.qa p,.qa li{font-size:16px}
+.reasons{list-style:none;padding:0;margin:0 0 12px}
+.reasons li{border-left:4px solid var(--accent);background:var(--card);border-radius:0 14px 14px 0;padding:12px 16px;margin-bottom:10px;line-height:1.7}
+.reasons li b{display:block;margin-bottom:2px}
+
+.foot{margin-top:3rem;padding-top:16px;border-top:1px solid var(--line)}
+
+@media (max-width:600px){
+  h2{font-size:1.5rem}
+  .grid2,.auth2,.tri,.no,.links,.nsgrid{grid-template-columns:minmax(0,1fr)}
+  .nsgrid>div:nth-child(even){border-left:0}
+  .nsgrid>div+div{border-top:1px solid var(--line)}
+  .links li:nth-child(odd){border-right:0}
+  .flow{grid-template-columns:minmax(0,1fr);padding:16px}
+  .arr{flex-direction:row;padding:10px 0 10px 14px;justify-content:flex-start}
+  .arr i{width:2px;height:28px;flex:none}
+  .arr i::after{right:-5px;top:auto;bottom:-1px;border:6px solid transparent;border-top:8px solid var(--ink);border-bottom:0}
+  .arr i.back{display:none}
+  table{font-size:14px}
+  .stack thead{display:none}
+  .stack tr{display:grid;padding-block:10px}
+  .stack td{display:block;padding:3px 0}
+  .stack td::before{content:attr(data-l);display:block;font-size:12px;font-weight:600;color:var(--dim)}
+  .stack td:first-child{font-size:15px}
+  .stack td:first-child::before{display:none}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-app" viewBox="0 0 32 32"><rect x="4" y="5" width="24" height="22" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M4 11h24" stroke="currentColor" stroke-width="2.5"/><path d="M10 17l3 3-3 3M16 23h6" fill="none" stroke="currentColor" stroke-width="2.2"/></symbol>
+<symbol id="i-vault" viewBox="0 0 32 32"><rect x="3" y="4" width="26" height="22" fill="currentColor"/><circle cx="16" cy="15" r="6" fill="none" style="stroke:var(--card)" stroke-width="2.5"/><path d="M16 9v3M16 18v3M10 15h3M19 15h3" style="stroke:var(--card)" stroke-width="2"/><rect x="6" y="26" width="4" height="3" fill="currentColor"/><rect x="22" y="26" width="4" height="3" fill="currentColor"/></symbol>
+<symbol id="i-db" viewBox="0 0 32 32"><ellipse cx="16" cy="7" rx="11" ry="4" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M5 7v18c0 2.2 4.9 4 11 4s11-1.8 11-4V7M5 16c0 2.2 4.9 4 11 4s11-1.8 11-4" fill="none" stroke="currentColor" stroke-width="2.5"/></symbol>
+</svg>
+
+<section>
+<p class="lede">앱, Vault, MySQL이 모두 같은 쿠버네티스 클러스터에서 Pod로 돈다고 가정한다. 이때 Vault는 앱 Pod가 MySQL에 접속하는 <b>계정을 그때그때 발급</b>하고, 앱이 DB에 쓰는 <b>민감한 컬럼을 암호화</b>해 준다. 앱은 별도 비밀번호 없이 자기 <b>ServiceAccount</b>로 Vault에 로그인한다.</p>
+<div class="box" role="img" aria-label="앱이 Vault Transit으로 암호화한 뒤 암호문을 MySQL에 저장하는 흐름">
+<div class="flow">
+<div class="node"><span class="ns">ns: myapp</span><svg><use href="#i-app"/></svg><b>앱 Pod</b><small>SA <code>myapp</code> 토큰으로 Vault 로그인 후 평문을 보냄</small></div>
+<div class="arr"><span>평문</span><i></i><i class="back"></i><span>암호문</span></div>
+<div class="node v"><span class="ns">ns: vault · vault.vault.svc:8200</span><svg><use href="#i-vault"/></svg><b>Vault Transit 엔진</b><small><code>transit/encrypt/app-pii</code>로 암호화. 데이터는 저장하지 않음</small><div class="keyin"><span></span>암호화 키는 Vault 밖으로 나가지 않음</div></div>
+<div class="arr"><span>암호문 저장</span><i></i></div>
+<div class="node"><span class="ns">ns: db · mysql.db.svc:3306</span><svg><use href="#i-db"/></svg><b>MySQL StatefulSet</b><small>암호문과 검색용 HMAC만 저장. 평문은 어디에도 없음</small></div>
+</div>
+<div class="dbrow">
+<h3>users 테이블에 실제로 저장되는 모습</h3>
+<div class="scroll">
+<table>
+<thead><tr><th>id</th><th>name</th><th>phone_enc</th><th>phone_hmac</th></tr></thead>
+<tbody>
+<tr><td>1042</td><td>김민수</td><td class="enc">vault:v1:8SDd3WHDOjf7mq69CyCqYjBX…</td><td class="h">vault:v1:hmac-sha2-256:Ck9b2…</td></tr>
+<tr><td>1043</td><td>이서연</td><td class="enc">vault:v2:Qm9vR3Vsa2dXbnZ1Y2l5TmVv…</td><td class="h">vault:v1:hmac-sha2-256:5Tz0q…</td></tr>
+</tbody>
+</table>
+</div>
+<p class="cap">예시 데이터다. <code>v1</code>, <code>v2</code>는 암호화에 쓴 키 버전이다. 키를 교체해도 이전 버전 데이터는 그대로 복호화된다.</p>
+</div>
+</div>
+</section>
+
+<section>
+<h2 id="kinds">Vault가 앱을 돕는 방식은 세 가지다</h2>
+<p>셋 다 Vault 안에 있지만 해결하는 문제가 다르다. 앞의 <a href="/sealed-secrets에서-vault로-옮기기/">이전 가이드</a>에서 다룬 건 첫 번째다.</p>
+<div class="tri">
+<div><span class="lab">KV 엔진</span><h3>설정값 보관</h3><p>DB 비밀번호, API 키, 토큰을 저장하고 ESO나 앱이 읽어 간다. 값은 사람이 넣고 사람이 바꾼다.</p><p class="eg">예: <code>secret/myapp/db</code></p></div>
+<div><span class="lab">Database 엔진</span><h3>DB 계정 즉석 발급</h3><p>요청할 때마다 Vault가 MySQL에 계정을 만들어 주고, 유효기간이 끝나면 직접 지운다. 오래 사는 비밀번호가 사라진다.</p><p class="eg">예: <code>database/creds/myapp</code></p></div>
+<div><span class="lab">Transit 엔진</span><h3>데이터 암호화</h3><p>앱이 평문을 보내면 암호문을 돌려준다. 앱이 DB에 쓰는 전화번호, 주민번호, 외부 서비스 토큰 같은 값을 보호한다.</p><p class="eg">예: <code>transit/encrypt/app-pii</code></p></div>
+</div>
+</section>
+
+<section>
+<h2 id="k8s">클러스터 안 배치: 네임스페이스 넷, 연결 넷</h2>
+<p>이 글의 모든 예시는 아래 배치를 기준으로 한다. 이름은 바꿔도 되지만, Vault 정책과 kubernetes role이 <b>네임스페이스와 ServiceAccount 이름</b>에 묶인다는 점을 기억해 둔다.</p>
+<div class="cluster">
+<div class="cluster-h">Kubernetes 클러스터</div>
+<div class="nsgrid">
+<div><h3>ns: myapp</h3><ul class="res"><li>Deployment <b>myapp</b><small>serviceAccountName: myapp</small></li><li>ServiceAccount <b>myapp</b><small>Vault 로그인 신원</small></li><li>Secret <b>mysql-creds</b><small>ESO가 만든 동적 DB 계정</small></li></ul></div>
+<div><h3>ns: vault</h3><ul class="res"><li>StatefulSet <b>vault</b><small>vault-0~2, Raft 스토리지 (HA)</small></li><li>Service <b>vault</b><small>:8200</small></li><li>NetworkPolicy<small>myapp, external-secrets만 허용</small></li></ul></div>
+<div><h3>ns: external-secrets</h3><ul class="res"><li>Deployment <b>external-secrets</b><small>ESO 컨트롤러</small></li><li>Deployment <b>reloader</b><small>Secret 변경 시 앱 재시작 (선택)</small></li></ul></div>
+<div><h3>ns: db</h3><ul class="res"><li>StatefulSet <b>mysql</b><small>PVC에 데이터</small></li><li>Service <b>mysql</b><small>:3306</small></li><li>MySQL 계정 <b>vault-admin</b><small>Vault만 비밀번호를 앎</small></li></ul></div>
+</div>
+<ol class="links">
+<li><b>①</b>myapp Pod → vault:8200 · SA 토큰으로 로그인, Transit 암호화·복호화</li>
+<li><b>②</b>ESO → vault:8200 · myapp SA로 로그인해 동적 계정 받아 Secret 생성</li>
+<li><b>③</b>myapp Pod → mysql:3306 · Secret의 임시 계정으로 접속</li>
+<li><b>④</b>Vault → mysql:3306 · vault-admin으로 임시 계정 생성·삭제</li>
+</ol>
+</div>
+
+<h3 class="mt">앱 Deployment 기본 골격</h3>
+<p>핵심은 <code>serviceAccountName</code>이다. 쿠버네티스가 이 SA의 토큰을 Pod 안에 자동으로 마운트하고, 앱은 그 토큰을 Vault에 내밀어 로그인한다. 별도 Vault 비밀번호를 Pod에 넣을 필요가 없다.</p>
+<div class="cb"><pre><code>apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: myapp
+  namespace: myapp
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: myapp
+  namespace: myapp
+  annotations:
+    reloader.stakater.com/auto: "true"   # Secret 바뀌면 롤링 재시작
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: myapp } }
+  template:
+    metadata:
+      labels: { app: myapp }
+    spec:
+      serviceAccountName: myapp
+      containers:
+        - name: app
+          image: registry.example.com/myapp:1.4.0
+          env:
+            - name: VAULT_ADDR
+              value: http://vault.vault.svc:8200
+            - name: VAULT_ROLE
+              value: myapp
+            - name: TRANSIT_KEY
+              value: app-pii
+          envFrom:
+            - secretRef: { name: mysql-creds }  # username, password
+          readinessProbe:
+            httpGet: { path: /ready, port: 8080 }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8080 }
+            periodSeconds: 20</code></pre></div>
+
+<h3 class="mt">Vault 접근을 네트워크로도 좁히기</h3>
+<p>Vault 포트에 닿을 수 있는 네임스페이스를 정해 두면, 다른 Pod가 털려도 Vault까지 바로 가지 못한다. 단, NetworkPolicy는 <b>CNI가 지원해야 실제로 적용된다</b>. Calico, Cilium 등은 지원하고, Flannel 단독 구성은 정책을 만들어도 무시된다. EKS·GKE·AKS는 네트워크 정책 기능을 켜야 하는 경우가 있다.</p>
+<div class="cb"><pre><code>apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: vault-ingress
+  namespace: vault
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: vault }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchExpressions:
+              - key: kubernetes.io/metadata.name
+                operator: In
+                values: [myapp, external-secrets, vault]
+      ports:
+        - port: 8200</code></pre></div>
+<p class="small">UI용 port-forward는 kubelet을 거쳐 Pod에 직접 붙기 때문에 이 정책의 영향을 받지 않는다. 새 앱을 추가할 때마다 <code>values</code>에 네임스페이스를 넣는다.</p>
+
+<h3 class="mt">앱이 Vault 토큰을 다루는 두 가지 방식</h3>
+<div class="auth2">
+<div class="card"><h3>A. 앱이 직접 로그인</h3><p>SDK나 HTTP로 <code>auth/kubernetes/login</code>을 부르고 토큰 갱신도 앱이 한다. 사이드카가 없어 가볍다. 아래 Transit 코드 예시가 이 방식이다.</p></div>
+<div class="card"><h3>B. Vault Agent 사이드카</h3><p>Agent Injector를 켜고 Pod에 어노테이션을 달면 사이드카가 로그인·갱신을 대신하고, 앱은 토큰 없이 <code>localhost:8200</code>을 부른다. 앱 코드는 단순해지지만 Pod마다 컨테이너가 하나 늘고, 이전 가이드에서 끈 injector를 다시 켜야 한다.</p></div>
+</div>
+</section>
+
+<section>
+<h2 id="dynamic">동적 MySQL 계정: 비밀번호가 새도 한 시간이면 끝</h2>
+<p>Vault에 관리용 MySQL 계정 하나를 맡겨 두면, 앱이 요청할 때마다 권한이 제한된 계정을 새로 만들어 준다. 계정은 TTL이 지나면 Vault가 <code>DROP USER</code>로 지운다.</p>
+<div class="cb"><pre><code>vault secrets enable database
+
+vault write database/config/mysql \
+  plugin_name=mysql-database-plugin \
+  connection_url="{{username}}:{{password}}@tcp(mysql.db.svc:3306)/" \
+  allowed_roles="myapp" \
+  username="vault-admin" password="초기비밀번호"
+
+# 관리 계정 비밀번호를 Vault만 아는 값으로 교체
+vault write -f database/rotate-root/mysql</code></pre></div>
+<div class="cb"><pre><code>vault write database/roles/myapp \
+  db_name=mysql \
+  creation_statements="CREATE USER '{{name}}'@'%' IDENTIFIED BY '{{password}}'; \
+    GRANT SELECT, INSERT, UPDATE, DELETE ON myapp.* TO '{{name}}'@'%';" \
+  default_ttl=1h max_ttl=24h
+
+vault read database/creds/myapp   # 새 username/password가 나옴</code></pre></div>
+
+<h3 class="mt">myapp Pod에 계정 전달하기 (ESO 생성기)</h3>
+<p>ESO의 <code>VaultDynamicSecret</code> 생성기가 myapp SA로 Vault에 로그인해 새 계정을 받고, <code>mysql-creds</code> Secret을 만든다. 앱은 <code>envFrom</code>으로 username과 password를 읽기만 하면 된다.</p>
+<div class="cb"><pre><code># Vault 쪽: myapp SA가 DB 계정만 받을 수 있게
+vault policy write myapp-db - &lt;&lt;'EOF'
+path "database/creds/myapp" { capabilities = ["read"] }
+EOF
+vault write auth/kubernetes/role/myapp-db \
+  bound_service_account_names=myapp \
+  bound_service_account_namespaces=myapp \
+  policies=myapp-db ttl=15m</code></pre></div>
+<div class="cb"><pre><code>apiVersion: generators.external-secrets.io/v1alpha1
+kind: VaultDynamicSecret
+metadata:
+  name: mysql-creds
+  namespace: myapp
+spec:
+  method: GET
+  path: database/creds/myapp
+  provider:
+    server: http://vault.vault.svc:8200
+    auth:
+      kubernetes:
+        mountPath: kubernetes
+        role: myapp-db
+        serviceAccountRef:
+          name: myapp
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: mysql-creds
+  namespace: myapp
+spec:
+  refreshInterval: 30m        # default_ttl(1h)보다 짧게
+  target:
+    name: mysql-creds
+  dataFrom:
+    - sourceRef:
+        generatorRef:
+          apiVersion: generators.external-secrets.io/v1alpha1
+          kind: VaultDynamicSecret
+          name: mysql-creds</code></pre></div>
+<div class="warn"><b>커넥션 풀 주의.</b> 30분마다 Secret이 새 계정으로 바뀌어도, 떠 있는 Pod는 환경변수로 받은 옛 계정을 계속 쓴다. 옛 계정은 1시간 TTL이 끝나면 Vault가 지운다. 그래서 위 Deployment에 <b>Reloader</b> 어노테이션을 달아 Secret이 바뀔 때마다 롤링 재시작되게 한다. refreshInterval &lt; default_ttl을 지키면 재시작이 끝날 때까지 옛 계정이 살아 있다.</div>
+<p class="small">30분마다 재시작이 부담스러우면 TTL을 24시간 단위로 늘리거나, Vault Secrets Operator의 롤아웃 재시작 기능이나 앱이 직접 lease를 갱신하는 방식을 쓴다.</p>
+<p class="small">MySQL 5.7 미만처럼 사용자명이 16자로 제한된 버전은 <code>mysql-legacy-database-plugin</code>을 쓴다.</p>
+</section>
+
+<section>
+<h2 id="transit">Transit 암호화: 키를 Vault에 맡기고 암호문만 DB에</h2>
+<h3>키 만들고 암호화·복호화</h3>
+<div class="cb"><pre><code>vault secrets enable transit
+vault write -f transit/keys/app-pii
+
+# 평문은 base64로 보낸다
+vault write transit/encrypt/app-pii \
+  plaintext=$(echo -n "010-1234-5678" | base64)
+# → ciphertext: vault:v1:8SDd3WHDOjf7mq69...
+
+vault write transit/decrypt/app-pii \
+  ciphertext="vault:v1:8SDd3WHDOjf7mq69..."
+# → plaintext: MDEwLTEyMzQtNTY3OA== (base64)</code></pre></div>
+
+<h3 class="mt">앱 전용 정책</h3>
+<p>앱 Pod의 ServiceAccount에 kubernetes 인증 role을 만들고, 이 키의 암호화·복호화·HMAC만 허용한다.</p>
+<div class="cb"><pre><code>vault policy write myapp-transit - &lt;&lt;'EOF'
+path "transit/encrypt/app-pii" { capabilities = ["update"] }
+path "transit/decrypt/app-pii" { capabilities = ["update"] }
+path "transit/hmac/app-pii"    { capabilities = ["update"] }
+EOF
+
+vault write auth/kubernetes/role/myapp \
+  bound_service_account_names=myapp \
+  bound_service_account_namespaces=myapp \
+  policies=myapp-transit ttl=1h</code></pre></div>
+<p class="small">같은 SA <code>myapp</code>에 role이 두 개(<code>myapp-db</code>는 ESO가, <code>myapp</code>은 앱이 사용) 붙는 구조다. 용도별로 권한이 갈려서 한쪽이 새도 다른 쪽 권한은 없다.</p>
+
+<h3 class="mt">Go 앱 코드</h3>
+<p>공식 클라이언트 <code>github.com/hashicorp/vault/api</code>와 kubernetes 인증 모듈을 쓴다. 위 Deployment의 env(<code>VAULT_ADDR</code>, <code>VAULT_ROLE</code>, <code>TRANSIT_KEY</code>)와 Pod에 자동 마운트되는 SA 토큰만으로 동작한다. 시작 시 Vault가 잠겨 있어도 프로세스는 죽지 않고, 로그인될 때까지 재시도하면서 readiness만 실패시킨다.</p>
+<div class="cb"><pre><code>go get github.com/hashicorp/vault/api \
+       github.com/hashicorp/vault/api/auth/kubernetes \
+       github.com/go-sql-driver/mysql</code></pre></div>
+
+<p class="fname">internal/vaultx/transit.go</p>
+<div class="cb"><pre><code>package vaultx
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"log"
+	"os"
+	"sync/atomic"
+	"time"
+
+	vault "github.com/hashicorp/vault/api"
+	k8sauth "github.com/hashicorp/vault/api/auth/kubernetes"
+)
+
+type Transit struct {
+	client *vault.Client
+	key    string
+	ok     atomic.Bool // 로그인된 토큰이 살아 있는지
+}
+
+// New는 즉시 반환하고, 로그인·토큰 갱신은 백그라운드에서 돈다.
+func New(ctx context.Context) (*Transit, error) {
+	client, err := vault.NewClient(vault.DefaultConfig()) // VAULT_ADDR 반영
+	if err != nil {
+		return nil, fmt.Errorf("vault client: %w", err)
+	}
+	t := &amp;Transit{client: client, key: os.Getenv("TRANSIT_KEY")}
+	go t.run(ctx)
+	return t, nil
+}
+
+func (t *Transit) run(ctx context.Context) {
+	for ctx.Err() == nil {
+		secret, err := t.login(ctx)
+		if err != nil {
+			t.ok.Store(false)
+			log.Printf("vault login 실패, 10초 후 재시도: %v", err)
+			sleep(ctx, 10*time.Second)
+			continue
+		}
+		t.ok.Store(true)
+		t.watch(ctx, secret) // 더 갱신할 수 없으면 반환 → 재로그인
+		t.ok.Store(false)
+	}
+}
+
+// SA 토큰 파일은 kubelet이 주기적으로 교체하므로
+// Login 할 때마다 파일을 새로 읽는다(라이브러리 기본 동작).
+func (t *Transit) login(ctx context.Context) (*vault.Secret, error) {
+	auth, err := k8sauth.NewKubernetesAuth(os.Getenv("VAULT_ROLE"))
+	if err != nil {
+		return nil, err
+	}
+	return t.client.Auth().Login(ctx, auth) // 성공 시 client에 토큰 설정
+}
+
+func (t *Transit) watch(ctx context.Context, secret *vault.Secret) {
+	w, err := t.client.NewLifetimeWatcher(&amp;vault.LifetimeWatcherInput{Secret: secret})
+	if err != nil {
+		log.Printf("vault watcher: %v", err)
+		return
+	}
+	go w.Start()
+	defer w.Stop()
+	for {
+		select {
+		case &lt;-ctx.Done():
+			return
+		case &lt;-w.RenewCh(): // 갱신 성공
+		case err := &lt;-w.DoneCh(): // max TTL 도달 또는 갱신 실패
+			if err != nil {
+				log.Printf("vault renew 중단: %v", err)
+			}
+			return
+		}
+	}
+}
+
+func (t *Transit) Encrypt(ctx context.Context, plain string) (string, error) {
+	s, err := t.client.Logical().WriteWithContext(ctx, "transit/encrypt/"+t.key,
+		map[string]any{"plaintext": b64(plain)})
+	if err != nil {
+		return "", err
+	}
+	return field(s, "ciphertext") // "vault:v1:..."
+}
+
+func (t *Transit) Decrypt(ctx context.Context, ciphertext string) (string, error) {
+	s, err := t.client.Logical().WriteWithContext(ctx, "transit/decrypt/"+t.key,
+		map[string]any{"ciphertext": ciphertext})
+	if err != nil {
+		return "", err
+	}
+	p, err := field(s, "plaintext")
+	if err != nil {
+		return "", err
+	}
+	b, err := base64.StdEncoding.DecodeString(p)
+	return string(b), err
+}
+
+// HMAC은 검색 컬럼용. key_version을 고정해야 키 교체 후에도 값이 같다.
+func (t *Transit) HMAC(ctx context.Context, input string) (string, error) {
+	s, err := t.client.Logical().WriteWithContext(ctx, "transit/hmac/"+t.key,
+		map[string]any{"input": b64(input), "key_version": 1})
+	if err != nil {
+		return "", err
+	}
+	return field(s, "hmac")
+}
+
+// Ready는 readiness probe용: 로그인 상태 + Vault가 열려 있는지.
+func (t *Transit) Ready(ctx context.Context) error {
+	if !t.ok.Load() {
+		return errors.New("not logged in")
+	}
+	h, err := t.client.Sys().HealthWithContext(ctx)
+	if err != nil {
+		return err
+	}
+	if h.Sealed {
+		return errors.New("sealed")
+	}
+	return nil
+}
+
+func b64(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
+
+func field(s *vault.Secret, k string) (string, error) {
+	if s == nil || s.Data == nil {
+		return "", errors.New("vault: 빈 응답")
+	}
+	v, ok := s.Data[k].(string)
+	if !ok {
+		return "", fmt.Errorf("vault: %q 없음", k)
+	}
+	return v, nil
+}
+
+func sleep(ctx context.Context, d time.Duration) {
+	select {
+	case &lt;-ctx.Done():
+	case &lt;-time.After(d):
+	}
+}</code></pre></div>
+
+<p class="fname">cmd/myapp/main.go</p>
+<div class="cb"><pre><code>package main
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	_ "github.com/go-sql-driver/mysql"
+
+	"example.com/myapp/internal/vaultx"
+)
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(),
+		syscall.SIGTERM, os.Interrupt)
+	defer stop()
+
+	// ESO가 만든 mysql-creds Secret → envFrom → env "username", "password"
+	dsn := fmt.Sprintf("%s:%s@tcp(mysql.db.svc:3306)/myapp?parseTime=true",
+		os.Getenv("username"), os.Getenv("password"))
+	db, err := sql.Open("mysql", dsn)
+	if err != nil {
+		log.Fatal(err)
+	}
+	db.SetConnMaxLifetime(10 * time.Minute)
+
+	tr, err := vaultx.New(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	mux := http.NewServeMux()
+
+	// liveness: 프로세스만 본다. Vault·DB는 여기 넣지 않는다.
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+
+	// readiness: Vault와 DB가 모두 될 때만 트래픽을 받는다.
+	mux.HandleFunc("GET /ready", func(w http.ResponseWriter, r *http.Request) {
+		c, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if err := tr.Ready(c); err != nil {
+			http.Error(w, "vault: "+err.Error(), http.StatusServiceUnavailable)
+			return
+		}
+		if err := db.PingContext(c); err != nil {
+			http.Error(w, "db: "+err.Error(), http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	})
+
+	// 저장: 전화번호는 암호문 + 검색용 HMAC으로
+	mux.HandleFunc("POST /users", func(w http.ResponseWriter, r *http.Request) {
+		phone := r.FormValue("phone")
+		enc, err := tr.Encrypt(r.Context(), phone)
+		if err != nil {
+			http.Error(w, "암호화 실패", http.StatusServiceUnavailable)
+			return
+		}
+		idx, err := tr.HMAC(r.Context(), phone)
+		if err != nil {
+			http.Error(w, "HMAC 실패", http.StatusServiceUnavailable)
+			return
+		}
+		_, err = db.ExecContext(r.Context(),
+			`INSERT INTO users (name, phone_enc, phone_hmac) VALUES (?, ?, ?)`,
+			r.FormValue("name"), enc, idx)
+		if err != nil {
+			http.Error(w, "저장 실패", http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusCreated)
+	})
+
+	// 조회: HMAC으로 찾고, 찾은 행만 복호화
+	mux.HandleFunc("GET /users/by-phone", func(w http.ResponseWriter, r *http.Request) {
+		idx, err := tr.HMAC(r.Context(), r.URL.Query().Get("phone"))
+		if err != nil {
+			http.Error(w, "HMAC 실패", http.StatusServiceUnavailable)
+			return
+		}
+		var name, enc string
+		err = db.QueryRowContext(r.Context(),
+			`SELECT name, phone_enc FROM users WHERE phone_hmac = ?`, idx).
+			Scan(&amp;name, &amp;enc)
+		if errors.Is(err, sql.ErrNoRows) {
+			http.NotFound(w, r)
+			return
+		} else if err != nil {
+			http.Error(w, "조회 실패", http.StatusInternalServerError)
+			return
+		}
+		phone, err := tr.Decrypt(r.Context(), enc)
+		if err != nil {
+			phone = "***-****-****" // Vault 장애 시 마스킹으로 성능 저하
+		}
+		fmt.Fprintf(w, "%s %s\n", name, phone)
+	})
+
+	srv := &amp;http.Server{Addr: ":8080", Handler: mux}
+	go func() {
+		&lt;-ctx.Done()
+		sc, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		srv.Shutdown(sc)
+	}()
+	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+		log.Fatal(err)
+	}
+}</code></pre></div>
+<ul style="font-size:15.5px">
+<li><b>환경변수 이름:</b> ESO Secret의 키(<code>username</code>, <code>password</code>)가 <code>envFrom</code>으로 그대로 소문자 환경변수가 된다. 대문자가 좋으면 ExternalSecret의 <code>target.template</code>으로 키 이름을 바꾼다</li>
+<li><b>DB 계정 교체:</b> 환경변수는 Pod가 뜰 때 고정된다. 새 계정 반영은 Reloader의 롤링 재시작이 맡고, <code>SetConnMaxLifetime</code>은 오래된 연결을 정리하는 용도다</li>
+<li><b>라우팅 문법:</b> <code>"GET /ready"</code> 같은 메서드 패턴은 Go 1.22 이상의 <code>net/http</code> 기능이다</li>
+<li><b>SIGTERM 처리:</b> 쿠버네티스가 Pod를 내릴 때 보내는 신호를 받아 진행 중인 요청을 마치고 종료한다</li>
+</ul>
+
+<h3 class="mt">키 교체는 데이터를 건드리지 않는다</h3>
+<div class="grid2">
+<div class="card"><p><code>vault write -f transit/keys/app-pii/rotate</code>를 하면 키 버전이 올라간다. 새로 암호화하는 데이터는 <code>v2</code>로, 기존 <code>v1</code> 데이터도 계속 복호화된다.</p></div>
+<div class="card"><p>기존 데이터를 새 키로 바꾸려면 <code>transit/rewrap/app-pii</code>에 암호문을 보내면 된다. Vault 안에서만 풀었다 다시 잠가서 평문이 앱으로 나오지 않는다. 다 바꾼 뒤 <code>min_decryption_version</code>을 올려 옛 키를 퇴역시킨다.</p></div>
+</div>
+</section>
+
+<section>
+<h2 id="search">암호화한 컬럼은 그대로는 검색이 안 된다</h2>
+<p>Transit은 같은 평문도 매번 다른 암호문을 만든다. 그래서 <code>WHERE phone_enc = ?</code>가 통하지 않는다. 정확히 일치하는 값을 찾아야 하면 두 가지 방법이 있다.</p>
+<div class="stackv" style="margin-top:14px">
+<div class="card">
+<h3>HMAC 검색 컬럼 (권장)</h3>
+<p>암호문 옆에 <code>transit/hmac</code>로 만든 값을 같이 저장하고 인덱스를 건다. 검색할 땐 입력값의 HMAC을 구해 비교한다.</p>
+<div class="cb"><pre><code>vault write transit/hmac/app-pii key_version=1 \
+  input=$(echo -n "010-1234-5678" | base64)
+# → hmac: vault:v1:hmac-sha2-256:Ck9b2...</code></pre></div>
+<p class="small"><code>key_version</code>을 고정해야 한다. 키를 교체한 뒤 최신 버전으로 HMAC을 만들면 저장된 값과 달라져 검색이 깨진다.</p>
+</div>
+<div class="card">
+<h3>convergent encryption</h3>
+<p>키를 만들 때 <code>derived=true convergent_encryption=true</code>로 만들면 같은 평문과 같은 context에서 같은 암호문이 나온다. 컬럼 하나로 일치 검색이 된다.</p>
+<p class="small">대신 "두 사용자의 전화번호가 같다"는 사실이 암호문만 보고도 드러난다. 값 종류가 적은 컬럼(성별, 지역 등)에는 쓰지 않는다.</p>
+</div>
+</div>
+<div class="warn"><b>부분 검색은 포기.</b> <code>LIKE '010-1234%'</code>, 정렬, 범위 조회는 어떤 방식으로도 안 된다. 그런 조회가 필요한 컬럼은 암호화 대상에서 빼거나, 뒤 4자리처럼 일부만 따로 저장하는 식으로 설계한다.</div>
+</section>
+
+<section>
+<h2 id="envelope">대량 처리는 데이터 키를 받아 앱에서 직접 암호화</h2>
+<p>Transit은 한 건마다 네트워크 호출이 한 번이다. 수만 건을 처리하거나 큰 파일을 암호화할 땐 envelope encryption을 쓴다. Vault에서 데이터 키(DEK)를 받아 앱 안에서 AES-GCM으로 암호화하고, DEK는 Vault로 잠근 형태로만 저장한다.</p>
+<ol>
+<li><code>transit/datakey/plaintext/app-pii</code> 호출로 평문 DEK와 잠긴 DEK를 함께 받는다</li>
+<li>평문 DEK로 데이터를 로컬에서 암호화하고, 평문 DEK는 메모리에서 지운다</li>
+<li>암호화된 데이터와 잠긴 DEK를 함께 저장한다</li>
+<li>읽을 땐 잠긴 DEK만 <code>transit/decrypt</code>로 풀어 로컬에서 복호화한다</li>
+</ol>
+<div class="cb"><pre><code>vault write -f transit/datakey/plaintext/app-pii
+# plaintext   → 앱 메모리에서만 사용 (AES-256 키, base64)
+# ciphertext  → DB나 파일 헤더에 저장 (vault:v1:...)</code></pre></div>
+<div class="note">호출 수가 레코드 수가 아니라 DEK 수로 줄어든다. 대신 DEK를 메모리에 얼마나 오래 둘지는 앱이 책임져야 한다.</div>
+</section>
+
+<section>
+<h2 id="avail">가장 큰 대가: Vault가 앱 실행에 필수가 된다</h2>
+<p>ESO 방식에선 Vault가 잠겨도 이미 만들어진 Secret이 남아 앱이 버텼다. Transit은 다르다. 읽고 쓸 때마다 Vault를 부르니 <b>Vault가 멈추면 암호화된 데이터를 읽는 기능이 바로 멈춘다</b>. 동적 DB 계정도 lease 갱신이 안 되면 TTL 이후 DB 접속이 끊긴다.</p>
+<p>Vault Pod는 재시작될 때마다(노드 재부팅, 노드 drain, 업그레이드, 재스케줄) 잠긴 채 뜬다. 언실하기 전까지 앱 일부가 죽은 것과 같다.</p>
+<h3 class="mt">Vault Pod가 재시작된 직후 벌어지는 일</h3>
+<ol style="font-size:16px">
+<li>노드 재부팅이라면 vault-0, mysql-0, myapp Pod가 거의 동시에 뜬다</li>
+<li>vault-0은 Running이지만 sealed 상태라 Ready가 아니다</li>
+<li>myapp은 <code>mysql-creds</code> Secret이 남아 있으면 DB엔 붙는다. 하지만 Transit 호출이 실패한다</li>
+<li>Vault 확인을 <b>liveness</b>에 넣었다면 여기서 myapp이 재시작을 반복하며 CrashLoopBackOff에 빠진다</li>
+<li>언실하면 Vault가 Ready가 되고, readiness가 통과하며 트래픽이 다시 들어온다</li>
+</ol>
+<div class="warn"><b>프로브 규칙.</b> <code>/healthz</code>(liveness)는 프로세스 자체만 본다. Vault·DB 연결 확인은 <code>/ready</code>(readiness)에만 넣는다. 외부 의존성 장애로 Pod를 죽여 봐야 해결되는 건 없다.</div>
+<div class="card" style="margin-top:18px">
+<h3>대비책</h3>
+<ul>
+<li><b>auto-unseal:</b> 클라우드 KMS로 재부팅 후 스스로 열리게 한다. 운영 데이터를 맡긴다면 사실상 필수다</li>
+<li><b>Vault HA:</b> Helm 차트 <code>server.ha.replicas: 3</code> + Raft로 Pod 3개를 서로 다른 노드(가능하면 다른 존)에 둔다. 차트가 PodDisruptionBudget도 만들어 drain 때 한꺼번에 내려가지 않는다. 수동 언실이면 Pod마다 따로 열어야 하니 auto-unseal과 같이 쓴다</li>
+<li><b>readiness probe:</b> <code>/ready</code>에서 Vault <code>sys/health</code>와 DB를 확인해, 안 되면 Service 엔드포인트에서 빠지게 한다</li>
+<li><b>노드 분산:</b> myapp은 replicas 2 이상으로 여러 노드에 퍼뜨리고(podAntiAffinity 또는 topologySpreadConstraints), vault와 mysql이 한 노드에 몰리지 않게 한다</li>
+<li><b>기능 단위 성능 저하:</b> 복호화 실패 시 화면에 마스킹 값을 보여 주고, 나머지 기능은 살린다</li>
+<li><b>DEK 캐시:</b> envelope 방식이면 풀어 둔 DEK로 Vault 장애 중에도 잠시 버틸 수 있다</li>
+</ul>
+</div>
+</section>
+
+<section>
+<h2 id="dont">Vault에 맡기면 안 되는 것</h2>
+<div class="no">
+<div><h3>로그인 비밀번호</h3><p>되돌릴 일이 없는 값은 암호화가 아니라 해시 대상이다. bcrypt나 argon2로 해시해 DB에 저장한다. 암호화하면 키가 털렸을 때 전부 복원된다.</p></div>
+<div><h3>사용자 데이터 자체</h3><p>KV는 데이터베이스가 아니다. 회원 정보 수만 건을 KV에 넣으면 느리고 백업·조회도 어렵다. 데이터는 DB에, Vault엔 키만 둔다.</p></div>
+<div><h3>형식 보존 암호화</h3><p>전화번호 모양을 유지한 암호화(FPE)와 토큰화는 Transform 엔진 기능이라 Enterprise 전용이다. 무료 버전에선 Transit + HMAC 조합으로 대신한다.</p></div>
+</div>
+</section>
+
+<section>
+<h2 id="pick">데이터별 선택 기준</h2>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>데이터</th><th>방법</th><th>메모</th></tr></thead>
+<tbody>
+<tr><td>MySQL 접속 계정</td><td>Database 엔진 (동적 계정)</td><td>안 되면 KV + ESO로 시작해도 충분</td></tr>
+<tr><td>외부 API 키, OAuth 클라이언트 시크릿</td><td>KV + ESO</td><td>앱 코드 변경 없음</td></tr>
+<tr><td>전화번호, 이메일 (검색 필요)</td><td>Transit + HMAC 컬럼</td><td>HMAC은 key_version 고정</td></tr>
+<tr><td>주민번호, 계좌번호 (조회만)</td><td>Transit</td><td>검색 필요 없으면 가장 단순</td></tr>
+<tr><td>사용자가 연결한 외부 서비스 토큰</td><td>Transit</td><td>앱이 쓸 때만 복호화</td></tr>
+<tr><td>업로드 파일, 대량 레코드</td><td>Transit datakey (envelope)</td><td>호출 수를 DEK 단위로 줄임</td></tr>
+<tr><td>로그인 비밀번호</td><td>Vault 아님, bcrypt·argon2 해시</td><td>복호화가 필요 없는 값</td></tr>
+</tbody>
+</table>
+</div>
+<div class="note" style="margin-top:18px">도입 순서는 <b>동적 MySQL 계정</b>이 먼저다. 앱 코드 변경 없이 매니페스트만으로 효과가 크다. Transit은 실제 개인정보를 다루는 서비스가 생길 때, auto-unseal로 Vault 가용성 문제를 먼저 풀고 도입하는 게 순서다.</div>
+</section>
+
+<section>
+<h2 id="faq">FAQ</h2>
+
+<div class="qa">
+<div>
+<h3>키 교체는 왜 해야 하나?</h3>
+<ul class="reasons">
+<li><b>키가 샜을 때 피해 범위를 줄이려고</b>키 하나로 10년치 데이터를 잠갔다면 그 키 하나에 10년치가 열린다. 주기적으로 교체하고 rewrap으로 기존 데이터를 새 키로 다시 잠가 두면, 옛 키가 새도 현재 DB 데이터는 열리지 않는다. 마지막에 <code>min_decryption_version</code>을 올리면 Vault도 옛 키로 복호화하지 않는다.</li>
+<li><b>한 키로 암호화할 수 있는 양에 한계가 있어서</b>Transit 기본 키(AES-256-GCM)는 매번 무작위 nonce를 쓴다. 같은 키로 너무 많이 암호화하면 nonce가 겹칠 확률이 올라가고, 겹치면 보안이 크게 무너진다. NIST 권고는 키 하나당 약 2³²회(43억 회)다.</li>
+<li><b>감사·인증 요구사항</b>PCI DSS, ISMS-P 같은 인증은 키의 사용 기간과 교체 절차를 요구한다. 실제 위험과 별개로 교체 기록이 있어야 한다.</li>
+</ul>
+<div class="warn"><b>교체로도 못 막는 것.</b> 과거 DB 백업은 보호되지 않는다. 옛 키로 잠긴 백업과 옛 키가 함께 유출되면 그 백업은 열린다.</div>
+</div>
+<div>
+<h3>Transit에서는 얼마나 중요한가?</h3>
+<p>앱이 키를 직접 들고 있는 방식이라면 키가 설정 파일, 환경변수, 메모리 덤프로 새기 쉽다. Transit은 키가 기본적으로 Vault 밖으로 나오지 않아서 이런 경로가 거의 없다. 남는 위험은 Raft 스냅샷과 언실 키가 함께 유출되는 식으로 Vault 자체가 뚫리는 경우다.</p>
+<p>그래서 Transit에서 키 교체는 비상 대응보다 <b>위생 관리</b>에 가깝다. 비용이 거의 없으니 자동으로 돌려 둔다.</p>
+<div class="cb"><pre><code># 90일마다 자동 교체
+vault write transit/keys/app-pii/config auto_rotate_period=2160h</code></pre></div>
+<p>rewrap은 바로 하지 않아도 된다. 옛 버전 데이터도 계속 복호화되므로, 옛 키를 퇴역시키고 싶을 때 CronJob으로 한 번에 돌리면 충분하다.</p>
+</div>
+</div>
+
+<div class="qa">
+<div>
+<h3>HMAC 키는 교체하면 안 되나?</h3>
+<p>검색 컬럼의 HMAC은 <code>key_version: 1</code>로 고정했다. 같은 키로 암호화와 HMAC을 함께 하면, 암호화 키는 교체되어도 <b>v1 키는 HMAC 때문에 영원히 은퇴할 수 없다</b>. HMAC 키까지 바꾸려면 모든 행의 HMAC 컬럼을 새 버전으로 다시 계산하는 마이그레이션이 필요하다.</p>
+</div>
+<div>
+<h3>그래서 키를 처음부터 나눠 둔다</h3>
+<p>암호화용 <code>app-pii</code>와 검색용 <code>app-pii-idx</code>를 따로 만들면, 암호화 키는 자유롭게 자동 교체하고 검색 키는 고정해서 따로 관리할 수 있다.</p>
+<div class="cb"><pre><code>vault write -f transit/keys/app-pii       # 암호화용, 자동 교체
+vault write -f transit/keys/app-pii-idx   # HMAC 검색용, 버전 고정
+
+vault write transit/keys/app-pii/config auto_rotate_period=2160h
+
+# 앱 정책도 키별로
+path "transit/encrypt/app-pii"  { capabilities = ["update"] }
+path "transit/decrypt/app-pii"  { capabilities = ["update"] }
+path "transit/hmac/app-pii-idx" { capabilities = ["update"] }</code></pre></div>
+<p class="small">이 구조로 가면 Go 코드의 <code>HMAC</code> 함수도 <code>"transit/hmac/app-pii-idx"</code>를 부르도록 키 이름을 분리한다.</p>
+</div>
+</div>
+</section>
+
+<p class="small foot">예시의 네임스페이스, <code>myapp</code>, <code>app-pii</code>, 이미지 주소, 테이블 값, 암호문은 설명용 샘플이다. <a href="/sealed-secrets에서-vault로-옮기기/">이전 가이드</a>의 Vault·ESO 설치가 끝난 상태를 전제로 한다. 2026년 11월 기준이다.</p>
+
+<script>
+{
+  for (const c of document.querySelectorAll('.stack td')) {
+    let i = 0, p = c;
+    while ((p = p.previousElementSibling)) i += p.colSpan;
+    c.dataset.l = c.closest('table').rows[0].cells[i]?.textContent || '';
+  }
+  document.querySelectorAll('.cb').forEach(cb => {
+    const b = document.createElement('button');
+    b.className = 'copy'; b.type = 'button'; b.textContent = '복사';
+    b.addEventListener('click', async () => {
+      const t = cb.querySelector('code').textContent;
+      try { await navigator.clipboard.writeText(t); b.textContent = '복사됨'; } catch (e) { b.textContent = '복사 실패'; }
+      setTimeout(() => { b.textContent = '복사'; }, 1600);
+    });
+    cb.appendChild(b);
+  });
+}
+</script>
+</body>
+</html>
