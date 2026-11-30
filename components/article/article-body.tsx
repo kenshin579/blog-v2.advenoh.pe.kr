@@ -4,6 +4,7 @@ import { useMemo, useRef } from 'react';
 import type { Lang } from '@/lib/i18n/lang';
 import { useMermaid } from './mermaid-renderer';
 import { useQuizPortals } from './quiz-renderer';
+import { useBlogHtmlEmbeds } from './blog-html-embed';
 
 interface ArticleBodyProps {
   html: string;
@@ -11,7 +12,7 @@ interface ArticleBodyProps {
 }
 
 /**
- * 본문 HTML을 렌더하고 mermaid(SVG 교체)·quiz(portal) 후처리를 조율한다.
+ * 본문 HTML을 렌더하고 mermaid(SVG 교체)·quiz(portal)·blog.html 임베드 후처리를 조율한다.
  * 후처리 둘이 같은 DOM을 만지므로 소유권을 이 컴포넌트 하나로 모은다.
  */
 export function ArticleBody({ html, lang }: ArticleBodyProps) {
@@ -21,6 +22,7 @@ export function ArticleBody({ html, lang }: ArticleBodyProps) {
   const htmlContent = useMemo(() => ({ __html: html }), [html]);
 
   useMermaid(containerRef, html);
+  useBlogHtmlEmbeds(containerRef, html);
   const quizPortals = useQuizPortals(containerRef, html, lang);
 
   return (

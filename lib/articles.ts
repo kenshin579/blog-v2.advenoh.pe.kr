@@ -1,6 +1,7 @@
 import fs from 'fs/promises';
 import path from 'path';
 import { parseMarkdown, type Article, type ArticleFrontmatter } from './markdown';
+import { blogHtmlFileName } from './blog-html';
 
 interface ManifestArticle {
   slug: string;
@@ -121,7 +122,9 @@ export async function getArticle(slug: string, lang: 'ko' | 'en' = 'ko'): Promis
     const fileName = lang === 'en' ? 'index_en.md' : 'index.md';
     const filePath = path.join(process.cwd(), 'contents', slug, fileName);
     const markdown = await fs.readFile(filePath, 'utf-8');
-    const article = await parseMarkdown(markdown, slug, lang);
+    const blogHtmlPath = path.join(process.cwd(), 'contents', slug, blogHtmlFileName(lang));
+    const blogHtml = await fs.readFile(blogHtmlPath, 'utf-8').catch(() => undefined);
+    const article = await parseMarkdown(markdown, slug, lang, { blogHtml });
     articleCache.set(cacheKey, article);
     return article;
   } catch (error) {

@@ -131,6 +131,7 @@ npm run copy:assets         # 글 폴더의 이미지·슬라이드를 public/ �
 | `index_en.md` | 영문 본문 (선택) |
 | `cover.png` 등 이미지 | 본문에서 상대 경로로 참조. 빌드 시 `copy-assets.ts`가 `public/` 하위로 복사한다 |
 | `slides.html` / `slides_en.html` | 발표용 슬라이드 데크 (선택, 아래 참조) |
+| `blog.html` / `blog_en.html` | 본문에 끼워 넣는 HTML (선택, 아래 "HTML 본문 임베드" 참조) |
 
 **Required Format:**
 ```markdown
@@ -170,6 +171,31 @@ Markdown content...
 **데크 제작 시 주의**: 임베드는 본문 폭에 맞춰 **720×405 정도로 렌더**된다. 1280×720 고정 무대를 스케일하는 방식이면 `transform-origin: 0 0`으로 두고 여백만큼 직접 translate 해야 한다. `transform-origin: center` + grid 중앙 정렬에 맡기면, 무대가 뷰포트보다 클 때 브라우저가 넘치는 항목을 좌상단에 고정(safe alignment)해서 축소 결과가 오른쪽 아래로 쏠린다.
 
 **테마**: 배포된 슬라이드는 블로그의 라이트/다크 설정을 자동으로 따른다(빌드 시 `copy-assets.ts`가 동기화 스크립트를 주입). 슬라이드 쪽에 별도 작업은 필요 없고, 슬라이드 자체 테마 토글(`t` 키)은 그 화면에서만 유효하다.
+
+### HTML 본문 임베드 (선택)
+
+인터랙티브 요소가 많은 글은 본문 자체를 HTML로 쓰고 블로그 레이아웃 안에 끼워 넣을 수 있다.
+
+1. 글 폴더에 `blog.html`(한국어) / `blog_en.html`(영문)을 둔다. 자기완결형 HTML(CSS·JS 인라인)
+2. `index.md`에는 frontmatter를 그대로 쓰고, 본문 원하는 위치에 `<!-- blog html -->`를 **자기 줄에 단독으로** 넣는다. 마커 앞뒤로 일반 마크다운을 함께 써도 된다
+3. 빌드하면 `{글주소}/blog/`로 배포되고, 마커 자리에 iframe이 들어간다
+
+동작 (`lib/blog-html.ts`, `components/article/blog-html-embed.tsx`):
+- iframe 높이는 내용에 맞춰 자동으로 늘어나서 글 본문처럼 한 번에 스크롤된다
+- **목차**: `blog.html` 안의 `id`가 붙은 `h2`/`h3`가 블로그 목차에 오른다. 클릭·현재 위치 표시도 동작한다 (id 없는 제목은 목차에서 빠진다)
+- **테마**: 블로그 라이트/다크 설정이 `<html data-theme="light|dark">`로 넘어간다. 배포 사본에는 `copy-assets.ts`가 동기화 스크립트를 주입하고, 원본은 건드리지 않는다
+- **글꼴**: 블로그의 Pretendard/JetBrains Mono `@font-face`가 iframe으로 복사된다. `blog.html`에서는 `var(--font-sans, 대체글꼴)`, `var(--font-mono, 대체글꼴)`로 받는다
+- 읽기 시간·검색 색인에 `blog.html`의 정적 텍스트가 포함된다 (JS가 그리는 내용은 빠진다)
+- iframe 안 `#링크`는 부모 페이지를 스크롤하고, 다른 링크는 부모 창에서 열린다
+
+`blog.html` 작성 규칙:
+- 제목·날짜·태그는 블로그 히어로 카드가 보여주므로 `blog.html`에 다시 넣지 않는다. 자체 목차 nav도 넣지 않는다
+- 본문 칼럼 폭(약 720px)에 맞춰 설계한다. 모바일에서는 iframe 폭이 화면 폭에 맞춰 줄어든다
+- 테마 토큰은 `:root`(라이트)와 `:root[data-theme=dark]`(다크)에 정의하고, `html[data-framed]`일 때 배경을 투명하게 둔다
+- **`html`/`body`에 `height:100%`나 `vh` 단위를 쓰지 않는다.** 높이 자동 맞춤이 `<html>` 박스 높이를 읽는다
+- 표본: `contents/ai/superpowers에서-pstack으로-옮기기/`
+
+파일과 마커의 짝이 안 맞으면 빌드 시 경고가 나온다. `next dev`는 `/{글폴더}/blog/` 같은 디렉터리 주소를 서빙하지 않으므로(슬라이드도 같다) 임베드 확인은 `npm run build && npm start`로 한다.
 
 ### 퀴즈 (선택)
 

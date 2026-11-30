@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import matter from 'gray-matter';
+import { BLOG_HTML_MARKER_RE, blogHtmlFileName, blogHtmlToText } from '../lib/blog-html';
 
 interface SearchDocument {
   id: string;
@@ -43,12 +44,21 @@ function createSearchDocument(
       .replace(/\n{2,}/g, ' ') // 연속 줄바꿈 제거
       .trim();
 
+    // 본문에 <!-- blog html --> 로 끼워 넣은 blog.html 의 글도 검색되게 뒤에 붙인다
+    const blogHtmlPath = path.join(path.dirname(filePath), blogHtmlFileName('ko'));
+    const hasBlogHtmlMarker = BLOG_HTML_MARKER_RE.test(
+      content.replace(/```[\s\S]*?```/g, '').replace(/`[^`]+`/g, '')
+    );
+    const searchableContent = hasBlogHtmlMarker && fs.existsSync(blogHtmlPath)
+      ? `${cleanContent} ${blogHtmlToText(fs.readFileSync(blogHtmlPath, 'utf-8'))}`.trim()
+      : cleanContent;
+
     return {
       id: slug,
       slug,
       title: data.title || slug,
       excerpt: data.excerpt || '',
-      content: cleanContent.slice(0, 5000), // 처음 5000자만
+      content: searchableContent.slice(0, 5000), // 처음 5000자만
       category,
       tags: data.tags || [],
       date: data.date || new Date().toISOString(),
