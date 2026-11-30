@@ -193,7 +193,7 @@ Markdown content...
 - 본문 칼럼 폭(약 720px)에 맞춰 설계한다. 모바일에서는 iframe 폭이 화면 폭에 맞춰 줄어든다
 - 테마 토큰은 `:root`(라이트)와 `:root[data-theme=dark]`(다크)에 정의하고, `html[data-framed]`일 때 배경을 투명하게 둔다
 - **`html`/`body`에 `height:100%`나 `vh` 단위를 쓰지 않는다.** 높이 자동 맞춤이 `<html>` 박스 높이를 읽는다
-- 표본: `docs/start/superpowers에서-pstack으로-옮기기/`
+- 표본: `contents/ai/superpowers에서-pstack으로-옮기기/`
 
 파일과 마커의 짝이 안 맞으면 빌드 시 경고가 나온다. `next dev`는 `/{글폴더}/blog/` 같은 디렉터리 주소를 서빙하지 않으므로(슬라이드도 같다) 임베드 확인은 `npm run build && npm start`로 한다.
 
