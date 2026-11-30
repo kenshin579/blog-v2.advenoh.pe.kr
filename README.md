@@ -3,7 +3,7 @@
 
 # Frank's IT Blog - Table of Contents
 
-Updated 2026-08-12
+Updated 2026-11-30
 
 현재 [블로그](https://blog.advenoh.pe.kr)에 작성된 내용입니다.
 
@@ -24,6 +24,7 @@ Updated 2026-08-12
 * [Run AI Models Directly on Your Mac! Building an LLM Server with Ollama](https://blog.advenoh.pe.kr/맥에서-직접-ai-모델-돌려보자-ollama로-llm-서버-구축하기/)
 * [Running Multiple AI Bots from One Gateway with OpenClaw Telegram Multi-Agent](https://blog.advenoh.pe.kr/openclaw-telegram-멀티-에이전트-구성하기/)
 * [The Complete Guide to Claude Code Extensions: Command, Skill, Subagent](https://blog.advenoh.pe.kr/claude-code-확장-기능-완벽-가이드-command-skill-subagent/)
+* [superpowers를 지우고 pstack으로 옮기기로 했다](https://blog.advenoh.pe.kr/superpowers에서-pstack으로-옮기기/)
 * [tmux 입문: 터미널 세션 관리부터 Claude Code 활용까지](https://blog.advenoh.pe.kr/tmux-입문-터미널-세션-관리부터-claude-code-활용까지/)
 * [맥에서 직접 AI 모델 돌려보자! Ollama로 LLM 서버 구축하기](https://blog.advenoh.pe.kr/맥에서-직접-ai-모델-돌려보자-ollama로-llm-서버-구축하기/)
 
