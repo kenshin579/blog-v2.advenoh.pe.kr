@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>superpowers에서 pstack으로</title>
+<style>
+/* 블로그(blog-v2) Bento 테마에 맞춘 본문용 HTML.
+   - 글 본문 칼럼(약 720px) 폭에 맞춰 설계했다. 제목·날짜·태그는 블로그 히어로 카드가 보여준다
+   - 목차는 블로그 사이드바가 맡는다. id 가 붙은 h2 만 목차에 오른다
+   - 블로그에 임베드되면 html[data-framed] 가 붙고, 배경은 투명해져 글 배경이 비친다
+   - html/body 에 height:100% 나 vh 단위를 쓰지 않는다 (임베드 높이 자동 맞춤이 내용 높이를 읽는다) */
+:root{
+  color-scheme:light;
+  --bg:#F2EFEA;--card:#FFFFFF;--ink:#0F0F0F;--dim:#6B6B6B;
+  --line:rgb(15 15 15/.10);--line-soft:rgb(15 15 15/.06);
+  --accent:#16A968;--accent-ink:#0B7A48;--accent-soft:#CDEFDD;
+  --butter:#F5E6A8;--rose:#F5D5CB;--sp:#A39E95;
+  --code-bg:#0F0F0F;--code-ink:#E8E6E1;--inline-code:rgb(15 15 15/.06);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme=light]){
+    color-scheme:dark;
+    --bg:#161512;--card:#1F1D1A;--ink:#F4F1EA;--dim:#8C857A;
+    --line:rgb(244 241 234/.12);--line-soft:rgb(244 241 234/.07);
+    --accent:#16A968;--accent-ink:#5BD39A;--accent-soft:#164C31;
+    --butter:#4A4220;--rose:#4A2F2F;--sp:#6E685F;
+    --code-bg:#0B0B0B;--code-ink:#E8E6E1;--inline-code:rgb(255 255 255/.10);
+  }
+}
+:root[data-theme=dark]{
+  color-scheme:dark;
+  --bg:#161512;--card:#1F1D1A;--ink:#F4F1EA;--dim:#8C857A;
+  --line:rgb(244 241 234/.12);--line-soft:rgb(244 241 234/.07);
+  --accent:#16A968;--accent-ink:#5BD39A;--accent-soft:#164C31;
+  --butter:#4A4220;--rose:#4A2F2F;--sp:#6E685F;
+  --code-bg:#0B0B0B;--code-ink:#E8E6E1;--inline-code:rgb(255 255 255/.10);
+}
+
+*{box-sizing:border-box;min-width:0}
+html{background:var(--bg)}
+html[data-framed]{background:transparent}
+body{
+  margin:0 auto;max-width:760px;padding:32px 16px 48px;
+  color:var(--ink);
+  font:17px/1.75 var(--font-sans,"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif);
+  -webkit-font-smoothing:antialiased;overflow-x:clip;
+}
+[data-framed] body{max-width:none;padding:0}
+
+h2,h3{margin:0;color:var(--ink)}
+h2{font-size:1.875rem;font-weight:900;letter-spacing:-.035em;line-height:1.25;margin:0 0 .75rem;text-wrap:balance}
+h3{font-size:1.125rem;font-weight:800;letter-spacing:-.02em;line-height:1.35;margin-bottom:6px}
+p{margin:0 0 1.25rem}
+b,strong{font-weight:700}
+a{color:var(--accent-ink);text-underline-offset:2px;text-decoration-thickness:1px}
+a:hover{text-decoration-thickness:2px}
+code{font-family:var(--font-mono,"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace);font-size:.875em;padding:.125em .375em;border-radius:4px;background:var(--inline-code);overflow-wrap:anywhere}
+pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 var(--font-mono,"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace)}
+
+section+section{margin-top:3rem}
+.intro{color:var(--dim)}
+.kicker{font-weight:700;margin:2rem 0 .5rem}
+
+/* ---------- 노선도 ---------- */
+.picker{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 16px}
+.picker button{font:inherit;font-size:14px;font-weight:600;min-height:40px;padding:6px 16px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;transition:background .15s,border-color .15s}
+.picker button:hover{border-color:var(--ink)}
+.picker button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--card)}
+.picker button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.board{background:var(--card);border-radius:24px;padding:24px}
+.route+.route{margin-top:24px;padding-top:20px;border-top:1px solid var(--line-soft)}
+.rhead{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin-bottom:14px}
+.rname{font-weight:900;font-size:19px;letter-spacing:-.02em}
+.rsub{color:var(--dim);font-size:14px}
+.stations{display:flex;list-style:none;padding:0;margin:0}
+.stations li{flex:1 1 0;position:relative;padding:32px 8px 0 0;font-size:14px;line-height:1.4}
+.stations li::before{content:"";position:absolute;top:4px;left:0;width:16px;height:16px;border-radius:50%;border:3px solid currentColor;background:var(--card);z-index:1}
+.stations li::after{content:"";position:absolute;top:10px;left:8px;right:0;height:4px;border-radius:2px;background:currentColor}
+.stations li:last-child::after{display:none}
+.stations li.gate::before{background:currentColor;box-shadow:0 0 0 3px var(--card),0 0 0 5px currentColor}
+.ps{color:var(--accent)}
+.sp{color:var(--sp)}
+.rname.sp{color:var(--dim)}
+.st{display:block;color:var(--ink);font-weight:600}
+.sk{display:block;color:var(--dim);font-size:12.5px;margin-top:3px;font-family:var(--font-mono,ui-monospace,Menlo,monospace)}
+.gtag{display:inline-block;font-size:12px;font-weight:600;margin-top:5px;padding:1px 8px;border-radius:999px;background:var(--butter);color:var(--ink)}
+.note{margin-top:22px;padding:14px 16px;background:var(--accent-soft);border-radius:14px;font-size:15px;line-height:1.65}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:12px;font-size:13px;color:var(--dim)}
+
+/* ---------- 철학 4칸 ---------- */
+.phil{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:8px 0 24px}
+.phil div{background:var(--card);border-radius:16px;padding:16px 18px;font-size:15px;line-height:1.6}
+.phil b{display:block;font-size:16px;margin-bottom:4px}
+.phil b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-right:8px;vertical-align:2px}
+
+/* ---------- 명령·프롬프트 블록 ---------- */
+.cmd{display:flex;gap:10px;align-items:flex-start;padding:16px 18px;border-radius:20px;background:var(--code-bg);color:var(--code-ink)}
+.cmd pre{flex:1}
+.copy{font:inherit;font-size:12.5px;font-weight:600;min-height:32px;padding:4px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;flex:none}
+.cmd .copy,.pbox.new .copy{border-color:rgb(255 255 255/.2);background:transparent;color:var(--code-ink)}
+.copy:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* ---------- 스킬 대응표 ---------- */
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;margin-top:16px;font-size:15px;line-height:1.6}
+thead{border-bottom:2px solid var(--line)}
+th,td{text-align:left;vertical-align:top;padding:10px 10px 10px 0}
+th{font-weight:700;font-size:13px;color:var(--dim)}
+tbody tr{border-bottom:1px solid var(--line-soft)}
+td:first-child{width:30%}
+td:nth-child(2){width:28%}
+td code{font-size:.82em}
+tr.only td{background:color-mix(in srgb,var(--accent-soft) 55%,transparent)}
+tr.only td:first-child{padding-left:10px;border-radius:10px 0 0 10px}
+tr.only td:last-child{border-radius:0 10px 10px 0}
+.none{color:var(--dim)}
+
+/* ---------- 습관 카드 ---------- */
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:16px}
+.card{background:var(--card);border-radius:20px;padding:20px}
+.card p{font-size:15.5px;line-height:1.7;margin:0}
+.shift{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;font-size:13px;margin-bottom:12px}
+.from{color:var(--dim);text-decoration:line-through;text-decoration-thickness:1px}
+.to{font-weight:700;background:var(--accent-soft);color:var(--accent-ink);padding:1px 9px;border-radius:999px}
+
+/* ---------- 요청 비교 ---------- */
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin-top:14px}
+.pbox{border-radius:20px;padding:16px 18px;background:var(--card)}
+.pbox.new{background:var(--code-bg);color:var(--code-ink)}
+.plabel{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);margin-bottom:10px;min-height:32px}
+.pbox.new .plabel{color:#7A7770}
+.pbox pre{font-size:13.5px}
+
+.warn{margin-top:28px;padding:20px 22px;border-radius:20px;background:var(--rose)}
+.warn p{margin:0;font-size:16px;line-height:1.7}
+
+/* ---------- 두 더미 ---------- */
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;margin-top:8px}
+.pile{border-radius:20px;padding:20px 22px}
+.pile.a{background:var(--butter)}
+.pile.b{background:var(--card)}
+.pile h3{font-size:18px}
+.pile ul{margin:10px 0 12px;padding-left:1.2em}
+.pile li{margin-bottom:4px}
+.pile li::marker{color:var(--dim)}
+.pile .fix{font-weight:700;margin:0;font-size:16px;line-height:1.6}
+
+/* ---------- 단계 사다리 ---------- */
+.ladder{list-style:none;padding:0;margin:16px 0 0;display:grid;gap:14px;counter-reset:step}
+.ladder>li{background:var(--card);border-radius:20px;padding:22px;counter-increment:step}
+.ladder h3{font-size:19px;display:flex;gap:10px;align-items:baseline}
+.ladder h3::before{content:counter(step);flex:none;display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--ink);color:var(--card);font-size:14px;font-weight:800;transform:translateY(-2px)}
+.cost{display:flex;align-items:center;gap:10px;margin:6px 0 14px 38px;font-size:12.5px;color:var(--dim)}
+.bar{flex:0 1 160px;height:8px;border-radius:4px;background:var(--line-soft);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:4px;background:var(--accent)}
+.ladder p,.ladder ul{font-size:16px;line-height:1.7}
+.ladder p:last-child{margin-bottom:0}
+.ladder ul{margin:6px 0 0;padding-left:1.2em}
+.ladder li li{margin-bottom:6px}
+.ladder .pair .pbox{background:var(--bg)}
+.ladder .pair .pbox.new{background:var(--code-bg)}
+[data-framed] .ladder .pair .pbox:not(.new){border:1px solid var(--line)}
+
+.sum{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:10px}
+.sum li{padding:16px 18px;border-left:4px solid var(--accent);background:var(--card);border-radius:0 16px 16px 0;font-size:16px;line-height:1.7}
+
+.refs{font-size:14px;color:var(--dim)}
+.refs h2{font-size:1.25rem}
+
+@media (max-width:600px){
+  h2{font-size:1.5rem}
+  .stations{flex-direction:column}
+  .stations li{flex:none;padding:0 0 16px 30px;min-height:48px}
+  .stations li::before{top:2px}
+  .stations li::after{top:12px;left:6px;right:auto;width:4px;height:100%}
+  .grid2,.pair,.split,.phil{grid-template-columns:minmax(0,1fr)}
+  .board{padding:18px}
+  .cost{margin-left:0}
+  table{font-size:14px}
+  .stack thead{display:none}
+  .stack tr{display:grid;padding-block:10px}
+  .stack td{display:block;padding:3px 0;width:auto!important}
+  .stack td::before{content:attr(data-l);display:block;font-size:12px;color:var(--dim)}
+  tr.only td,tr.only td:first-child,tr.only td:last-child{border-radius:0;padding-left:10px}
+}
+@media (prefers-reduced-motion:no-preference){
+  .stations li{animation:in .35s ease both}
+  .stations li:nth-child(2){animation-delay:.04s}.stations li:nth-child(3){animation-delay:.08s}.stations li:nth-child(4){animation-delay:.12s}.stations li:nth-child(5){animation-delay:.16s}.stations li:nth-child(6){animation-delay:.2s}
+}
+@keyframes in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+
+<section>
+<p>한동안 Claude Code에서 superpowers를 기본으로 써왔다. 그런데 요즘 들어 내가 하는 일이 매번 똑같다는 생각이 자꾸 들었다. 그래서 pstack으로 옮기기로 했는데, 정리하다 보니 도구만 바꿔서는 부족하다는 것도 알게 됐다. 먼저 두 도구가 어떻게 다르게 일하는지부터 보자. superpowers가 모든 작업을 같은 노선에 태운다면, pstack은 <code>/poteto-mode</code>라는 환승역에서 작업마다 노선을 골라 태운다. 작업 종류를 눌러보면 두 노선을 나란히 비교할 수 있다.</p>
+<div class="picker" id="picker" role="group" aria-label="작업 종류"></div>
+<div class="board" aria-live="polite">
+<div class="route">
+<div class="rhead"><span class="rname ps">pstack</span><span class="rsub" id="psSub"></span></div>
+<ol class="stations ps" id="psLine"></ol>
+</div>
+<div class="route">
+<div class="rhead"><span class="rname sp">superpowers</span><span class="rsub" id="spSub"></span></div>
+<ol class="stations sp" id="spLine"></ol>
+</div>
+<div class="note" id="note"></div>
+</div>
+<div class="legend"><span>속이 찬 역 = 사람이 확인하고 넘어가는 지점</span><span>역 아래 작은 글씨 = 호출되는 스킬</span></div>
+</section>
+
+<section>
+<h2 id="why">질문에 답하는 건 좋았는데, 매번은 지쳤다</h2>
+<p>나는 기획부터 개발, 테스트, 운영까지 혼자 한다. 그러다 보니 프로젝트마다 Claude 세션을 따로 띄워두고, 세션 사이를 오가며 일을 시키고 결과를 확인하는 게 하루 일과가 됐다. 그 중심에 있던 게 superpowers였다.</p>
+<p>superpowers의 가장 좋은 점은 brainstorming이었다. 코드를 쓰기 전에 Claude가 질문을 던지고, 거기에 답하다 보면 머릿속에서 뭉개져 있던 생각이 정리된다. 처음엔 이게 정말 좋았다.</p>
+<p>문제는 반복이었다. 작업 하나를 할 때마다 질문에 답하고, 스펙을 승인하고, 계획을 승인하고, 실행을 지켜봐야 한다. 몇 주 지나고 보니 내가 하는 일은 결국 <b>스펙을 정하고 일을 시키는 것</b>, 그게 전부였다. 그것도 매번 비슷한 답을 되풀이하면서.</p>
+<p>그러던 중에 pstack을 알게 됐다. 이것저것 비교해본 끝에 superpowers를 지우고 pstack으로 옮기기로 했다. 다만 옮기기 전에, 내가 느낀 번거로움이 정말 이걸로 해결되는지는 짚고 넘어가고 싶었다.</p>
+</section>
+
+<section>
+<h2 id="what">pstack은 그 pstack이 아니다</h2>
+<p>처음 이름을 들었을 때는 프로세스 스택을 찍어주는 리눅스 명령어 <code>pstack</code>을 떠올렸다. 전혀 다른 물건이다. 여기서 말하는 pstack은 Lauren Tan이 Cursor용으로 만든 코딩 에이전트 스킬 묶음이다. SKILL.md 형식이라 Claude Code나 Codex에서도 돌아가고, Claude Code용으로는 커뮤니티 포팅판인 pstack-claude가 있다.</p>
+<p>쓰는 법은 단순하다. <code>/poteto-mode</code> 하나만 기억하면 된다. 요청을 던지면 그게 버그 수정인지, 새 기능인지, 리팩터링인지, 성능 문제인지 보고 맞는 플레이북을 골라 끝까지 끌고 간다. 밑바탕에 깔린 생각은 네 가지 정도로 요약된다.</p>
+<div class="phil">
+<div><b>하나부터 믿을 만하게</b>여러 에이전트를 병렬로 돌리기 전에, 에이전트 하나부터 끝까지 믿고 맡길 수 있게 만든다.</div>
+<div><b>코드는 적게</b>새로 쓰기보다 지우는 쪽, 그리고 가장 작은 변경을 고른다.</div>
+<div><b>눈으로 확인</b>빌드가 통과했다고 끝난 게 아니다. 실제로 돌려보고 결과물을 확인해야 끝이다.</div>
+<div><b>실수는 규칙으로</b>에이전트가 같은 실수를 반복하면, 그걸 명시적인 규칙으로 만든다.</div>
+</div>
+<p class="kicker">설치는 이렇게 한다 (Claude Code 2.1.292 이상)</p>
+<div class="cmd"><pre id="c1">/plugin marketplace add michael-denyer/pstack-claude
+/plugin install pstack@pstack-claude</pre><button class="copy" data-t="c1">복사</button></div>
+<p style="margin-top:14px">Claude Code에서는 플러그인 이름이 앞에 붙는다. 그래서 실제로는 <code>/pstack:poteto-mode</code>처럼 부르게 된다.</p>
+</section>
+
+<section>
+<h2 id="map">손에 익은 스킬은 이렇게 바뀐다</h2>
+<p class="intro">옮기고 나면 매일 부르던 스킬 이름이 사라진다. 그래서 superpowers 스킬마다 pstack에서 비슷한 역할을 하는 걸 짝지어 봤다. 딱 1:1로 맞아떨어지는 건 생각보다 적다. 초록색 줄은 superpowers에는 없던, pstack에만 있는 스킬이다.</p>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>superpowers</th><th>pstack</th><th>어떻게 다른가</th></tr></thead>
+<tbody id="mapBody"></tbody>
+</table>
+</div>
+</section>
+
+<section>
+<h2 id="habits">정작 크게 바뀌는 건 일하는 습관이다</h2>
+<p class="intro">스킬 이름을 외우는 건 금방이다. 오히려 적응이 필요한 건 일하는 방식 쪽이었다. 정리해보니 네 가지가 눈에 띄었다.</p>
+<div class="grid2">
+<div class="card">
+<div class="shift"><span class="from">Claude가 묻고 내가 승인</span><span class="to">처음부터 '끝' 조건을 써서 줌</span></div>
+<h3>승인받던 자리에 '끝' 조건을 쓴다</h3>
+<p>superpowers에서는 Claude가 묻고 내가 승인해야 구현이 시작됐다. pstack은 그런 절차를 기대하지 않는다. 대신 처음 요청에 목표, 어디까지 되면 끝인지, 무엇을 건드리면 안 되는지를 한 번에 적어야 한다. 그래도 중간에 멈춰서 확인하고 싶다면 <code>/architect with checkpoint</code>를 쓰면 된다.</p>
+</div>
+<div class="card">
+<div class="shift"><span class="from">테스트 통과 = 완료</span><span class="to">실제 결과물 확인 = 완료</span></div>
+<h3>테스트 통과가 아니라 실제 동작을 본다</h3>
+<p>superpowers는 늘 실패하는 테스트부터 쓰라고 했다. pstack은 빌드나 테스트가 통과했다는 것만으로는 믿지 않는다. 명령을 직접 돌려보고, UI를 눌러보고, 출력을 눈으로 확인한 걸 증거로 삼는다. TDD가 필요할 땐 <code>tdd</code> 스킬을 따로 부르면 된다.</p>
+</div>
+<div class="card">
+<div class="shift"><span class="from">태스크마다 새 서브에이전트</span><span class="to">swarm은 나눠서, arena는 경쟁</span></div>
+<h3>병렬 작업이 두 갈래로 나뉜다</h3>
+<p>superpowers의 subagent-driven-development는 계획의 태스크마다 새 서브에이전트를 붙이고 두 번에 걸쳐 리뷰했다. pstack은 목적에 따라 나눈다. 서로 상관없는 일을 한꺼번에 처리할 땐 <code>swarm</code>, 같은 일을 여러 모델에 맡겨 가장 나은 결과를 고를 땐 <code>arena</code>다.</p>
+</div>
+<div class="card">
+<div class="shift"><span class="from">스펙·계획 문서를 커밋</span><span class="to">결정 기록은 로컬, 맥락은 recall</span></div>
+<h3>남기는 문서가 가벼워진다</h3>
+<p>superpowers는 스펙과 계획을 문서로 남기고, 다음 세션이 그 문서를 읽고 일을 이어갔다. pstack은 <code>show-me-your-work</code>로 결정 과정을 로컬에 기록하고, 기본으로는 커밋하지 않는다. 다른 세션에 다녀와서 맥락을 되찾을 땐 <code>/recall</code>을 쓴다. 세션을 여러 개 오가는 나한테는 특히 반가운 부분이다.</p>
+</div>
+</div>
+<p class="kicker" style="margin-top:2.5rem">같은 일을 pstack에 부탁하면 이렇게 달라진다 (예시는 지어낸 것)</p>
+<div id="pairs"></div>
+<div class="warn">
+<p><b>옮기기 전에 알아둘 것도 있다.</b> 가장 아쉬운 건 superpowers의 brainstorming처럼 질문으로 스펙을 끌어내 주는 기능이 pstack에는 없다는 점이다. 내가 제일 좋아하던 부분이라, 이 빈자리는 뒤에 나올 개선 계획에서 따로 채우려고 한다. 그리고 pstack-claude는 공식 패키지가 아니라 포팅판이라 자동 업데이트가 꺼져 있다. 한 보안 스캔이 <code>automate-me</code> 스킬에서 위험한 명령을 짚은 적도 있으니, 설치 전에 그 파일은 한 번 직접 읽어보는 게 좋겠다. <code>arena</code>와 <code>interrogate</code>는 여러 모델을 돌리는 만큼 토큰도 꽤 먹는다.</p>
+</div>
+</section>
+
+<section>
+<h2 id="answer">그런데 도구를 바꾼다고 번거로움이 사라질까</h2>
+<p>솔직히 말하면 절반만 사라진다. pstack으로 옮기면 질문하고 승인하는 절차는 없어진다. 그런데 그 질문들이 하던 일, 그러니까 스펙을 정리하는 일은 그대로 남는다. 이제는 그걸 내가 첫 요청에 직접 써야 할 뿐이다. 대화가 글쓰기로 바뀐 셈이고, 덤으로 내가 좋아하던 "답하면서 정리되는" 맛까지 잃는다.</p>
+<p>그래서 내가 반복하던 게 정확히 뭐였는지 다시 따져봤다. 크게 두 가지였다.</p>
+<div class="split">
+<div class="pile a">
+<h3>매번 같은 질문, 매번 같은 답</h3>
+<ul><li>어떤 스택으로 할지</li><li>테스트는 어떻게 할지</li><li>에러 처리와 로깅은 어떻게 할지</li><li>배포는 어떤 규칙으로 할지</li></ul>
+<p class="fix">번거로움은 대부분 여기서 왔다. 이건 도구를 바꿀 문제가 아니라, 한 번 적어두면 사라지는 문제였다.</p>
+</div>
+<div class="pile b">
+<h3>이번 작업에만 있는 진짜 결정</h3>
+<ul><li>이번 작업은 어디까지 되면 끝인지</li><li>건드리면 안 되는 범위는 어디인지</li><li>여러 설계안 중 무엇을 고를지</li></ul>
+<p class="fix">이건 내가 해야 하는 일이다. 오히려 질문을 받는 편이 낫다.</p>
+</div>
+</div>
+</section>
+
+<section>
+<h2 id="steps">그래서 이렇게 줄여보려고 한다</h2>
+<p>처음부터 거창한 자동화를 만들 생각은 없다. 품이 덜 드는 것부터 하나씩 쌓아볼 생각이다.</p>
+<ol class="ladder">
+<li>
+<h3>반복되는 답은 두 군데에 나눠 적어둔다</h3>
+<div class="cost">드는 품<div class="bar"><i style="width:15%"></i></div></div>
+<p>superpowers를 쓰는 동안 brainstorming에서 매번 똑같이 했던 답을 모은다. 처음엔 전부 CLAUDE.md에 넣으려고 했는데, 따져보니 둘로 나누는 게 맞았다.</p>
+<p>CLAUDE.md는 세션마다 무조건 읽힌다. 그래서 그 프로젝트에서 어떤 작업을 하든 지켜야 하는 사실과 규칙을 두기 좋다. 반면 스킬은 필요하다고 판단될 때만 읽힌다. 늘 지켜야 하는 결정을 스킬에만 넣어두면, 스킬이 안 불린 작업에서는 통째로 무시될 수 있다. 대신 나처럼 프로젝트가 여러 개면, k3s 배포 방식이나 로깅 스타일 같은 공통 결정을 프로젝트마다 복사해두는 것도 일이다. 하나를 바꾸면 전부 고쳐야 하니까.</p>
+<p>그래서 프로젝트에만 해당하는 결정은 그 프로젝트의 CLAUDE.md에 짧게 두고, 모든 프로젝트에 공통인 결정은 3단계에서 만들 스킬 안에 기본값 파일로 넣기로 했다.</p>
+<div class="pair">
+<div class="pbox"><div class="plabel"><span>프로젝트 CLAUDE.md (항상 읽힘)</span><button class="copy" data-t="c3">복사</button></div><pre id="c3">## 이 프로젝트에서 정해진 것
+- 스택: ...
+- 이 프로젝트만의 규칙: ...
+- 테스트부터 쓸 영역: 결제, 인증
+
+## 매번 물어볼 것
+- 이 작업의 완료 조건
+- 건드리면 안 되는 범위</pre></div>
+<div class="pbox new"><div class="plabel"><span>스펙 스킬의 defaults.md (공통)</span><button class="copy" data-t="c4">복사</button></div><pre id="c4">## 모든 프로젝트 공통 기본값
+- 배포: k3s, ...
+- 에러 처리와 로깅: ...
+- 커밋과 PR 규칙: ...
+
+프로젝트 CLAUDE.md와 겹치면
+프로젝트 쪽을 따른다.</pre></div>
+</div>
+</li>
+<li>
+<h3>결정은 몰아서, 실행은 따로</h3>
+<div class="cost">드는 품<div class="bar"><i style="width:30%"></i></div></div>
+<p>지금은 작업 하나마다 질문, 승인, 실행, 확인이 한 묶음이다. 이걸 떼어놓으려고 한다. 기획용 세션 하나에서 여러 작업의 스펙을 한꺼번에 정해 파일로 쌓아두고, 각 프로젝트 세션에는 그 파일을 넘기며 <code>/pstack:poteto-mode</code>로 일을 맡긴다. 다른 세션에 다녀오면 <code>/pstack:recall</code>로 상황부터 파악한다. 결정하는 시간을 하루 한두 번으로 모으는 게 목표다.</p>
+</li>
+<li>
+<h3>빈칸만 묻는 내 스킬을 하나 얹는다</h3>
+<div class="cost">드는 품<div class="bar"><i style="width:55%"></i></div></div>
+<p>pstack 위에 얇은 스킬을 하나 만들 생각이다. superpowers에서 좋았던 "질문에 답하면서 정리되는" 경험을, 정말 필요한 빈칸에만 되살리는 셈이다.</p>
+<ul><li>먼저 1단계의 공통 기본값(defaults.md)과 프로젝트 CLAUDE.md로 채울 수 있는 칸을 채운다.</li><li>그래도 비어 있는 칸만 나한테 물어본다.</li><li>다 채워지면 목표, 끝 조건, 하지 말 것으로 정리해서 <code>poteto-mode</code>에 넘긴다.</li><li>위험도에 따라 관문을 나눈다. DB 마이그레이션, 배포, 외부 API, 인프라처럼 되돌리기 어려운 일은 <code>/architect with checkpoint</code>로 멈춰서 내 확인을 받고, 화면 수정이나 내부 리팩터링은 그냥 진행한다.</li><li>일이 끝나면 내가 결정해야 할 것만 모아서 알려준다.</li></ul>
+<p style="margin-top:12px">핵심은 관문을 없애는 게 아니라 위험한 곳에만 남기는 거다. 돌이켜보면 superpowers가 번거로웠던 이유도 모든 작업을 똑같은 무게로 다뤘기 때문이었다.</p>
+</li>
+<li>
+<h3>자동화는 맨 마지막에</h3>
+<div class="cost">드는 품<div class="bar"><i style="width:90%"></i></div></div>
+<p>여기까지 해보고도 스펙을 세션에 넘기고 진행 상황을 챙기는 게 여전히 번거롭다면, 그때 하네스를 만든다. 스펙을 쌓아두는 큐, 헤드리스 실행(<code>claude -p</code>), 상태 수집, 그리고 내가 결정만 내리면 되는 "결정 대기함" 정도를 생각하고 있다.</p>
+<p>마침 세션 관리가 버거워서 개인 대시보드를 만들어볼까 고민하던 참이었다. 이걸 상태만 보는 화면이 아니라, 스펙을 넣고 결정을 내리는 곳으로 만들면 두 문제를 한 번에 풀 수 있을 것 같다. 다만 앞의 세 단계를 거치며 진짜 반복되는 패턴이 드러나기 전에 이것부터 만들면, 엉뚱한 걸 자동화하게 될 거다.</p>
+</li>
+</ol>
+</section>
+
+<section>
+<h2 id="wrap">마치며</h2>
+<ul class="sum">
+<li>superpowers를 지우고 pstack으로 옮긴다. pstack은 절차가 가볍고, 버그 추적이나 성능 문제, PR 정리처럼 파고드는 작업과 끊긴 맥락을 잇는 데 강하다.</li>
+<li>대신 질문으로 스펙을 정리해주던 brainstorming은 사라지고, 스펙을 쓰는 몫은 고스란히 첫 요청으로 넘어온다. 같은 결정을 반복하는 문제는 도구를 바꾼다고 풀리지 않는다.</li>
+<li>그래서 반복되는 답은 프로젝트별은 CLAUDE.md에, 공통은 스킬의 기본값으로 적어두고, 결정은 몰아서 하고, 빈칸만 묻는 스킬을 얹는다. 관문은 위험한 작업에만 남기고, 자동화는 그다음이다.</li>
+</ul>
+<p style="margin-top:18px">몇 주 써보고 실제로 얼마나 달라졌는지 후기로 다시 정리해볼 생각이다.</p>
+</section>
+
+<section class="refs">
+<h2 id="refs">참고</h2>
+<p><a href="https://flaviocopes.com/pstack">A deep dive into pstack (flaviocopes)</a> · <a href="https://github.com/michael-denyer/pstack-claude">pstack-claude</a> · <a href="https://github.com/obra/superpowers">obra/superpowers</a>. 플레이북의 세부 단계는 공개된 설명을 바탕으로 내가 정리한 것이라, 버전에 따라 조금 다를 수 있다.</p>
+</section>
+
+<script>
+{
+const R={
+bug:{label:"버그 수정",ps:[["요청 + 완료 조건","poteto-mode"],["먼저 재현","Bug fix 플레이북"],["원인 추적","Bug fix 플레이북"],["가장 작은 수정",""],["실제 동작 확인","실물 검증"],["여러 모델 리뷰","interrogate"]],psSub:"재현부터 하고, 고친 뒤 실제로 돌려서 확인",sp:[["원인 조사","systematic-debugging"],["실패 테스트 작성","test-driven-development"],["수정",""],["완료 전 검증","verification-before-completion"],["코드 리뷰","requesting-code-review"]],spSub:"추측 대신 체계적으로 조사하고, 테스트로 고정",note:"<b>거의 같은 흐름이다.</b> 차이는 마지막이다. superpowers는 테스트가 증거고, pstack은 실제 동작 확인과 여러 모델 리뷰가 증거다."},
+feat:{label:"새 기능",ps:[["요청 + 완료 조건","poteto-mode"],["호출부터 설계","architect",1],["구현 (조각이면 병렬)","swarm"],["실제 결과물 확인","실물 검증"],["여러 모델 리뷰","interrogate"],["머지 준비","babysit"]],psSub:"설계 체크포인트는 원할 때만 넣음",sp:[["질문으로 설계 다듬기","brainstorming",1],["계획 작성","writing-plans",1],["작업 공간 분리","using-git-worktrees"],["태스크별 서브에이전트","subagent-driven-development"],["검증과 리뷰","requesting-code-review"],["브랜치 마무리","finishing-a-development-branch"]],spSub:"설계와 계획을 사람이 승인해야 구현 시작",note:"<b>가장 크게 달라지는 노선이다.</b> superpowers는 질문을 받으며 스펙을 만들지만, pstack에서는 첫 요청에 목표와 끝 조건을 충분히 적어야 한다. 승인 관문을 두고 싶으면 '<code>/architect with checkpoint</code>'라고 쓴다."},
+refac:{label:"리팩터링",ps:[["요청 + 바뀌면 안 되는 것","poteto-mode"],["구조 다시 그리기","architect"],["삭제 우선, 작은 변경","Refactoring 플레이북"],["동작 그대로인지 확인","실물 검증"],["AI 군더더기 정리","deslop"],["여러 모델 리뷰","interrogate"]],psSub:"코드를 줄이는 쪽을 선호",sp:[["범위 정하기","brainstorming",1],["계획 작성","writing-plans",1],["테스트로 보호하며 실행","subagent-driven-development"],["검증과 리뷰","requesting-code-review"]],spSub:"계획을 승인한 다음 TDD로 보호하며 실행",note:"<b>pstack은 '덜 쓰는 것'을 대놓고 민다.</b> 리팩터링 요청에는 '외부 동작은 그대로'라는 조건을 꼭 넣는다. 그게 완료 조건 역할을 한다."},
+perf:{label:"성능 문제",ps:[["증상 + 목표 수치","poteto-mode"],["측정","Perf issue 플레이북"],["원인 조사","Perf issue 플레이북"],["수정",""],["다시 측정","실물 검증"],["리뷰","interrogate"]],psSub:"측정으로 시작해서 측정으로 끝냄",sp:[["원인 조사","systematic-debugging"],["계획 작성","writing-plans",1],["실행","executing-plans"],["완료 전 검증","verification-before-completion"]],spSub:"전용 노선이 없어서 디버깅 흐름을 빌려 씀",note:"<b>superpowers에는 성능 전용 흐름이 없다.</b> pstack은 플레이북이 따로 있다. 요청에 '현재 몇 ms, 목표 몇 ms'처럼 수치를 넣으면 완료 조건이 분명해진다."},
+design:{label:"설계 비교",ps:[["같은 과제 제시","arena"],["여러 모델이 각자 구현","arena (분리된 작업 공간)"],["심사 모델이 채점","arena"],["가장 나은 걸 기반으로","arena"],["다른 안의 좋은 점 흡수","arena"]],psSub:"말로 비교하지 않고 실제로 만들어서 비교",sp:[["대안 탐색","brainstorming"],["섹션별로 설계 검토","brainstorming",1],["설계 문서 저장","brainstorming"]],spSub:"대화로 대안을 비교하고 사람이 고름",note:"<b>pstack에만 있는 방식이다.</b> 설계안 사이에서 고민될 때 실제 구현으로 비교한다. 대신 모델을 여러 번 돌리니 토큰이 많이 든다. 정말 갈림길일 때만 쓸 만하다."},
+pr:{label:"PR 머지",ps:[["충돌 먼저 확인","babysit"],["리뷰 코멘트 처리","babysit"],["CI 통과시키기","babysit"],["PR별로 검증","Shipping 플레이북"],["검증된 부분만 머지","Shipping 플레이북",1]],psSub:"PR 스택을 지켜보며 머지 가능 상태로",sp:[["리뷰 요청","requesting-code-review"],["리뷰 반영","receiving-code-review"],["브랜치 마무리 선택","finishing-a-development-branch",1]],spSub:"머지, PR, 유지, 폐기 중 사람이 고름",note:"<b>babysit은 PR이 여러 개 쌓였을 때 특히 편하다.</b> 스택 전체를 한 번에 밀어넣지 않고 검증된 앞부분만 먼저 머지한다."},
+ctx:{label:"맥락 복구",ps:[["다른 세션에서 복귀",""],["최근 대화 + Git/PR 읽기","recall"],["현재 상태 요약","recall"],["왜 이렇게 됐는지","why"],["이어서 작업","poteto-mode"]],psSub:"세션을 오가는 작업에 맞음",sp:[["새 세션 시작",""],["스펙·계획 문서 읽히기","executing-plans"],["이어서 실행","executing-plans"]],spSub:"전용 스킬은 없고 남겨둔 문서에 기댐",note:"<b>세션을 여러 개 오가며 일하는 나 같은 사람한테 제일 먼저 쓸모 있는 스킬이다.</b> '<code>/pstack:recall 어제 배포 세션에서 하던 거 정리해줘</code>'처럼 쓴다."}
+};
+const M=[
+["using-superpowers (시작 시 자동 적용)", "poteto-mode + SessionStart 훅", "superpowers가 대화 시작마다 스킬 규칙을 걸었다면, pstack은 SessionStart 훅이 작업을 poteto-mode로 보낸다.", 0],
+["brainstorming", "architect (with checkpoint)", "질문으로 끌어내지 않는다. 호출하는 쪽부터 설계하고, 멈춰서 확인받는 건 선택이다.", 0],
+["writing-plans", "poteto-mode의 작업 목록", "계획 문서를 따로 쓰지 않고, 플레이북이 작업 목록을 만든다.", 0],
+["subagent-driven-development", "swarm", "독립된 조각을 동시에 돌리고 결과를 리포트 하나로 묶는다.", 0],
+["dispatching-parallel-agents", "swarm / arena", "나눠서 맡길 땐 swarm, 같은 일을 경쟁시킬 땐 arena다.", 0],
+["systematic-debugging", "poteto-mode의 Bug fix 플레이북", "재현, 추적, 수정, 실제 확인으로 이어지는 흐름이 거의 같다.", 0],
+["test-driven-development", "tdd", "superpowers에선 늘 따라붙던 규칙이었는데, pstack에선 필요할 때 부르는 스킬이다.", 0],
+["verification-before-completion", "실물 검증 원칙, create-verification-skill", "프로젝트 전용 검증 스킬을 만들어 두고 계속 다시 쓴다.", 0],
+["requesting-code-review", "interrogate", "여러 모델이 리뷰하고 의견을 반영, 고려, 참고, 기각으로 나눠준다. 코드는 건드리지 않는다.", 0],
+["finishing-a-development-branch", "babysit, Shipping 플레이북", "충돌, 리뷰 코멘트, CI까지 챙기고 검증된 부분만 머지한다.", 0],
+["writing-skills", "직접 대응 없음", "스킬 쓰는 법보다, 반복되는 실수를 규칙으로 바꾸는 쪽에 무게를 둔다.", 0],
+["없음", "recall", "최근 대화와 Git·PR 상태를 읽어 끊긴 맥락을 이어준다.", 1],
+["없음", "how / why / teach", "how는 코드가 어떻게 돌아가는지, why는 Git 히스토리로 왜 그렇게 됐는지 알려준다. teach는 둘을 묶어 쉽게 풀어준다.", 1],
+["없음", "deslop", "브랜치 diff에서 AI가 남긴 군더더기 코드를 걷어낸다.", 1],
+["없음", "show-me-your-work", "어떤 결정을 왜 했는지 로컬에 기록한다. 기본으로는 커밋하지 않는다.", 1],
+["없음", "create-formal-verification-skill", "동시성이나 불변식처럼 가장 위험한 성질을 골라 검증하고, 다시 쓸 수 있는 스킬로 남긴다.", 1],
+["없음", "bro", "방금 받은 답변을 쉬운 말로 다시 풀어준다.", 1]
+];
+const P=[
+["superpowers 때","새 기능을 만들고 싶어. 웹훅 재시도 기능을 추가하자. 같이 설계해보자.","pstack으로","/pstack:poteto-mode 결제 웹훅이 실패하면 최대 3번까지 재시도하게 해줘.\n끝 조건: 실패 응답을 흉내 낸 로컬 요청으로 3번 재시도되고, 4번째엔 실패 로그가 남는 걸 실제로 확인.\n하지 말 것: 성공 경로의 응답 형식 변경."],
+["superpowers 때","k3s 배포 후에 파드가 가끔 재시작돼. 디버깅해줘.","pstack으로","/pstack:poteto-mode api 파드가 배포 후 몇 시간 안에 재시작된다.\n먼저 이벤트와 이전 컨테이너 로그로 재현 근거를 잡고 원인을 추적해.\n끝 조건: 원인을 고친 뒤 재시작 횟수가 늘지 않는 걸 확인. 리소스 한도는 근거 없이 올리지 마."],
+["superpowers 때","이 브랜치 코드 리뷰해줘.","pstack으로","/pstack:interrogate 이 브랜치 전체를 리뷰해.\n버그나 회귀를 드러내는 게 아니면 사소한 지적은 빼."]
+];
+const pk=document.getElementById('picker');
+pk.innerHTML=Object.keys(R).map(k=>'<button type="button" id="b-'+k+'" data-k="'+k+'" aria-pressed="false">'+R[k].label+'</button>').join('');
+const li=a=>'<li class="'+(a[2]?'gate':'')+'"><span class="st">'+a[0]+'</span>'+(a[1]?'<span class="sk">'+a[1]+'</span>':'')+(a[2]?'<span class="gtag">사람 확인</span>':'')+'</li>';
+const show=k=>{
+const r=R[k];
+document.getElementById('psLine').innerHTML=r.ps.map(li).join('');
+document.getElementById('spLine').innerHTML=r.sp.map(li).join('');
+document.getElementById('psSub').textContent=r.psSub;
+document.getElementById('spSub').textContent=r.spSub;
+document.getElementById('note').innerHTML=r.note;
+for(const b of pk.querySelectorAll('button'))b.setAttribute('aria-pressed',b.dataset.k===k?'true':'false');
+try{localStorage.setItem('pstack-route',k)}catch(e){}
+};
+pk.addEventListener('click',e=>{const b=e.target.closest('button');if(b)show(b.dataset.k)});
+let start='feat';
+try{const s=localStorage.getItem('pstack-route');if(s&&R[s])start=s}catch(e){}
+show(start);
+document.getElementById('mapBody').innerHTML=M.map(m=>'<tr class="'+(m[3]?'only':'')+'"><td data-l="superpowers">'+(m[0]==='없음'?'<span class="none">없음</span>':'<code>'+m[0]+'</code>')+'</td><td data-l="pstack"><code>'+m[1]+'</code></td><td data-l="차이">'+m[2]+'</td></tr>').join('');
+document.getElementById('pairs').innerHTML=P.map((p,i)=>'<div class="pair"><div class="pbox"><div class="plabel"><span>'+p[0]+'</span></div><pre>'+p[1]+'</pre></div><div class="pbox new"><div class="plabel"><span>'+p[2]+'</span><button class="copy" data-t="p'+i+'">복사</button></div><pre id="p'+i+'">'+p[3]+'</pre></div></div>').join('');
+document.addEventListener('click',async e=>{
+const b=e.target.closest('.copy');if(!b)return;
+const t=document.getElementById(b.dataset.t);if(!t)return;
+try{await navigator.clipboard.writeText(t.textContent);b.textContent='복사됨'}catch(err){b.textContent='직접 선택해서 복사'}
+setTimeout(()=>{b.textContent='복사'},1800);
+});
+}
+</script>
+</body>
+</html>
