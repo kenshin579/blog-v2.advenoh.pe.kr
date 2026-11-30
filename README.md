@@ -95,6 +95,7 @@ Updated 2026-11-30
 * [Terraform 완벽 가이드: 기본 개념부터 GitOps 실전까지](https://blog.advenoh.pe.kr/terraform-완벽-가이드-기본-개념부터-gitops-실전까지/)
 * [The Complete Terraform Guide: From Basic Concepts to GitOps in Practice](https://blog.advenoh.pe.kr/terraform-완벽-가이드-기본-개념부터-gitops-실전까지/)
 * [Understanding ArgoCD Resource Hooks (PreSync, PostSync, SyncWaves)](https://blog.advenoh.pe.kr/argocd-resource-hooks에-대해서-알아보자/)
+* [Vault로 앱 데이터 지키기](https://blog.advenoh.pe.kr/vault로-앱-데이터-지키기/)
 * [k9s 입문 — kubectl을 넘어, 클러스터를 '탐색'하는 터미널 UI](https://blog.advenoh.pe.kr/k9s-쿠버네티스-터미널-ui-입문/)
 * [kcat 사용방법](https://blog.advenoh.pe.kr/kcat-사용방법/)
 * [ksqlDB 소개](https://blog.advenoh.pe.kr/ksqldb-소개/)
