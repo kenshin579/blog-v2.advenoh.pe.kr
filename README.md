@@ -137,6 +137,7 @@ Updated 2026-11-30
 * [Mongo Script Collection 모음](https://blog.advenoh.pe.kr/mongo-script-collection-모음/)
 * [Mongodb Collection Cloning하는 방법](https://blog.advenoh.pe.kr/mongodb-collection-cloning하는-방법/)
 * [Mongodb 원격 서버에 있는 Collection을 로컬환경 서버로 복사하기](https://blog.advenoh.pe.kr/mongodb-원격-서버에-있는-collection을-로컬환경-서버로-복사하기/)
+* [Outbox와 Saga 패턴](https://blog.advenoh.pe.kr/outbox와-saga-패턴/)
 * [Q&A JPA 관련 질문 모음](https://blog.advenoh.pe.kr/qa-jpa-관련-질문-모음/)
 * [Q&A MySql 관련 질문 모음](https://blog.advenoh.pe.kr/qa-mysql-관련-질문-모음/)
 * [Q&A Mybatis 관련 질문 모음](https://blog.advenoh.pe.kr/qa-mybatis-관련-질문-모음/)
