@@ -11,6 +11,7 @@ import rehypeAutolinkHeadings from 'rehype-autolink-headings';
 import rehypePrism from 'rehype-prism-plus';
 import rehypeStringify from 'rehype-stringify';
 import { getDictionary } from './i18n/dictionaries';
+import { replaceBlogHtmlMarker, blogHtmlToText } from './blog-html';
 
 export interface ArticleFrontmatter {
   title: string;
@@ -28,6 +29,13 @@ export interface Article {
   content: string;
   html: string;
   firstImage?: string;
+  /** 본문에 끼워 넣은 blog.html 의 평문. 읽기 시간 계산에 더한다 */
+  embeddedText?: string;
+}
+
+export interface ParseMarkdownOptions {
+  /** 글 폴더의 blog.html(en: blog_en.html) 원문. 본문의 <!-- blog html --> 마커 자리에 들어간다 */
+  blogHtml?: string;
 }
 
 export interface TOCItem {
@@ -94,7 +102,8 @@ function replaceSlidesMarker(
 export async function parseMarkdown(
   markdown: string,
   slug: string,
-  lang: 'ko' | 'en' = 'ko'
+  lang: 'ko' | 'en' = 'ko',
+  options: ParseMarkdownOptions = {}
 ): Promise<Article> {
   // gray-matter로 frontmatter 파싱
   const { data, content } = matter(markdown);
@@ -141,6 +150,19 @@ export async function parseMarkdown(
   // <!-- slides --> 마커를 슬라이드 임베드 블록으로 치환한다 (파싱 후 HTML 단계).
   html = replaceSlidesMarker(html, slug, lang, frontmatter.title ?? '');
 
+  // <!-- blog html --> 마커를 blog.html 임베드로 치환한다. 슬라이드 마커와 같은 이유로 파싱 후에 한다.
+  const t = getDictionary(lang);
+  const htmlBeforeEmbed = html;
+  html = replaceBlogHtmlMarker(html, {
+    blogHtml: options.blogHtml,
+    slug,
+    lang,
+    title: frontmatter.title ?? '',
+    frameLabel: t.blogHtml.frameTitle,
+    openLabel: t.blogHtml.open,
+  });
+  const embeddedBlogHtml = Boolean(options.blogHtml) && html !== htmlBeforeEmbed;
+
   const firstImage = extractFirstImage(content);
 
   return {
@@ -149,6 +171,7 @@ export async function parseMarkdown(
     content,
     html,
     firstImage,
+    embeddedText: embeddedBlogHtml && options.blogHtml ? blogHtmlToText(options.blogHtml) : undefined,
   };
 }
 

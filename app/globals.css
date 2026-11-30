@@ -594,6 +594,47 @@ pre[class*="language-"] {
   }
 }
 
+/* ----- blog.html 임베드 (<!-- blog html --> 마커) -----
+   iframe 높이는 components/article/blog-html-embed.tsx 가 내용에 맞춰 정한다.
+   JS 가 돌기 전·실패 시에는 화면 높이 정도로 두고 iframe 안에서 스크롤된다. */
+.prose .blog-html-embed,
+.prose-bento .blog-html-embed {
+  position: relative;
+  margin: 0 0 1.5rem;
+}
+
+.prose .blog-html-embed__frame,
+.prose-bento .blog-html-embed__frame {
+  display: block;
+  width: 100%;
+  height: 85vh;
+  border: 0;
+  background: transparent;
+  /* color-scheme 은 next-themes 가 <html> 에 다는 값을 그대로 물려받는다.
+     iframe 문서의 color-scheme 과 다르면 브라우저가 iframe 을 불투명 배경으로 칠한다. */
+}
+
+/* 목차용 앵커 제목. 보이지 않게 두고 훅이 iframe 안 실제 제목 높이로 옮긴다 */
+.prose .blog-html-embed__anchors > *,
+.prose-bento .blog-html-embed__anchors > * {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  scroll-margin-top: 5rem;
+}
+
+.prose .blog-html-embed__open,
+.prose-bento .blog-html-embed__open {
+  @apply mt-2 inline-block text-sm font-medium no-underline;
+}
+
 /* ----- Bento utilities ----- */
 .bento-card {
   border-radius: 24px;

@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { blogHtmlFileName } from '../lib/blog-html';
 
 /**
  * 이미지 파일 확장자
@@ -286,6 +287,113 @@ function copySlides(slides: Map<string, SlideSource>, destRoot: string) {
 }
 
 /**
+ * 글 본문에 끼워 넣는 blog.html(en: blog_en.html)을 찾는다.
+ * 목적지: public/{글폴더}/blog/index.html, public/en/{글폴더}/blog/index.html
+ * 주소 규칙은 lib/blog-html.ts 의 blogHtmlUrl() 과 같다.
+ */
+function findBlogHtml(contentsDir: string): Map<string, SlideSource> {
+  const pages = new Map<string, SlideSource>();
+
+  for (const category of fs.readdirSync(contentsDir, { withFileTypes: true })) {
+    if (!category.isDirectory()) continue;
+    const categoryPath = path.join(contentsDir, category.name);
+
+    for (const articleDir of fs.readdirSync(categoryPath, { withFileTypes: true })) {
+      if (!articleDir.isDirectory()) continue;
+
+      for (const lang of ['ko', 'en'] as const) {
+        const sourcePath = path.join(categoryPath, articleDir.name, blogHtmlFileName(lang));
+        if (!fs.existsSync(sourcePath)) continue;
+
+        const prefix = lang === 'en' ? 'en' : '';
+        const destPath = path.join(prefix, articleDir.name, 'blog', 'index.html');
+        const articleUrl = prefix ? `/${prefix}/${articleDir.name}/` : `/${articleDir.name}/`;
+        pages.set(destPath, { sourcePath, articleUrl, lang });
+      }
+    }
+  }
+
+  return pages;
+}
+
+/**
+ * blog.html 사본에 넣는 머리 블록.
+ * - 테마: 블로그(next-themes)의 값을 읽어 <html data-theme> 를 첫 페인트 전에 정한다.
+ *   본문에 임베드된 동안에는 부모의 클라이언트 훅이 같은 속성을 직접 바꿔 준다.
+ * - 프레임 여부: iframe 안이면 <html data-framed> 를 달아 단독 보기용 요소를 숨긴다.
+ * 원본 blog.html 은 건드리지 않는다 (슬라이드와 같은 원칙).
+ */
+const BLOG_HTML_MARKER = 'data-blog-html-sync';
+
+const BLOG_HTML_HEAD = `<!-- 아래 블록은 scripts/copy-assets.ts 가 배포 시 주입한다. 원본 blog.html 에는 없다. -->
+<script ${BLOG_HTML_MARKER}>
+(function () {
+  "use strict";
+  var root = document.documentElement;
+  try { if (window.self !== window.top) { root.setAttribute("data-framed", ""); } }
+  catch (e) { root.setAttribute("data-framed", ""); }
+
+  function resolve() {
+    var v = null;
+    try { v = localStorage.getItem("theme"); } catch (e) {}
+    if (v === "light" || v === "dark") { return v; }
+    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  }
+  function apply() { root.setAttribute("data-theme", resolve()); }
+  apply();
+  /* 단독 탭으로 열어 둔 동안 블로그 탭에서 테마를 바꾸거나 OS 테마가 바뀌는 경우 */
+  window.addEventListener("storage", function (e) { if (e.key === "theme") { apply(); } });
+  try { window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", apply); } catch (e) {}
+})();
+</script>
+<style ${BLOG_HTML_MARKER}>
+.blog-html-back{display:inline-block;margin:16px 0 0 16px;font:14px/1.4 system-ui,sans-serif;color:inherit;opacity:.7;text-decoration:none}
+.blog-html-back:hover{opacity:1;text-decoration:underline}
+[data-framed] .blog-html-back{display:none}
+</style>
+`;
+
+function injectBlogHtml(html: string, source: SlideSource, label: string): string {
+  if (html.includes(BLOG_HTML_MARKER)) return html;
+
+  const headIdx = html.lastIndexOf('</head>');
+  if (headIdx === -1) {
+    console.warn(`⚠️  ${label}: </head> 를 찾을 수 없어 테마 동기화 스크립트를 주입하지 못했습니다`);
+    return html;
+  }
+  let out = html.slice(0, headIdx) + BLOG_HTML_HEAD + html.slice(headIdx);
+
+  // 단독으로 열었을 때만 보이는 "글로 돌아가기" 링크
+  const bodyOpen = out.match(/<body[^>]*>/i);
+  if (bodyOpen && bodyOpen.index !== undefined) {
+    const at = bodyOpen.index + bodyOpen[0].length;
+    const link = `\n<a class="blog-html-back" href="${source.articleUrl}">${BACK_LABEL[source.lang]}</a>`;
+    out = out.slice(0, at) + link + out.slice(at);
+  }
+
+  return out;
+}
+
+function copyBlogHtml(pages: Map<string, SlideSource>, destRoot: string) {
+  let copiedCount = 0;
+
+  for (const [relativePath, source] of pages) {
+    const destPath = path.join(destRoot, relativePath);
+    fs.mkdirSync(path.dirname(destPath), { recursive: true });
+
+    try {
+      const raw = fs.readFileSync(source.sourcePath, 'utf-8');
+      fs.writeFileSync(destPath, injectBlogHtml(raw, source, relativePath), 'utf-8');
+      copiedCount++;
+    } catch (error) {
+      console.error(`❌ Failed to copy ${relativePath}:`, error);
+    }
+  }
+
+  return copiedCount;
+}
+
+/**
  * 자산 맵을 목적지 루트로 복사한다.
  * key = 목적지 루트 기준 상대 경로, value = 원본 절대 경로
  */
@@ -366,6 +474,15 @@ function main() {
     console.log(`✅ Slides copied: ${copiedCount} (테마 동기화 스크립트 주입)`);
   } else {
     console.log('ℹ️  No slides to copy from contents/');
+  }
+
+  // 본문 임베드용 blog.html 복사 (public/{글폴더}/blog/index.html)
+  console.log('\n🔍 Scanning for blog.html in contents/...');
+  const blogPages = findBlogHtml(contentsDir);
+  console.log(`✅ Found ${blogPages.size} blog.html files`);
+  if (blogPages.size > 0) {
+    const copiedCount = copyBlogHtml(blogPages, publicDir);
+    console.log(`✅ blog.html copied: ${copiedCount} (테마 동기화 스크립트 주입)`);
   }
 
   // Copy default image

@@ -78,7 +78,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
   if (!article) notFound();
 
   const toc = extractTOC(article.html);
-  const readingTime = calculateReadingTime(article.content);
+  const readingTime = calculateReadingTime(`${article.content} ${article.embeddedText ?? ''}`);
 
   const manifestArticle = await findArticleByTitle(decodedSlug, 'en');
   const category = manifestArticle?.category || 'Uncategorized';

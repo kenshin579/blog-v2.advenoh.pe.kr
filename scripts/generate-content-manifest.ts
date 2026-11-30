@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import matter from 'gray-matter';
 import { parseQuiz } from '../lib/quiz';
+import { BLOG_HTML_MARKER_RE, blogHtmlFileName, blogHtmlToText } from '../lib/blog-html';
 
 interface ArticleMetadata {
   slug: string;
@@ -101,6 +102,26 @@ function scanContents(contentsDir: string): ArticleMetadata[] {
             .replace(/```[\s\S]*?```/g, '')
             .replace(/`[^`]+`/g, '');
           const hasSlidesMarker = /<!--\s*slides\s*-->/.test(contentWithoutCode);
+          // blog.html 과 <!-- blog html --> 마커의 짝도 같은 방식으로 검사한다
+          const blogHtmlFile = blogHtmlFileName(lang);
+          const blogHtmlPath = path.join(dirPath, blogHtmlFile);
+          const hasBlogHtmlFile = fs.existsSync(blogHtmlPath);
+          const hasBlogHtmlMarker = BLOG_HTML_MARKER_RE.test(contentWithoutCode);
+          if (hasBlogHtmlFile && !hasBlogHtmlMarker) {
+            console.warn(
+              `⚠️  ${category}/${articleDir} (${lang}): ${blogHtmlFile} 는 있는데 본문에 <!-- blog html --> 마커가 없습니다`
+            );
+          }
+          if (hasBlogHtmlMarker && !hasBlogHtmlFile) {
+            console.warn(
+              `⚠️  ${category}/${articleDir} (${lang}): <!-- blog html --> 마커는 있는데 ${blogHtmlFile} 가 없습니다`
+            );
+          }
+          // 임베드된 blog.html 의 글도 읽기 시간에 넣는다 (페이지의 HeroCard 계산과 같은 기준)
+          const embeddedText = hasBlogHtmlFile && hasBlogHtmlMarker
+            ? blogHtmlToText(fs.readFileSync(blogHtmlPath, 'utf-8'))
+            : '';
+
           const slideCount = hasSlidesFile
             ? countSlides(path.join(dirPath, slidesFile))
             : 0;
@@ -147,7 +168,7 @@ function scanContents(contentsDir: string): ArticleMetadata[] {
             series: data.series,
             seriesOrder: data.seriesOrder,
             firstImage,
-            readTime: calculateReadingTime(content),
+            readTime: calculateReadingTime(embeddedText ? `${content} ${embeddedText}` : content),
             hasSlides: hasSlidesFile || undefined,
             slideCount: slideCount || undefined,
             hasQuiz: quizCount > 0 || undefined,
