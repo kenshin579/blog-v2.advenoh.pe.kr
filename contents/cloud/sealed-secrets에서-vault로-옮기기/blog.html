@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vault 이전 가이드</title>
+<style>
+/* blog-v2 Bento 테마용 blog.html. embed-blog-html 스킬 템플릿에서 시작했다.
+   원본 의도: 약 상자 라벨처럼 칸으로 나뉜 면. 분홍 칸 = 지금(Sealed Secrets), 초록 칸 = 앞으로(Vault).
+   두 경로 그림에서 토큰이 초록 길을 따라 이동한다. */
+
+/* ---------- 테마 토큰 (app/globals.css 의 --bento-* 값과 같다) ---------- */
+:root{
+  color-scheme:light;
+  --bg:#F2EFEA;--card:#FFFFFF;--ink:#0F0F0F;--dim:#6B6B6B;
+  --line:rgb(15 15 15/.10);--line-soft:rgb(15 15 15/.06);
+  --accent:#16A968;--accent-ink:#0B7A48;--accent-soft:#CDEFDD;
+  --butter:#F5E6A8;--rose:#F5D5CB;--sage:#D9E4D4;--lavender:#E0D5F0;
+  --code-bg:#0F0F0F;--code-ink:#E8E6E1;--inline-code:rgb(15 15 15/.06);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme=light]){
+    color-scheme:dark;
+    --bg:#161512;--card:#1F1D1A;--ink:#F4F1EA;--dim:#8C857A;
+    --line:rgb(244 241 234/.12);--line-soft:rgb(244 241 234/.07);
+    --accent:#16A968;--accent-ink:#5BD39A;--accent-soft:#164C31;
+    --butter:#4A4220;--rose:#4A2F2F;--sage:#3A4A3A;--lavender:#3A3050;
+    --code-bg:#0B0B0B;--code-ink:#E8E6E1;--inline-code:rgb(255 255 255/.10);
+  }
+}
+:root[data-theme=dark]{
+  color-scheme:dark;
+  --bg:#161512;--card:#1F1D1A;--ink:#F4F1EA;--dim:#8C857A;
+  --line:rgb(244 241 234/.12);--line-soft:rgb(244 241 234/.07);
+  --accent:#16A968;--accent-ink:#5BD39A;--accent-soft:#164C31;
+  --butter:#4A4220;--rose:#4A2F2F;--sage:#3A4A3A;--lavender:#3A3050;
+  --code-bg:#0B0B0B;--code-ink:#E8E6E1;--inline-code:rgb(255 255 255/.10);
+}
+
+/* ---------- 기본 (블로그 .prose-bento 와 같은 타이포그래피) ---------- */
+*{box-sizing:border-box;min-width:0}
+html{background:var(--bg)}
+html[data-framed]{background:transparent}
+body{
+  margin:0 auto;max-width:760px;padding:32px 16px 48px;
+  color:var(--ink);
+  font:17px/1.75 var(--font-sans,"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif);
+  -webkit-font-smoothing:antialiased;overflow-x:clip;
+}
+[data-framed] body{max-width:none;padding:0}
+
+h2,h3{margin:0;color:var(--ink)}
+h2{font-size:1.875rem;font-weight:900;letter-spacing:-.035em;line-height:1.25;margin:0 0 .75rem;text-wrap:balance}
+h3{font-size:1.125rem;font-weight:800;letter-spacing:-.02em;line-height:1.35;margin-bottom:6px}
+p{margin:0 0 1.25rem}
+b,strong{font-weight:700}
+a{color:var(--accent-ink);text-underline-offset:2px;text-decoration-thickness:1px}
+a:hover{text-decoration-thickness:2px}
+ul,ol{padding-left:1.5rem;margin:0 0 1.25rem}
+li{margin-bottom:.5rem}
+li::marker{color:var(--dim)}
+code{font-family:var(--font-mono,"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace);font-size:.875em;padding:.125em .375em;border-radius:4px;background:var(--inline-code);overflow-wrap:anywhere}
+pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 var(--font-mono,"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace)}
+pre code{padding:0;background:none;font-size:inherit}
+
+section+section{margin-top:3.5rem}
+.small{font-size:14px;color:var(--dim);line-height:1.65}
+
+/* ---------- 자주 쓰는 블록 ---------- */
+.card{background:var(--card);border-radius:20px;padding:20px}
+.note{padding:14px 16px;background:var(--accent-soft);border-radius:14px;font-size:15px;line-height:1.65;margin:12px 0}
+.warn{padding:14px 16px;border-radius:14px;background:var(--rose);font-size:15px;line-height:1.65;margin:12px 0}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+
+/* 표 (블로그 GFM 표) */
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;margin-top:16px;font-size:15px;line-height:1.6}
+thead{border-bottom:2px solid var(--line)}
+th,td{text-align:left;vertical-align:top;padding:10px 10px 10px 0}
+th{font-weight:700;font-size:13px;color:var(--dim)}
+tbody tr{border-bottom:1px solid var(--line-soft)}
+td:first-child{font-weight:700}
+th.o{color:var(--ink)}
+th.n{color:var(--accent-ink)}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:1px 9px;margin-left:6px;border-radius:999px;background:var(--accent-soft);color:var(--accent-ink);vertical-align:2px;white-space:nowrap}
+
+/* ---------- 두 경로 그림 ---------- */
+.lede b{color:var(--accent-ink)}
+.box{margin-top:24px;display:grid;gap:12px}
+.lane{padding:20px 20px 22px;border-radius:20px;position:relative}
+.lane.old{background:var(--rose)}
+.lane.new{background:var(--accent-soft)}
+.lane-h{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;align-items:baseline;margin-bottom:14px}
+.lane-h h3{font-size:19px;margin:0}
+.lane-h span{font-size:14px;color:var(--dim)}
+.new .lane-h h3{color:var(--accent-ink)}
+.route{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px;position:relative}
+.st{background:var(--card);border-radius:14px;padding:12px 12px 14px;position:relative;z-index:1}
+.st svg{width:28px;height:28px;display:block;margin-bottom:8px;color:var(--ink)}
+.st b{display:block;font-size:14.5px;line-height:1.35}
+.st small{display:block;font-size:12.5px;color:var(--dim);line-height:1.5;margin-top:4px}
+.st:not(:last-child)::after{content:"";position:absolute;top:50%;right:-22px;width:22px;height:2px;margin-top:-1px;background:var(--ink);opacity:.55}
+.st:not(:last-child)::before{content:"";position:absolute;top:calc(50% - 5px);right:-22px;border:5px solid transparent;border-left:7px solid var(--ink);border-right:0;opacity:.55;z-index:2}
+.st.hot{box-shadow:inset 0 0 0 2.5px var(--accent)}
+.tok{position:absolute;top:50%;left:0;width:14px;height:14px;margin-top:-7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 25%,transparent);z-index:3;animation:run 6s linear infinite}
+@keyframes run{0%{left:0;opacity:0}6%{opacity:1}90%{opacity:1}100%{left:calc(100% - 14px);opacity:0}}
+@media (prefers-reduced-motion:reduce){.tok{display:none}}
+.keyline{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.keyline div{background:var(--card);border-radius:14px;padding:14px 16px;font-size:14px;line-height:1.6}
+.keyline b{display:block;font-size:15px;margin-bottom:2px}
+
+/* ---------- 개념 카드 ---------- */
+.concepts{margin-top:18px}
+.concepts .card p{font-size:15px;line-height:1.7;margin:0}
+.ana{display:block;font-size:13.5px;color:var(--accent-ink);font-weight:700;margin-bottom:4px}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start;margin-top:36px}
+.split p,.split li{font-size:16px}
+.keys{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 12px}
+.keys i{font-style:normal;width:48px;height:48px;border-radius:12px;background:var(--card);display:grid;place-items:center;font-weight:800}
+.keys i.on{background:var(--accent);color:var(--code-bg)}
+.keys span{align-self:center;font-size:14px;color:var(--dim);margin-left:6px}
+
+/* ---------- 이전 절차 ---------- */
+.steps{list-style:none;padding:0;margin:0;counter-reset:s}
+.steps>li{counter-increment:s;display:grid;grid-template-columns:40px minmax(0,1fr);gap:4px 16px;padding:22px 0;margin:0;border-top:1px solid var(--line)}
+.steps>li::before{content:counter(s);width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:var(--card);font-size:15px;font-weight:800;grid-column:1;grid-row:1}
+.steps>li>*{grid-column:2}
+.steps h3{margin-top:4px}
+.steps p{font-size:16px}
+.cb{position:relative;margin:8px 0 12px}
+.cb pre{background:var(--code-bg);color:var(--code-ink);border-radius:16px;padding:46px 18px 16px;white-space:pre;overflow-x:auto;overflow-wrap:normal;font-size:13.5px;tab-size:4}
+.copy{position:absolute;top:8px;right:8px;min-height:30px;padding:3px 14px;font:600 13px var(--font-sans,system-ui,sans-serif);border-radius:999px;background:color-mix(in srgb,var(--code-ink) 10%,transparent);color:var(--code-ink);border:1px solid color-mix(in srgb,var(--code-ink) 22%,transparent);cursor:pointer}
+.copy:hover{background:color-mix(in srgb,var(--code-ink) 18%,transparent)}
+.copy:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.duo{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+
+/* ---------- 운영 · 판단 ---------- */
+.ops{display:grid;gap:12px}
+.ops .card p{font-size:15.5px;line-height:1.7;margin:0}
+.verdict{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.verdict>div{padding:20px 22px;border-radius:20px}
+.verdict>div:first-child{background:var(--accent-soft)}
+.verdict>div:last-child{background:var(--rose)}
+.verdict h3{font-size:18px}
+.verdict ul{margin:8px 0 0;padding-left:20px;font-size:15.5px}
+.verdict li{margin-bottom:6px}
+.verdict .good h3{color:var(--accent-ink)}
+
+/* ---------- FAQ ---------- */
+.qa{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;padding:24px 0;border-top:1px solid var(--line)}
+.qa:first-of-type{border-top:0;padding-top:8px}
+.qa h3{font-size:19px;margin-bottom:10px}
+.qa p,.qa li{font-size:16px}
+.shamir{background:var(--card);border-radius:20px;padding:14px}
+.shamir svg{width:100%;height:auto;display:block;color:var(--ink)}
+.shamir svg text{font:600 19px var(--font-sans,system-ui,sans-serif);fill:var(--ink);paint-order:stroke;stroke:var(--card);stroke-width:4px}
+#curve{fill:none;stroke:var(--accent);stroke-width:3}
+#alt{fill:none;stroke:var(--dim);stroke-width:2;stroke-dasharray:6 6}
+#sec{fill:var(--ink);stroke:var(--accent);stroke-width:3}
+.pt{fill:none;stroke:var(--accent);stroke-width:2.5}
+.pt.on{fill:var(--accent)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--dim);margin-top:8px;line-height:1.5}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+.legend .a{background:var(--accent)}
+.legend .b{background:var(--dim)}
+.chain{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0;font-size:14px;font-weight:700}
+.chain span{background:var(--card);border-radius:10px;padding:6px 12px}
+.chain span.k{background:var(--accent);color:var(--code-bg)}
+.chain em{font-style:normal;color:var(--dim)}
+
+.foot{margin-top:3rem;padding-top:16px;border-top:1px solid var(--line)}
+
+@media (max-width:680px){
+  .route{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .st:nth-child(3)::after,.st:nth-child(3)::before{display:none}
+  .tok{display:none}
+  .keyline{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:600px){
+  h2{font-size:1.5rem}
+  .grid2,.split,.verdict,.qa{grid-template-columns:minmax(0,1fr)}
+  .route{grid-template-columns:minmax(0,1fr);gap:12px}
+  .st::after,.st::before{display:none!important}
+  table{font-size:14px}
+  .stack thead{display:none}
+  .stack tr{display:grid;padding-block:10px}
+  .stack td{display:block;padding:3px 0}
+  .stack td::before{content:attr(data-l);display:block;font-size:12px;font-weight:600;color:var(--dim)}
+  .stack td:first-child{font-size:15px}
+  .stack td:first-child::before{display:none}
+  .steps>li{grid-template-columns:32px minmax(0,1fr);gap:4px 12px}
+  .steps>li::before{width:30px;height:30px;font-size:14px}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-lock" viewBox="0 0 32 32"><rect x="6" y="14" width="20" height="14" fill="currentColor"/><path d="M10 14v-4a6 6 0 0 1 12 0v4" fill="none" stroke="currentColor" stroke-width="3"/><rect x="15" y="19" width="2" height="5" style="fill:var(--card)"/></symbol>
+<symbol id="i-git" viewBox="0 0 32 32"><circle cx="9" cy="8" r="3.5" fill="currentColor"/><circle cx="9" cy="25" r="3.5" fill="currentColor"/><circle cx="23" cy="14" r="3.5" fill="currentColor"/><path d="M9 11v11M9 20c0-5 14-2 14-6" fill="none" stroke="currentColor" stroke-width="2.5"/></symbol>
+<symbol id="i-gear" viewBox="0 0 32 32"><circle cx="16" cy="16" r="6" fill="none" stroke="currentColor" stroke-width="3"/><path d="M16 3v5M16 24v5M3 16h5M24 16h5M7 7l3.5 3.5M21.5 21.5 25 25M7 25l3.5-3.5M21.5 10.5 25 7" stroke="currentColor" stroke-width="3"/></symbol>
+<symbol id="i-pod" viewBox="0 0 32 32"><path d="M16 3 28 10v12L16 29 4 22V10z" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M4 10l12 7 12-7M16 17v12" fill="none" stroke="currentColor" stroke-width="2.5"/></symbol>
+<symbol id="i-vault" viewBox="0 0 32 32"><rect x="3" y="4" width="26" height="22" fill="currentColor"/><circle cx="16" cy="15" r="6" fill="none" style="stroke:var(--card)" stroke-width="2.5"/><path d="M16 9v3M16 18v3M10 15h3M19 15h3" style="stroke:var(--card)" stroke-width="2"/><rect x="6" y="26" width="4" height="3" fill="currentColor"/><rect x="22" y="26" width="4" height="3" fill="currentColor"/></symbol>
+<symbol id="i-sync" viewBox="0 0 32 32"><path d="M6 13a10 10 0 0 1 18-4M26 19a10 10 0 0 1-18 4" fill="none" stroke="currentColor" stroke-width="3"/><path d="M25 3v7h-7M7 29v-7h7" fill="none" stroke="currentColor" stroke-width="3"/></symbol>
+</svg>
+
+<section>
+<p class="lede">Sealed Secrets는 <b>잠근 상자를 Git에 넣어 두는</b> 방식이고, Vault는 <b>금고는 따로 두고 Git에는 "어디서 꺼내 와라"는 쪽지만 넣는</b> 방식이다. 이전의 핵심은 Vault 설치보다 <b>Pod 재시작 후 언실(unseal)과 백업</b>을 어떻게 할지 정하는 것이다.</p>
+<div class="box" role="img" aria-label="Sealed Secrets와 Vault의 시크릿 전달 경로 비교">
+<div class="lane old">
+<div class="lane-h"><h3>지금: Sealed Secrets</h3><span>암호문이 Git에 산다</span></div>
+<div class="route">
+<div class="st"><svg><use href="#i-lock"/></svg><b>kubeseal로 암호화</b><small>클러스터 공개키로 내 PC에서 잠금</small></div>
+<div class="st"><svg><use href="#i-git"/></svg><b>SealedSecret을 Git에 커밋</b><small>암호문 자체가 저장소에 남음</small></div>
+<div class="st"><svg><use href="#i-gear"/></svg><b>컨트롤러가 복호화</b><small>클러스터 안 개인키로만 풀림</small></div>
+<div class="st"><svg><use href="#i-pod"/></svg><b>Secret 생성 → Pod</b><small>값 바꾸려면 다시 봉인·커밋</small></div>
+</div>
+</div>
+<div class="lane new">
+<div class="lane-h"><h3>앞으로: Vault + External Secrets Operator</h3><span>값은 금고에, Git엔 참조만</span></div>
+<div class="route">
+<span class="tok" aria-hidden="true"></span>
+<div class="st hot"><svg><use href="#i-vault"/></svg><b>Vault에 값 저장</b><small><code>vault kv put</code> 또는 UI로 입력</small></div>
+<div class="st"><svg><use href="#i-git"/></svg><b>ExternalSecret을 Git에</b><small>경로만 적힌 매니페스트, 값 없음</small></div>
+<div class="st"><svg><use href="#i-sync"/></svg><b>ESO가 꺼내 옴</b><small>ServiceAccount로 Vault 로그인, 주기적 동기화</small></div>
+<div class="st"><svg><use href="#i-pod"/></svg><b>Secret 생성 → Pod</b><small>Vault에서 값 바꾸면 자동 반영</small></div>
+</div>
+</div>
+<div class="keyline">
+<div><b>Pod 쪽은 그대로</b>둘 다 결국 일반 Kubernetes Secret을 만든다. 앱 코드는 수정하지 않는다.</div>
+<div><b>새로 생기는 일</b>Vault 서버 운영: 언실, 백업, 업그레이드, 정책 관리</div>
+<div><b>얻는 것</b>중앙 관리, 감사 로그, 커밋 없는 값 교체, 동적 시크릿</div>
+</div>
+</div>
+</section>
+
+<section>
+<h2 id="concepts">Vault는 은행 금고처럼 생각하면 쉽다</h2>
+<p>Vault는 비밀번호, API 키, 인증서 같은 값을 한곳에 보관하고, "누가 무엇을 얼마 동안" 꺼낼 수 있는지 통제하는 서버다. 용어 여섯 개만 알면 전체 그림이 잡힌다.</p>
+<div class="grid2 concepts">
+<div class="card"><span class="ana">금고 문이 잠긴 상태</span><h3>Seal / Unseal</h3><p>Vault는 켜지면 항상 잠긴(sealed) 상태로 시작한다. 마스터 키 조각을 넣어 열어야(unseal) 데이터를 읽을 수 있다. 재시작할 때마다 다시 열어야 한다.</p></div>
+<div class="card"><span class="ana">은행 창구의 신분 확인</span><h3>Auth method</h3><p>누가 들어왔는지 확인하는 방법이다. 쿠버네티스에서는 <code>kubernetes</code> 인증을 쓰면 Pod의 ServiceAccount 토큰으로 로그인한다. 사람은 userpass, OIDC 등으로 로그인한다.</p></div>
+<div class="card"><span class="ana">금고 안의 서랍 종류</span><h3>Secrets engine</h3><p>값을 저장하거나 만들어 주는 모듈이다. 일반 키-값은 <code>kv-v2</code>(버전 기록 있음), DB 계정을 즉석 발급하는 <code>database</code>, 인증서 발급 <code>pki</code> 등이 있다.</p></div>
+<div class="card"><span class="ana">출입 권한표</span><h3>Policy</h3><p>경로별로 read, list, create 같은 권한을 HCL로 적는다. 기본은 전부 거부라서, 허용한 경로만 접근된다.</p></div>
+<div class="card"><span class="ana">유효기간 있는 출입증</span><h3>Token / Lease</h3><p>로그인하면 토큰을 받고, 토큰엔 TTL이 있다. 동적 시크릿은 임대(lease) 기간이 지나면 자동 폐기된다.</p></div>
+<div class="card"><span class="ana">출입 기록부</span><h3>Audit device</h3><p>누가 언제 어떤 경로를 읽었는지 파일이나 소켓으로 남긴다. 기본은 꺼져 있어서 직접 켜야 한다.</p></div>
+</div>
+
+<div class="split">
+<div>
+<h3>언실은 열쇠 조각 맞추기다</h3>
+<p><code>vault operator init</code>을 하면 마스터 키를 Shamir 방식으로 5조각 내고, 그중 3조각만 있으면 열리게 하는 게 기본값이다. 조각을 서로 다른 곳에 보관하면 한 곳이 털려도 금고는 안전하다.</p>
+<div class="keys" aria-label="5개 중 3개 키로 언실"><i class="on">1</i><i class="on">2</i><i class="on">3</i><i>4</i><i>5</i><span>3 / 5 입력 시 열림</span></div>
+<p class="small">혼자 쓰는 환경이면 <code>-key-shares=1 -key-threshold=1</code>로 단순하게 가도 되지만, 그 한 조각을 잃으면 데이터도 끝이다.</p>
+</div>
+<div>
+<h3>자동 언실(auto-unseal)</h3>
+<p>열쇠를 외부 키 관리 서비스에 맡기면 Pod가 재시작될 때 스스로 열린다. 클러스터가 어디서 도느냐에 따라 고른다.</p>
+<ul>
+<li><b>퍼블릭 클라우드(EKS·GKE·AKS):</b> 같은 클라우드의 KMS(AWS KMS, Cloud KMS, Azure Key Vault)를 쓴다. 가장 일반적이다</li>
+<li><b>온프레미스:</b> 클라우드 KMS 키만 빌려 쓰거나, 별도로 운영하는 다른 Vault의 Transit 엔진을 쓴다. HSM 연동(PKCS#11)은 Vault Enterprise 기능이다</li>
+<li><b>수동 언실:</b> 외부 의존이 없지만 재시작될 때마다 Pod별로 사람이 열어야 한다. HA 3복제면 3번이다</li>
+</ul>
+<p class="small">auto-unseal을 쓰면 init 때 언실 키 대신 복구 키(recovery key)가 나온다.</p>
+</div>
+</div>
+</section>
+
+<section>
+<h2 id="compare">무엇이 달라지나</h2>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>항목</th><th class="o">Sealed Secrets</th><th class="n">Vault + ESO</th></tr></thead>
+<tbody>
+<tr><td>값이 사는 곳</td><td>Git 저장소(암호문)</td><td>Vault 스토리지. Git엔 참조만</td></tr>
+<tr><td>핵심 키</td><td>컨트롤러 개인키 하나. 잃으면 모든 SealedSecret 복호화 불가</td><td>언실 키 + Vault 데이터 백업. 둘 다 있어야 복구</td></tr>
+<tr><td>값 바꾸기</td><td>다시 kubeseal → 커밋 → 배포</td><td>Vault에서 수정, ESO가 refreshInterval마다 반영</td></tr>
+<tr><td>누가 읽었나</td><td>추적 어려움</td><td>Audit 로그로 경로·주체별 기록</td></tr>
+<tr><td>동적 시크릿</td><td>없음</td><td>DB 계정, 인증서를 요청 때마다 발급·자동 폐기</td></tr>
+<tr><td>여러 클러스터·외부 사용</td><td>클러스터마다 따로 봉인</td><td>한 Vault를 여러 클러스터, CI, 로컬 개발에서 공유</td></tr>
+<tr><td>운영 부담</td><td>컨트롤러 하나, 거의 없음</td><td>상태 있는 서버 운영: 언실, 스냅샷, 업그레이드</td></tr>
+<tr><td>장애 시</td><td>컨트롤러가 죽어도 기존 Secret은 유지</td><td>Vault가 죽거나 잠겨도 ESO가 만든 기존 Secret은 유지. 새 동기화만 멈춤</td></tr>
+</tbody>
+</table>
+</div>
+<p style="margin-top:16px;font-size:16px">마지막 줄이 중요하다. ESO는 Vault 값을 복사해 일반 Secret으로 만들어 두기 때문에, 노드 재시작이나 업그레이드로 Vault Pod가 잠긴 채 떠 있어도 <b>이미 돌고 있는 앱은 바로 죽지 않는다</b>. Pod가 새로 뜨는 상황에서 Secret이 아직 남아 있으면 그것도 문제없다.</p>
+</section>
+
+<section>
+<h2 id="connect">쿠버네티스에 붙이는 방법은 네 가지, GitOps라면 ESO</h2>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>방식</th><th>동작</th><th>장점</th><th>단점</th></tr></thead>
+<tbody>
+<tr><td>External Secrets Operator<span class="tag">추천</span></td><td>ExternalSecret CR을 보고 Vault 값을 Secret으로 동기화</td><td>Sealed Secrets와 사용 모양이 가장 비슷. Vault 말고 다른 백엔드로도 교체 가능</td><td>값이 결국 etcd(Secret)에 복사됨</td></tr>
+<tr><td>Vault Secrets Operator</td><td>HashiCorp 공식 오퍼레이터. VaultStaticSecret 등 CR로 동기화</td><td>Vault 기능(동적 시크릿, 롤아웃 재시작) 연동이 깊음</td><td>Vault 전용, OpenBao 지원은 보장되지 않음</td></tr>
+<tr><td>Agent Injector</td><td>Pod에 사이드카를 주입해 파일로 써 줌</td><td>Secret 오브젝트를 안 만들어 etcd에 값이 없음</td><td>Pod마다 사이드카, 매니페스트에 어노테이션 다수</td></tr>
+<tr><td>Secrets Store CSI</td><td>볼륨으로 마운트</td><td>파일 마운트 방식 표준</td><td>설정이 가장 번거롭고, ESO로 충분하면 과함</td></tr>
+</tbody>
+</table>
+</div>
+<p style="margin-top:16px;font-size:16px">ESO는 지금도 활발히 릴리스되는 프로젝트이고(2026년 7월 기준 upstream v2.5.0을 Red Hat이 패키징), Vault 외에 Bitwarden, 1Password, AWS 등도 같은 CR로 붙는다. 나중에 Vault가 버거우면 백엔드만 바꾸면 된다는 게 큰 장점이다.</p>
+</section>
+
+<section>
+<h2 id="steps">이전 절차: 무중단으로 하나씩 갈아타기</h2>
+<p>전략은 <b>새 이름의 Secret을 옆에 만들고, Deployment 참조를 바꾼 뒤, SealedSecret을 지우는</b> 순서다. SealedSecret을 먼저 지우면 ownerReference 때문에 원래 Secret도 같이 삭제되어 앱이 깨질 수 있다.</p>
+<ol class="steps">
+
+<li><h3>Vault냐 OpenBao냐 먼저 정하기</h3>
+<p>Vault는 2023년 8월 이후 BSL 1.1 라이선스라 OSI 오픈소스가 아니다. 다만 막는 건 경쟁 상용 서비스 제공이라 개인·사내 사용은 문제없다. 2025년 2월 IBM이 HashiCorp 인수를 마쳤고 2026년 4월 Vault 2.0이 나왔다. OpenBao는 Vault 1.14(마지막 MPL 버전)에서 갈라진 Linux Foundation 포크로 MPL-2.0이고 API가 호환된다. 명령어가 <code>vault</code> 대신 <code>bao</code>인 것 말고는 아래 절차가 거의 같다.</p>
+</li>
+
+<li><h3>현재 Sealed Secrets 키 백업</h3>
+<p>이전 도중 문제가 생기면 돌아갈 길이다. 이 파일은 모든 SealedSecret을 풀 수 있는 키이므로 Git에 절대 넣지 말고 오프라인에 보관한다.</p>
+<div class="cb"><pre><code>kubectl get secret -n kube-system \
+  -l sealedsecrets.bitnami.com/sealed-secrets-key \
+  -o yaml &gt; sealed-secrets-key-backup.yaml</code></pre></div>
+</li>
+
+<li><h3>Vault 설치 (Helm, Raft 스토리지)</h3>
+<p>Raft 통합 스토리지로 <b>3복제 HA</b>를 구성한다. Raft는 과반이 살아 있어야 동작하므로 3개면 1개 장애까지 버틴다. 차트 기본 affinity가 Vault Pod를 서로 다른 노드에 강제하므로 <b>워커 노드가 3대 이상</b> 필요하다. PV는 동적 프로비저닝 StorageClass로 받는다. 노드 로컬 스토리지는 PV가 노드에 묶여 노드 장애 시 그 Pod가 다른 노드로 옮겨 가지 못한다.</p>
+<div class="cb"><pre><code># vault-values.yaml
+server:
+  ha:
+    enabled: true
+    replicas: 3
+    raft:
+      enabled: true
+      setNodeId: true      # Raft 노드 ID = Pod 이름
+  dataStorage:
+    size: 10Gi
+    storageClass: null     # 클러스터 기본 StorageClass 사용
+  auditStorage:
+    enabled: true          # /vault/audit 에 감사 로그용 PV
+ui:
+  enabled: true
+injector:
+  enabled: false           # ESO를 쓸 거라 끔</code></pre></div>
+<p class="small">테스트나 노드가 3대 미만인 클러스터라면 <code>replicas: 1</code>로 시작하고 스냅샷 백업으로 보완한다. 차트가 PodDisruptionBudget을 만들어 노드 drain 때 Vault Pod가 한꺼번에 내려가지 않게 해 준다.</p>
+<div class="cb"><pre><code>helm repo add hashicorp https://helm.releases.hashicorp.com
+helm install vault hashicorp/vault -n vault --create-namespace -f vault-values.yaml
+# OpenBao라면: helm repo add openbao https://openbao.github.io/openbao-helm</code></pre></div>
+</li>
+
+<li><h3>초기화와 언실</h3>
+<p>init은 vault-0에서 한 번만 한다. 출력에 언실 키와 root 토큰이 딱 한 번 나오니 바로 안전한 곳(비밀번호 관리자 등)에 옮긴다. 이후 vault-1, vault-2를 Raft 클러스터에 합류시키고 <b>Pod마다 따로</b> 언실한다.</p>
+<div class="cb"><pre><code># 1) vault-0 초기화 + 언실 (키 입력 프롬프트가 뜨므로 -it, 3번 실행)
+kubectl exec -n vault vault-0 -- vault operator init -key-shares=5 -key-threshold=3
+kubectl exec -it -n vault vault-0 -- vault operator unseal
+
+# 2) 나머지 Pod를 Raft 클러스터에 합류
+for p in vault-1 vault-2; do
+  kubectl exec -n vault $p -- vault operator raft join http://vault-0.vault-internal:8200
+done
+
+# 3) 합류한 Pod도 각각 언실 (Pod당 3번)
+kubectl exec -it -n vault vault-1 -- vault operator unseal
+kubectl exec -it -n vault vault-2 -- vault operator unseal
+
+# 4) 확인: peer 3개, leader 1개
+kubectl exec -it -n vault vault-0 -- sh -c 'vault login &amp;&amp; vault operator raft list-peers'</code></pre></div>
+<p class="small">auto-unseal을 설정했다면 언실 단계(1의 두 번째 줄, 3)는 필요 없다. Pod가 뜨면서 스스로 열린다.</p>
+</li>
+
+<li><h3>KV 엔진, 쿠버네티스 인증, 정책 설정</h3>
+<p>Vault Pod 안에서 실행하면 <code>kubernetes_host</code>를 환경변수로 바로 잡을 수 있다. Helm 차트가 TokenReview 권한(authDelegator)을 기본으로 만들어 준다.</p>
+<div class="cb"><pre><code>kubectl exec -it -n vault vault-0 -- sh
+vault login                                   # root 토큰 입력
+vault secrets enable -path=secret kv-v2
+vault auth enable kubernetes
+vault write auth/kubernetes/config \
+  kubernetes_host="https://$KUBERNETES_PORT_443_TCP_ADDR:443"
+
+vault policy write eso-read - &lt;&lt;'EOF'
+path "secret/data/*"     { capabilities = ["read"] }
+path "secret/metadata/*" { capabilities = ["read", "list"] }
+EOF
+
+vault write auth/kubernetes/role/eso \
+  bound_service_account_names=external-secrets \
+  bound_service_account_namespaces=external-secrets \
+  policies=eso-read ttl=1h</code></pre></div>
+</li>
+
+<li><h3>ESO 설치와 ClusterSecretStore 연결</h3>
+<div class="cb"><pre><code>helm repo add external-secrets https://charts.external-secrets.io
+helm install external-secrets external-secrets/external-secrets \
+  -n external-secrets --create-namespace</code></pre></div>
+<div class="cb"><pre><code>apiVersion: external-secrets.io/v1
+kind: ClusterSecretStore
+metadata:
+  name: vault
+spec:
+  provider:
+    vault:
+      server: "http://vault.vault.svc:8200"
+      path: "secret"
+      version: "v2"
+      auth:
+        kubernetes:
+          mountPath: "kubernetes"
+          role: "eso"
+          serviceAccountRef:
+            name: external-secrets
+            namespace: external-secrets</code></pre></div>
+<p><code>kubectl get clustersecretstore vault</code>에서 STATUS가 Valid로 나오면 연결 성공이다.</p>
+</li>
+
+<li><h3>기존 값을 Vault로 옮기기</h3>
+<p>SealedSecret 암호문을 풀 필요는 없다. 컨트롤러가 이미 만들어 둔 Secret에서 값을 읽어 Vault에 넣으면 된다. 로컬에 <code>vault</code> CLI와 <code>jq</code>가 있다고 가정하고, 경로는 <code>secret/&lt;namespace&gt;/&lt;name&gt;</code>으로 맞춘다.</p>
+<div class="cb"><pre><code>kubectl port-forward -n vault svc/vault-active 8200:8200 &amp;
+export VAULT_ADDR=http://127.0.0.1:8200
+vault login
+
+kubectl get sealedsecrets -A \
+  -o jsonpath='{range .items[*]}{.metadata.namespace}{" "}{.metadata.name}{"\n"}{end}' |
+while read ns name; do
+  kubectl get secret "$name" -n "$ns" -o json |
+    jq '.data | map_values(@base64d)' |
+    vault kv put "secret/$ns/$name" -
+  echo "moved $ns/$name"
+done</code></pre></div>
+<div class="warn"><b>주의.</b> <code>@base64d</code>는 텍스트 값 기준이다. 인증서 바이너리(.p12 등)가 든 Secret은 base64 그대로 넣고 ExternalSecret에서 <code>decodingStrategy: Base64</code>를 쓰는 식으로 따로 처리한다. 셸 히스토리에 값이 남지 않도록 파일로 떨구지 않는 이 파이프 방식을 권한다.</div>
+</li>
+
+<li><h3>ExternalSecret을 새 이름으로 만들고 참조 교체</h3>
+<p>앱별로 아래 매니페스트를 Git에 추가한다. 생성되는 Secret 이름을 기존과 다르게(<code>-v</code> 접미사 등) 두면 기존 Secret과 충돌하지 않는다. 생성을 확인한 뒤 Deployment의 <code>secretKeyRef</code>/<code>envFrom</code>을 새 이름으로 바꿔 롤아웃한다.</p>
+<div class="cb"><pre><code>apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: myapp-db
+  namespace: myapp
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: vault
+  target:
+    name: myapp-db-v        # 새 이름
+    creationPolicy: Owner
+  dataFrom:
+    - extract:
+        key: myapp/myapp-db # secret/ 다음 경로</code></pre></div>
+<div class="cb"><pre><code>kubectl get externalsecret -n myapp          # STATUS SecretSynced 확인
+kubectl get secret myapp-db-v -n myapp -o jsonpath='{.data}' | jq 'keys'</code></pre></div>
+</li>
+
+<li><h3>정리: SealedSecret 제거, 컨트롤러 제거</h3>
+<p>앱이 새 Secret으로 정상 동작하는 걸 확인한 뒤 Git에서 SealedSecret 파일을 지운다(원래 Secret도 함께 사라진다). 전부 옮겼으면 Sealed Secrets 컨트롤러를 내린다. 2번에서 백업한 키는 한동안 보관해 두고, 확신이 서면 폐기한다.</p>
+<div class="note">한 번에 다 옮기지 말고, 중요도 낮은 앱 하나로 전체 흐름을 먼저 돌려 보는 걸 권한다.</div>
+</li>
+</ol>
+</section>
+
+<section>
+<h2 id="mysql">앱은 MySQL 계정을 이렇게 받는다</h2>
+<p>흐름은 <b>Vault KV → ExternalSecret → Kubernetes Secret → Pod 환경변수(또는 파일) → 앱</b>이다. 앱은 Vault를 전혀 몰라도 되고, 지금 Sealed Secrets로 받던 것과 똑같이 Secret을 읽는다. 예시는 myapp 네임스페이스의 Go 앱이 db 네임스페이스의 MySQL에 붙는 경우다.</p>
+
+<ol class="steps">
+<li><h3>Vault에 계정 저장</h3>
+<p>한 경로에 접속에 필요한 값을 모아 둔다. 비밀번호를 셸 히스토리에 남기기 싫으면 <code>password=-</code>로 표준입력에서 받는다.</p>
+<div class="cb"><pre><code>vault kv put secret/myapp/mysql \
+  username=myapp \
+  password=- \
+  host=mysql.db.svc \
+  port=3306 \
+  database=myapp
+# 프롬프트에 비밀번호 입력 후 Ctrl-D
+
+vault kv get secret/myapp/mysql   # 확인 (password는 출력됨, 주의)</code></pre></div>
+</li>
+
+<li><h3>ExternalSecret으로 Secret 키 이름 정하기</h3>
+<p><code>dataFrom.extract</code>는 Vault 키 이름(<code>username</code>, <code>password</code>)을 그대로 쓴다. 앱이 기대하는 환경변수 이름이 있으면 <code>data</code>로 하나씩 매핑한다. 이름과 값이 그대로 Pod 환경변수가 된다.</p>
+<div class="cb"><pre><code>apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: myapp-mysql
+  namespace: myapp
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: vault
+  target:
+    name: myapp-mysql
+  data:
+    - secretKey: MYSQL_USER
+      remoteRef: { key: myapp/mysql, property: username }
+    - secretKey: MYSQL_PASSWORD
+      remoteRef: { key: myapp/mysql, property: password }
+    - secretKey: MYSQL_HOST
+      remoteRef: { key: myapp/mysql, property: host }
+    - secretKey: MYSQL_DATABASE
+      remoteRef: { key: myapp/mysql, property: database }</code></pre></div>
+<p class="small">DSN 한 줄로 받고 싶으면 <code>target.template.data</code>에 <code>MYSQL_DSN: "{{ .MYSQL_USER }}:{{ .MYSQL_PASSWORD }}@tcp({{ .MYSQL_HOST }}:3306)/{{ .MYSQL_DATABASE }}?parseTime=true"</code>처럼 조립할 수 있다. 다만 비밀번호에 <code>@</code>, <code>/</code> 같은 문자가 있으면 깨지기 쉬우니 아래처럼 앱에서 조립하는 편이 안전하다.</p>
+</li>
+
+<li><h3>Deployment에서 받기: 환경변수 또는 파일</h3>
+<div class="duo">
+<div>
+<p><b>환경변수</b>가 가장 단순하다. Sealed Secrets 시절과 같은 모양이라 Secret 이름만 바꾸면 된다.</p>
+<div class="cb"><pre><code>spec:
+  template:
+    spec:
+      containers:
+        - name: app
+          image: registry.example.com/myapp:1.4.0
+          envFrom:
+            - secretRef:
+                name: myapp-mysql   # MYSQL_USER, MYSQL_PASSWORD, ...</code></pre></div>
+<p style="margin-top:14px"><b>특정 키만 골라 받기</b>는 <code>secretKeyRef</code>로 한다. 필요한 값만 넣을 수 있고, 앱이 기대하는 환경변수 이름으로 바꿔 받을 수도 있다. Secret이 아닌 값은 <code>value</code>로 바로 넣는다.</p>
+<div class="cb"><pre><code>      containers:
+        - name: app
+          image: registry.example.com/myapp:1.4.0
+          env:
+            - name: DB_USER                 # 앱이 쓰는 이름으로 변경
+              valueFrom:
+                secretKeyRef:
+                  name: myapp-mysql
+                  key: MYSQL_USER
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: myapp-mysql
+                  key: MYSQL_PASSWORD
+            - name: DB_HOST                 # 민감하지 않은 값은 직접
+              value: mysql.db.svc
+            - name: DB_NAME
+              value: myapp</code></pre></div>
+<p class="small">Secret이나 키가 없으면 Pod가 <code>CreateContainerConfigError</code>로 시작하지 않는다. ESO 동기화 전에 Pod가 먼저 뜰 수 있는 경우를 막는 안전장치로도 동작한다. 없어도 되는 값이면 <code>optional: true</code>를 붙인다.</p>
+</div>
+<div>
+<p><b>파일 마운트</b>는 비밀번호가 바뀌면 kubelet이 1분 남짓 안에 파일을 갱신해 준다. 앱이 파일을 다시 읽으면 재시작 없이 반영된다.</p>
+<div class="cb"><pre><code>      containers:
+        - name: app
+          volumeMounts:
+            - name: mysql
+              mountPath: /etc/secrets/mysql
+              readOnly: true
+      volumes:
+        - name: mysql
+          secret:
+            secretName: myapp-mysql
+# → /etc/secrets/mysql/MYSQL_PASSWORD 파일</code></pre></div>
+<p class="small"><code>subPath</code>로 마운트한 파일은 갱신되지 않는다. 환경변수도 Pod가 뜰 때 고정된다.</p>
+</div>
+</div>
+</li>
+
+<li><h3>Go 앱에서 접속</h3>
+<p>DSN 문자열을 직접 이어 붙이지 말고 드라이버의 <code>mysql.Config</code>로 만든다. 비밀번호에 특수문자가 있어도 안전하게 이스케이프된다.</p>
+<div class="cb"><pre><code>import (
+	"database/sql"
+	"os"
+	"time"
+
+	"github.com/go-sql-driver/mysql"
+)
+
+func openDB() (*sql.DB, error) {
+	cfg := mysql.NewConfig()
+	cfg.User = os.Getenv("MYSQL_USER")
+	cfg.Passwd = os.Getenv("MYSQL_PASSWORD")
+	cfg.Net = "tcp"
+	cfg.Addr = os.Getenv("MYSQL_HOST") + ":3306"
+	cfg.DBName = os.Getenv("MYSQL_DATABASE")
+	cfg.ParseTime = true
+
+	db, err := sql.Open("mysql", cfg.FormatDSN())
+	if err != nil {
+		return nil, err
+	}
+	db.SetConnMaxLifetime(10 * time.Minute)
+	return db, db.Ping()
+}</code></pre></div>
+</li>
+
+<li><h3>비밀번호를 바꿀 때</h3>
+<p>MySQL 8.0.14 이상의 <b>이중 비밀번호</b>를 쓰면 무중단으로 바꿀 수 있다. 옛 비밀번호와 새 비밀번호가 잠시 둘 다 통하게 해 두고 앱을 옮긴다.</p>
+<div class="cb"><pre><code># 1) MySQL: 새 비밀번호 추가, 옛 것도 유지
+ALTER USER 'myapp'@'%' IDENTIFIED BY '새비밀번호' RETAIN CURRENT PASSWORD;
+
+# 2) Vault 값 교체
+vault kv patch secret/myapp/mysql password=-
+
+# 3) ESO 즉시 동기화 (refreshInterval 기다리지 않기)
+kubectl annotate externalsecret myapp-mysql -n myapp force-sync=$(date +%s) --overwrite
+
+# 4) 앱 반영: 환경변수 방식이면 롤링 재시작
+kubectl rollout restart deployment/myapp -n myapp
+
+# 5) 모든 Pod가 새 비밀번호로 붙은 걸 확인한 뒤 옛 비밀번호 폐기
+ALTER USER 'myapp'@'%' DISCARD OLD PASSWORD;</code></pre></div>
+<div class="note">4번은 Deployment에 Reloader 어노테이션(<code>reloader.stakater.com/auto: "true"</code>)을 달아 두면 Secret이 바뀔 때 자동으로 된다. 이 손작업 자체를 없애고 싶으면 Vault Database 엔진의 <b>동적 계정</b>으로 넘어간다. 앱 데이터 보호 페이지에서 다룬 방식이다.</div>
+</li>
+</ol>
+</section>
+
+<section>
+<h2 id="ops">운영에서 챙길 세 가지</h2>
+<div class="ops">
+<div class="card"><h3>언실 런북</h3><p>노드 재부팅, drain, 업그레이드로 Vault Pod가 다시 뜨면 그 Pod는 잠긴 채 시작한다. 3복제 중 하나만 잠기면 나머지가 서비스하지만 과반이 잠기면 멈춘다. <code>vault status</code> → Pod별 언실 → ESO 동기화 확인을 런북으로 남기거나, auto-unseal로 이 작업 자체를 없앤다.</p></div>
+<div class="card"><h3>스냅샷 백업</h3><p><code>vault operator raft snapshot save vault.snap</code>을 CronJob으로 돌려 클러스터 밖(다른 디스크, NAS, 오브젝트 스토리지)에 보관한다. 스냅샷은 언실 키가 있어야 복구된다.</p></div>
+<div class="card"><h3>root 토큰 봉인</h3><p>설정이 끝나면 <code>vault token revoke</code>로 root 토큰을 폐기하고, 사람용 로그인(userpass 등)과 관리자 정책을 따로 만든다. 감사 로그도 <code>vault audit enable file file_path=/vault/audit/audit.log</code>로 켠다.</p></div>
+</div>
+</section>
+
+<section>
+<h2 id="verdict">솔직한 판단: 바꿀 이유가 있을 때만 바꾼다</h2>
+<div class="verdict">
+<div class="good">
+<h3>Vault로 갈 만한 경우</h3>
+<ul>
+<li>CI, 로컬 개발, 여러 클러스터에서 같은 시크릿을 써야 함</li>
+<li>DB 계정을 동적으로 발급하거나 인증서 자동 발급을 원함</li>
+<li>누가 언제 읽었는지 감사 기록이 필요함</li>
+<li>Vault 운영 자체를 익히고 싶음 (회사 업무에 도움)</li>
+</ul>
+</div>
+<div>
+<h3>그대로 두는 게 나은 경우</h3>
+<ul>
+<li>정적 시크릿 몇십 개를 GitOps로 관리하는 게 전부</li>
+<li>KMS를 쓸 수 없는데 Pod 재시작마다 언실하는 수고가 싫음</li>
+<li>노드 3대 이상의 HA 구성이나 상태 있는 서버 하나를 더 운영할 여력이 없음</li>
+<li>중간 길: ESO만 먼저 깔고 백엔드는 Bitwarden·1Password 같은 관리형으로 시작</li>
+</ul>
+</div>
+</div>
+</section>
+
+<section>
+<h2 id="faq">FAQ</h2>
+
+<div class="qa">
+<div>
+<h3>Shamir 방식은 무엇인가?</h3>
+<p>Shamir's Secret Sharing(SSS)은 1979년 암호학자 Adi Shamir가 만든 방법으로, 비밀 하나를 <b>n개 조각으로 나누고 그중 k개만 모이면 원래 비밀을 복원</b>하게 해 준다. k개보다 적으면 원래 값에 대해 아무것도 알 수 없다. "거의 모른다"가 아니라 수학적으로 정보가 0이다.</p>
+<p>원리는 고등학교 수학이다. 점 2개면 직선이 하나로 정해지고, 점 3개면 포물선이 하나로 정해진다. 그래서 3개로 열리게(k=3) 하려면 다음과 같이 한다.</p>
+<ol>
+<li>비밀 값을 y절편으로 갖는 2차 곡선 <code>f(x) = 비밀 + a·x + b·x²</code>를 만든다. <code>a</code>, <code>b</code>는 무작위다</li>
+<li>곡선 위의 점 5개 <code>(1, f(1))</code> … <code>(5, f(5))</code>를 조각으로 나눠 준다</li>
+<li>아무 조각 3개를 모으면 곡선이 다시 정해지고, x=0일 때의 값이 비밀이다</li>
+<li>조각이 2개뿐이면 그 두 점을 지나는 포물선이 무수히 많아서 y절편을 특정할 수 없다</li>
+</ol>
+<p class="small">실제로는 실수 대신 유한체(모듈러 연산) 위에서 계산해서, 곡선 모양으로 값을 짐작하는 것도 막는다.</p>
+</div>
+<div>
+<div class="shamir">
+<svg viewBox="0 0 520 300" role="img" aria-label="세 점을 지나는 포물선과 y절편에 있는 비밀 값">
+<line x1="50" y1="20" x2="50" y2="265" stroke="currentColor" stroke-width="1.5" opacity=".5"/>
+<line x1="50" y1="265" x2="505" y2="265" stroke="currentColor" stroke-width="1.5" opacity=".5"/>
+<path id="curve"/>
+<path id="alt" opacity=".9"/>
+<g id="pts"></g>
+<circle id="sec" r="8"/>
+<text id="secl" x="60" y="0">비밀 = f(0)</text>
+<text x="490" y="285" text-anchor="end">x (조각 번호)</text>
+</svg>
+<div class="legend"><span><i class="a"></i>조각 3개로 복원한 곡선</span><span><i class="b"></i>조각 1·3만 있을 때도 성립하는 다른 곡선 (y절편이 전혀 다름)</span></div>
+</div>
+</div>
+</div>
+
+<div class="qa">
+<div>
+<h3>Vault에서 그 조각이 정확히 뭘 여는 건가?</h3>
+<p>Vault 데이터는 암호화 키로 잠겨 있고, 그 암호화 키는 다시 루트 키(예전 이름 master key)로 잠겨 있다. 언실 키 조각은 이 <b>루트 키를 복원하는 재료</b>다. 루트 키는 메모리에만 올라가고 디스크엔 저장되지 않아서, 재시작하면 다시 조각을 모아야 한다.</p>
+<div class="chain"><span class="k">언실 키 3/5</span><em>→</em><span>루트 키</span><em>→</em><span>암호화 키(keyring)</span><em>→</em><span>저장된 시크릿</span></div>
+</div>
+<div>
+<h3>조각을 잃어버리면?</h3>
+<p>threshold(기본 3개) 이상만 남아 있으면 괜찮다. 그때 <code>vault operator rekey</code>로 조각을 새로 발급해 개수나 threshold를 바꿀 수 있다. threshold 미만만 남았다면 <b>어떤 방법으로도 복구할 수 없다</b>. 백업 스냅샷이 있어도 마찬가지라서, 조각 보관이 Vault 운영에서 가장 중요한 일이다.</p>
+</div>
+</div>
+
+<div class="qa">
+<div>
+<h3>혼자 쓰는데 5개로 나눌 의미가 있나?</h3>
+<p>Shamir는 원래 "여러 사람이 함께 있어야 연다"는 통제를 위한 것이라 1인 운영에선 이점이 줄어든다. 그래도 조각을 비밀번호 관리자, 오프라인 USB, 종이 등 <b>서로 다른 곳</b>에 나눠 두면 한 곳이 털리거나 사라져도 버틸 수 있다. 현실적인 타협은 <code>-key-shares=3 -key-threshold=2</code> 정도다.</p>
+</div>
+<div>
+<h3>auto-unseal을 쓰면 Shamir는 없어지나?</h3>
+<p>언실 자체는 KMS가 대신하고, Shamir 조각은 <b>복구 키(recovery key)</b>로 바뀐다. 복구 키로는 Vault를 열 수 없고, rekey나 root 토큰 재발급 같은 관리 작업에만 쓴다. init 시 <code>-recovery-shares</code>, <code>-recovery-threshold</code>로 개수를 정한다.</p>
+</div>
+</div>
+
+<div class="qa">
+<div>
+<h3>Vault 서버용 어드민 UI가 있나?</h3>
+<p>있다. 웹 UI가 Vault에 내장돼 있어 따로 설치할 필요가 없고, 위 Helm 설정의 <code>ui.enabled: true</code>로 켜진다. port-forward 후 브라우저에서 <code>http://127.0.0.1:8200/ui</code>로 접속해 root 토큰이나 userpass·OIDC로 로그인한다.</p>
+<div class="cb"><pre><code>kubectl port-forward -n vault svc/vault 8200:8200
+# 브라우저: http://127.0.0.1:8200/ui</code></pre></div>
+<ul>
+<li><b>init·언실:</b> 처음엔 초기화 화면, 잠겨 있으면 언실 키 입력 화면이 뜬다. CLI 없이 조각을 넣을 수 있다</li>
+<li><b>시크릿:</b> KV 값 생성·수정·삭제, kv-v2면 버전 기록 조회와 이전 버전 복원</li>
+<li><b>설정:</b> secrets engine·auth method 활성화, kubernetes role, 정책(HCL) 작성</li>
+<li><b>웹 터미널:</b> 오른쪽 위 터미널 아이콘으로 브라우저 안에서 <code>vault</code> 명령 실행</li>
+</ul>
+<p class="small">namespace, replication 같은 메뉴는 Enterprise 전용이라 무료 버전에선 보이지 않거나 잠겨 있다.</p>
+</div>
+<div>
+<h3>UI를 Ingress로 열어 둬도 되나?</h3>
+<p>권하지 않는다. 로그인 화면이 인터넷에 그대로 노출되고, 여기 뚫리면 모든 시크릿이 넘어간다. 혼자 또는 소수가 관리한다면 <b>필요할 때만 port-forward로 여는 것</b>이 가장 안전하다.</p>
+<p>상시 접근이 꼭 필요하면 Tailscale 같은 VPN 안에서만 닿게 하고, root 토큰 대신 사람용 계정(userpass·OIDC)과 관리자 정책으로 로그인한다. 감사 로그를 켜 두면 UI에서 한 작업도 모두 기록된다.</p>
+</div>
+</div>
+</section>
+
+<p class="small foot">예시의 <code>myapp</code>, 경로, 키 개수는 설명용 샘플이다. 버전·라이선스 정보는 2026년 11월 기준이다.</p>
+
+<script>
+{
+  for (const c of document.querySelectorAll('.stack td')) {
+    let i = 0, p = c;
+    while ((p = p.previousElementSibling)) i += p.colSpan;
+    c.dataset.l = c.closest('table').rows[0].cells[i]?.textContent || '';
+  }
+  document.querySelectorAll('.cb').forEach(cb => {
+    const b = document.createElement('button');
+    b.className = 'copy'; b.type = 'button'; b.textContent = '복사';
+    b.addEventListener('click', async () => {
+      const t = cb.querySelector('code').textContent;
+      try { await navigator.clipboard.writeText(t); b.textContent = '복사됨'; } catch (e) { b.textContent = '복사 실패'; }
+      setTimeout(() => { b.textContent = '복사'; }, 1600);
+    });
+    cb.appendChild(b);
+  });
+  const X0 = 50, Y0 = 265, sx = 85, sy = 0.9;
+  const f = x => 120 + 45 * x - 9 * x * x;
+  const g = x => 40 + (455 / 3) * x - (107 / 3) * x * x;
+  const px = x => X0 + x * sx, py = y => Y0 - y * sy;
+  const path = (fn, max) => { let d = ''; for (let i = 0; i <= max * 10; i++) { const x = i / 10; d += (i ? 'L' : 'M') + px(x).toFixed(1) + ' ' + py(fn(x)).toFixed(1); } return d; };
+  const c = document.getElementById('curve'), a = document.getElementById('alt');
+  if (c) {
+    c.setAttribute('d', path(f, 5));
+    a.setAttribute('d', path(g, 4.2));
+    const used = [1, 3, 4];
+    document.getElementById('pts').innerHTML = [1, 2, 3, 4, 5].map(x => {
+      const on = used.includes(x);
+      return '<circle class="pt' + (on ? ' on' : '') + '" cx="' + px(x) + '" cy="' + py(f(x)) + '" r="' + (on ? 8 : 6) + '"/>' +
+             '<text x="' + px(x) + '" y="' + (py(f(x)) - 16) + '" text-anchor="middle">조각 ' + x + '</text>';
+    }).join('');
+    const s = document.getElementById('sec'); s.setAttribute('cx', px(0)); s.setAttribute('cy', py(f(0)));
+    const l = document.getElementById('secl'); l.setAttribute('y', py(f(0)) + 26); l.setAttribute('x', X0 + 16);
+  }
+}
+</script>
+</body>
+</html>
