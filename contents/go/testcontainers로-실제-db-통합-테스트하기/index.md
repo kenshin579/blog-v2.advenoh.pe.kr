@@ -16,7 +16,6 @@ tags:
   - gorm
   - testify
   - suite
-series: "Golang 블로그 주제 Phase 1"
 ---
 
 데이터베이스와 상호작용하는 코드를 테스트할 때 Mock을 사용하면 실제 DB 동작과 차이가 발생할 수 있다. Testcontainers는 Docker 컨테이너로 실제 DB를 띄워 프로덕션에 가까운 환경에서 테스트할 수 있게 해준다.
