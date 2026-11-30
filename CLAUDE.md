@@ -176,6 +176,8 @@ Markdown content...
 
 인터랙티브 요소가 많은 글은 본문 자체를 HTML로 쓰고 블로그 레이아웃 안에 끼워 넣을 수 있다.
 
+**Claude가 만든 HTML을 블로그 글로 넣을 때는 `embed-blog-html` skill을 쓴다.** 블로그 테마 뼈대는 `.claude/skills/embed-blog-html/assets/blog-html-template.html`에 있다.
+
 1. 글 폴더에 `blog.html`(한국어) / `blog_en.html`(영문)을 둔다. 자기완결형 HTML(CSS·JS 인라인)
 2. `index.md`에는 frontmatter를 그대로 쓰고, 본문 원하는 위치에 `<!-- blog html -->`를 **자기 줄에 단독으로** 넣는다. 마커 앞뒤로 일반 마크다운을 함께 써도 된다
 3. 빌드하면 `{글주소}/blog/`로 배포되고, 마커 자리에 iframe이 들어간다
