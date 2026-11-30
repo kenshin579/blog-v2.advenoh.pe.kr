@@ -231,6 +231,7 @@ Updated 2026-11-30
 * [Profiling Go Programs with pprof](https://blog.advenoh.pe.kr/go-pprof-프로파일링으로-성능-문제-진단하기/)
 * [Properly Using the Strategy Pattern in Go](https://blog.advenoh.pe.kr/go에서-strategy-패턴-제대로-활용하기/)
 * [Returning a Value from a Go Recover Function](https://blog.advenoh.pe.kr/go-recover-함수에서-반환값을-반환하는-예제/)
+* [Testcontainers로 실제 DB 통합 테스트하기 (Go)](https://blog.advenoh.pe.kr/testcontainers로-실제-db-통합-테스트하기/)
 * [Type Assertion](https://blog.advenoh.pe.kr/타입-단언-type-assertion/)
 * [Type Conversion in Go](https://blog.advenoh.pe.kr/타입-변환-type-conversion/)
 * [Type Switch](https://blog.advenoh.pe.kr/타입-스위치-type-switch/)
