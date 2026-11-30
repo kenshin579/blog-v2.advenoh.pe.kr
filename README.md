@@ -88,6 +88,7 @@ Updated 2026-11-30
 * [Migration Strategy to Gateway API After Ingress NGINX End of Support](https://blog.advenoh.pe.kr/ingress-nginx-지원-종료-이후-gateway-api로의-마이그레이션-전략/)
 * [Running Kafka in a Local Environment (with AKHQ)](https://blog.advenoh.pe.kr/로컬환경에서-kafka-실행하기-with-akhq/)
 * [SSL 인증서 Nginx 서버에 설치하기 (무료 Lets Encrypt 인증서 발급)](https://blog.advenoh.pe.kr/ssl-인증서-ngnix-서버에-설치하기/)
+* [Sealed Secrets에서 Vault로 옮기기](https://blog.advenoh.pe.kr/sealed-secrets에서-vault로-옮기기/)
 * [Securely Managing Secrets in a Kubernetes Environment](https://blog.advenoh.pe.kr/kubernetes-환경에서-secret-안전하게-관리하기/)
 * [Setting Up a Personal Docker Registry on a MacBook and Managing Images](https://blog.advenoh.pe.kr/맥북에서-개인용-docker-registry-구축하고-이미지-관리하기/)
 * [Switching Kubernetes context and namespace quickly with kx and ns (with fzf)](https://blog.advenoh.pe.kr/kx-ns로-kubernetes-context-namespace-빠르게-전환하기/)
