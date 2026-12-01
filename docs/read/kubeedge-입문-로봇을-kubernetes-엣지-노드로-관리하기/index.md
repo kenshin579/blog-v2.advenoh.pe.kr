@@ -872,7 +872,7 @@ nodeSelector:
 | 관리 주체 | 축출 뒤 동작 |
 |---|---|
 | Deployment(ReplicaSet) | `Terminating` 파드는 개수에서 빠지므로 대체 파드를 만든다 |
-| StatefulSet | 같은 이름의 파드가 완전히 사라질 때까지 대체 파드를 만들지 않는다 |
+| StatefulSet | 같은 이름의 파드가 완전히 사라질 때까지 대체 파드를 만들지 않는다([Kubernetes 문서](https://kubernetes.io/docs/tasks/run-application/force-delete-stateful-set-pod/)) |
 | 관리 주체 없는 단독 Pod | 삭제되고 끝난다. 다시 만들어지지 않는다 |
 | DaemonSet | 기한 없는 toleration이 있어 축출되지 않는다 |
 
@@ -962,21 +962,8 @@ KubeEdge를 한 줄로 다시 정리하면, Kubernetes 클러스터는 클라우
 
 # 10. 참고
 
-- https://kubeedge.io/docs/
-- https://github.com/kubeedge/kubeedge
-- https://kubeedge.io/docs/setup/install-with-keadm/
-- https://kubeedge.io/docs/advanced/debug/
-- https://kubeedge.io/docs/setup/deploy-ha/
-- https://kubeedge.io/docs/setup/install-with-keink/
-- https://kubeedge.io/docs/advanced/cilium/
-- https://github.com/kubeedge/kubeedge/blob/master/docs/proposals/sig-node/reliable-message-delivery.md
-- https://github.com/kubeedge/kubeedge/blob/master/CHANGELOG/CHANGELOG-1.15.md
-- https://github.com/kubeedge/website/blob/6b8fd13bbd177fdade81ab4a54d3e6f5f3c70edc/docs/advanced/gpu.md
-- https://github.com/kubeedge/edgemesh
-- https://github.com/kubeedge/keink
-- https://www.cncf.io/announcements/2024/10/15/cloud-native-computing-foundation-announces-kubeedge-graduation/
-- https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/
-- https://kubernetes.io/docs/tasks/run-application/force-delete-stateful-set-pod/
-- https://github.com/fujitatomoya/ros_k8s
-- https://roscon.ros.org/2023/talks/ROS_with_KubernetesKubeEdge.pdf
-- https://www.slideshare.net/slideshow/rostscrosk8s20230309pdf/256331489
+- [KubeEdge 공식 문서](https://kubeedge.io/docs/)
+- [kubeedge/kubeedge GitHub 저장소](https://github.com/kubeedge/kubeedge)
+- [fujitatomoya/ros_k8s](https://github.com/fujitatomoya/ros_k8s): 6장 설치 절차의 기준 자료
+- [ROS with Kubernetes/KubeEdge (ROSCon 2023)](https://roscon.ros.org/2023/talks/ROS_with_KubernetesKubeEdge.pdf)
+- [ROS with Kubernetes (ROS TSC 발표, 2023-03)](https://www.slideshare.net/slideshow/rostscrosk8s20230309pdf/256331489)
