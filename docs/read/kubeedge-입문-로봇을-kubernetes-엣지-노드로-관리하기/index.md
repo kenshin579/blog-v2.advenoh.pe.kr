@@ -17,11 +17,7 @@ tags:
 
 # 1. 들어가며
 
-2026년 9월 22일부터 24일까지 캐나다 토론토에서 열린 ROSCon Global 2026에 다녀왔다. 행사 앱(Whova)으로 열린 작은 모임 중에 Kubernetes와 KubeEdge로 ROS를 운영하는 이야기를 나누는 자리가 있어서 참석했다. 15분 정도 서서 궁금한 것을 묻고 답을 듣는 형식이었다.
-
-모임을 연 사람은 Tomoya Fujita였다. KubeEdge SIG Robotics의 chair 중 한 명이고 ROS PMC(Project Management Committee) 위원이다. ROSCon 2023에서 [ROS with Kubernetes/KubeEdge](https://roscon.ros.org/2023/talks/ROS_with_KubernetesKubeEdge.pdf)를 발표했고, 이 글에서 계속 참고할 [ros_k8s](https://github.com/fujitatomoya/ros_k8s) 저장소를 만들었다.
-
-ros_k8s는 ROS와 ROS 2를 Kubernetes·KubeEdge 클러스터에서 돌려 보는 튜토리얼 저장소다. 실물 장비(Ubuntu PC, Raspberry Pi)나 kind 같은 가상 환경에 클러스터를 꾸리고 ROS 2 앱을 배포하는 절차가 문서로 정리되어 있다. 다만 KubeEdge 설치 문서는 명령을 따라가는 데 집중되어 있어서, KubeEdge가 무엇이고 왜 그렇게 구성하는지는 따로 공부해야 했다. 모임에서 나눈 이야기를 계기로 그 빈 곳을 채우며 정리한 것이 이 글이다.
+2026년 9월 캐나다 토론토에서 열린 ROSCon Global 2026에 다녀왔다. 현장에서 Tomoya Fujita가 행사 앱(Whova)으로 연 작은 모임에 참석해 잠깐 이야기를 나눴는데, 주제는 Kubernetes와 KubeEdge로 ROS를 운영하는 것이었다. 15분 정도 서서 궁금한 것을 묻고 답을 듣는 짧은 자리였지만, 이 주제에 관심이 생겼다. 그래서 KubeEdge를 공부했고, 그 내용을 정리한 것이 이 글이다.
 
 **이 글에서 다루는 것**
 
@@ -33,7 +29,7 @@ ros_k8s는 ROS와 ROS 2를 Kubernetes·KubeEdge 클러스터에서 돌려 보는
 
 # 2. 왜 로봇에 Kubernetes인가
 
-Tomoya Fujita가 ROS TSC에서 발표한 [ROS with Kubernetes](https://www.slideshare.net/slideshow/rostscrosk8s20230309pdf/256331489)는 이 질문에서 출발한다. 지금은 환경마다 앱을 배포하는 방식이 따로다.
+지금은 환경마다 앱을 배포하는 방식이 서로 다르다.
 
 | 환경 | 지금 배포하는 방식 |
 |---|---|
@@ -53,38 +49,46 @@ Tomoya Fujita가 ROS TSC에서 발표한 [ROS with Kubernetes](https://www.slide
 
 로봇은 여러 대가 협업하고, 센싱 결과에 따라 앱을 올리고 내리며, 문제가 생기면 스스로 복구되어야 한다. 클라우드에서 쓰던 배포·운영 방식을 엣지까지 가져오려는 것이 로봇에 Kubernetes를 쓰려는 동기다.
 
-그런데 로봇을 그냥 Kubernetes 노드로 붙이면 몇 가지 문제가 생긴다. 그 전에 Kubernetes가 노드를 어떻게 다루는지부터 짚는다.
+그런데 로봇을 그냥 Kubernetes 노드로 붙이면 몇 가지 문제가 생긴다. 그 전에 Kubernetes가 노드를 어떻게 다루는지부터 알아본다.
 
 # 3. Kubernetes 기본
 
-KubeEdge를 이해할 때 핵심은 Kubernetes의 **어느 부분을 바꾸는지**다. 그래서 Kubernetes 전체가 아니라 바뀌는 부분 위주로 짧게 짚는다.
+KubeEdge를 이해하려면 KubeEdge가 Kubernetes의 **어느 부분을 바꾸는지**부터 알아야 한다. 그래서 Kubernetes 전체가 아니라 바뀌는 부분 위주로 간단히 살펴본다.
 
 ## 3.1 control plane과 node
 
 ```mermaid
 flowchart LR
+    U["사용자 (kubectl)"]
     subgraph CP["control plane"]
         API["kube-apiserver"]
         ETCD[("etcd")]
-        SCH["kube-scheduler"]
         CM["kube-controller-manager"]
-        API --- ETCD
-        SCH --> API
-        CM --> API
+        SCH["kube-scheduler"]
     end
     subgraph N["worker node"]
         KL["kubelet"]
         CRT["containerd"]
         KP["kube-proxy"]
         CNI["CNI 플러그인"]
-        KL --> CRT
     end
-    KL -- "list-watch / 상태 보고" --> API
-    API -- "logs / exec" --> KL
-    KP --> API
+    U -->|"1. Deployment 저장 (replicas: 3)"| API
+    CM -->|"2. Pod 3개 생성"| API
+    SCH -->|"3. Pod에 노드 지정"| API
+    API -->|"4. 배정된 Pod 전달 (watch)"| KL
+    KL -->|"컨테이너 시작"| CRT
+    KL -->|"5. 상태 보고 (Running)"| API
+    ETCD -.- API
+    API -.->|"logs / exec"| KL
+    API -.- KP
+    U ~~~ CM
+    U ~~~ SCH
+    KL ~~~ CNI
 ```
 
-control plane은 "무엇을 어디에 띄울지" 결정해서 기록하고, 각 노드가 그 결정을 실행한다. 컴포넌트끼리는 서로 직접 말하지 않고 모두 API 서버를 거친다. 스케줄러가 kubelet에게 "이거 띄워"라고 말하는 대신 API 서버에 기록하고, kubelet이 그 기록을 보고 움직이는 식이다.
+그림의 실선 번호는 사용자가 `replicas: 3`인 Deployment를 만들 때 일이 진행되는 순서다. 각 단계는 3.2절에서 자세히 본다. 점선은 etcd 저장, `logs`/`exec`, kube-proxy처럼 이 흐름과 관계없는 연결이다.
+
+control plane은 "무엇을 어디에 띄울지" 결정해서 기록하고, 각 노드가 그 결정을 실행한다. 컴포넌트끼리는 서로 직접 통신하지 않고 모두 API 서버를 거친다. 스케줄러가 kubelet에게 "이거 띄워"라고 말하는 대신 API 서버에 기록하고, kubelet이 그 기록을 보고 움직이는 식이다.
 
 | 구분 | 컴포넌트 | 하는 일 |
 |---|---|---|
@@ -93,47 +97,39 @@ control plane은 "무엇을 어디에 띄울지" 결정해서 기록하고, 각 
 | control plane | kube-scheduler | 노드가 정해지지 않은 파드를 찾아 어느 노드에 둘지 정한다. 실행은 하지 않는다 |
 | control plane | kube-controller-manager | 원하는 상태와 실제 상태를 비교해 맞추는 컨트롤러(Deployment, ReplicaSet, Node 등) 묶음 |
 | node | kubelet | 노드마다 systemd 서비스로 도는 에이전트. 배정된 파드를 watch해 containerd로 띄우고, 상태와 하트비트를 보고한다 |
-| node | containerd | 컨테이너를 실제로 만드는 런타임. kubelet과는 CRI(Container Runtime Interface)로 이야기한다 |
+| node | containerd | 컨테이너를 실제로 만드는 런타임. kubelet과는 CRI(Container Runtime Interface)로 통신한다 |
 | node | kube-proxy | Service의 ClusterIP로 들어온 요청을 실제 파드 IP로 보내는 iptables/IPVS 규칙을 노드마다 설치한다 |
 | node | CNI 플러그인 | 파드에 IP를 주고 노드 간 파드 통신 경로를 만든다. 없으면 노드가 `NotReady`로 남는다 |
 
-## 3.2 "원하는 상태"와 list-watch
+## 3.2 원하는 상태를 저장하고 맞춰 가는 방식
 
 Kubernetes는 "명령"이 아니라 **"원하는 상태"를 저장**하는 방식으로 동작한다.
 
 1. 사용자가 "nginx 파드 3개가 떠 있어야 한다"(Deployment `replicas: 3`)를 API 서버에 저장한다
-2. 컨트롤러가 이 변화를 watch하다가 파드 객체 3개를 만든다
+2. 컨트롤러가 새 Deployment를 watch로 발견하고, 원하는 개수(3)와 실제 개수(0)의 차이만큼 Pod 3개를 API 서버에 만든다(정확히는 Deployment 컨트롤러가 ReplicaSet을 만들고, ReplicaSet 컨트롤러가 Pod를 만든다). 이 Pod는 아직 노드가 정해지지 않은 기록일 뿐이고, 컨테이너는 어디에도 뜨지 않았다
 3. 스케줄러가 노드가 비어 있는 파드를 발견하고 `spec.nodeName`을 채운다
 4. 각 노드의 kubelet이 "`nodeName`이 나인 파드"를 watch하다가 containerd로 컨테이너를 띄운다
 5. kubelet이 파드 상태(`Running` 등)를 API 서버에 보고한다
 
+replicas를 3에서 5로 바꿔도 흐름은 같다. 사용자는 "파드 2개를 더 만들어라"라고 명령하지 않고 `replicas: 5`라는 새 상태만 저장한다. 컨트롤러가 원하는 상태(5개)와 실제 상태(3개)의 차이를 보고 파드 2개를 더 만들고, 그 2개에 대해 3~5번이 다시 진행된다.
+
 여기서 **list-watch**는 처음에 목록을 한 번 받고(list), 이후에는 바뀐 것만 계속 받는(watch) 방식이다. 모든 컴포넌트가 이 방식으로 API 서버를 지켜본다.
 
-**KubeEdge가 끼어드는 지점은 4·5번, kubelet ↔ API 서버 구간이다.** 나머지는 그대로 두고 이 구간만 바꾼다는 점을 기억해 두면 뒤의 구조가 쉽게 읽힌다.
+**KubeEdge가 바꾸는 지점은 4·5번, kubelet ↔ API 서버 구간이다.** 나머지는 그대로 두고 이 구간만 바꾼다는 점을 기억해 두면 뒤의 구조가 쉽게 읽힌다.
 
 ## 3.3 노드와 연락이 끊기면
 
+노드와 연락이 끊겼을 때의 동작은 taint와 toleration으로 이뤄진다. 두 개념이 낯설다면 8.6절을 먼저 보면 된다.
+
 1. 노드의 하트비트가 끊기면 노드 상태가 `Unknown`(화면에는 `NotReady`)으로 바뀌고, 노드에 `node.kubernetes.io/unreachable:NoExecute` taint가 붙는다
-2. Kubernetes는 일반 파드에 이 taint를 **300초** 동안만 견디는 toleration을 자동으로 넣는다. 그래서 5분이 지나면 그 노드의 파드가 축출(eviction) 대상이 된다
+2. Kubernetes는 일반 파드에 이 taint를 **300초** 동안만 견디는 toleration을 자동으로 넣는다. 그래서 5분이 지나면 컨트롤러가 그 노드의 파드를 API 서버에서 삭제 처리한다. 이것을 축출(eviction)이라고 한다. Deployment가 관리하는 파드라면 개수가 모자라게 되므로 다른 노드에 대체 파드가 만들어진다
 3. DaemonSet 파드는 이 taint를 기한 없이 견디는 toleration을 받으므로 축출되지 않는다
 
-여기에 하나가 더 있다. 노드와 통신이 끊긴 동안에는 API 서버가 내린 파드 삭제 결정이 그 노드의 kubelet에 전달되지 않는다. 그래서 삭제 대상이 된 파드가 끊긴 노드에서는 계속 돌 수 있다([Kubernetes 문서](https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/#taint-based-evictions)). 이 어긋남은 5.4절과 7.2절에서 다시 나온다.
+여기에 알아 둘 점이 하나 더 있다. 노드와 통신이 끊긴 동안에는 API 서버가 내린 파드 삭제 결정이 그 노드의 kubelet에 전달되지 않는다. 그래서 삭제 대상이 된 파드가 끊긴 노드에서는 계속 돌 수 있다([Kubernetes 문서](https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/#taint-based-evictions)). 이 어긋남은 5.4절과 7.2절에서 다시 나온다.
 
-## 3.4 taint와 toleration
+## 3.4 정리
 
-taint는 노드에 붙이는 **"이 노드는 피하라"는 표시**다. 파드가 "나는 이 표시를 견딘다"고 선언하면 피하지 않는데, 이 선언이 toleration이다. taint는 `key=value:effect` 모양이고, effect가 무엇을 막을지 정한다.
-
-| effect | 동작 |
-|---|---|
-| `NoSchedule` | 견디지 못하는 새 파드를 배치하지 않는다. 이미 떠 있는 파드는 그대로 둔다 |
-| `PreferNoSchedule` | 되도록 피하지만 보장하지는 않는다 |
-| `NoExecute` | 새 파드를 배치하지 않고, 이미 떠 있는 파드 중 견디지 못하는 것은 쫓아낸다(축출) |
-
-taint는 파드를 밀어내기만 하고 끌어당기지 않는다. toleration은 "가도 된다"는 허가일 뿐이라, 특정 노드에 파드를 고정하려면 `nodeSelector`나 node affinity를 함께 쓴다.
-
-## 3.5 정리
-
-이 글에서 계속 쓰일 세 가지다.
+이 글에서 계속 쓰일 내용은 다음 세 가지다.
 
 1. 모든 것은 API 서버를 거친다
 2. 노드 쪽 대리인은 kubelet이다
@@ -141,71 +137,61 @@ taint는 파드를 밀어내기만 하고 끌어당기지 않는다. toleration�
 
 # 4. KubeEdge가 필요한 이유
 
+## 4.1 로봇을 일반 노드로 붙이면 생기는 문제
+
 클라우드에 Kubernetes 클러스터가 있고, 공장·매장·건물 곳곳에 로봇이 수십 대 있다고 해 보자. 이 로봇들에 컨테이너 앱을 배포하고 버전을 관리하고 싶다. 가장 단순한 방법은 로봇을 **일반 worker 노드로 `kubeadm join`**하는 것이다. 그렇게 하면 다음 문제가 생긴다.
 
-## 4.1 노드와 API 서버가 서로 닿아야 한다
+1. **노드와 API 서버가 서로 닿아야 한다.** 일반 Kubernetes 노드는 **양방향 연결**을 전제한다.
+   - kubelet → API 서버(6443): 내게 배정된 파드 목록을 받고 상태를 보고한다
+   - API 서버 → kubelet(10250): `kubectl logs`, `kubectl exec`, `port-forward`를 할 때 API 서버가 kubelet에 **직접 접속**한다
+   - CNI 오버레이(VXLAN 등)도 노드끼리 직접 통신할 수 있다고 가정한다
 
-일반 Kubernetes 노드는 **양방향 연결**을 전제한다.
+   로봇은 LTE 라우터나 공유기 뒤, 즉 **NAT 뒤**에 있는 경우가 많다. 로봇에서 클라우드로 나가는 연결은 되지만 클라우드에서 로봇으로 들어오는 연결은 막힌다. 노드 IP도 사설 IP라 클라우드에서 보이지 않는다. 그래서 그냥 join하면 클라우드 → 로봇 방향이 필요한 `logs`·`exec`부터 동작하지 않는다
+2. **회선이 끊기면 클라우드가 노드를 의심한다.** 3.3절에서 본 대로 하트비트가 끊기면 노드는 `NotReady`가 되고, 5분 뒤 그 노드의 파드가 축출 대상이 된다. 클라우드는 "노드가 죽었다"와 "회선만 끊겼다"를 구분하지 못한다. 로봇은 멀쩡히 일하고 있는데, 클라우드는 그 파드를 지우고 다른 곳에 다시 띄우려 한다
+3. **끊긴 상태에서 재부팅하면 파드를 못 살린다.** kubelet은 실행할 파드 목록을 API 서버에서 받아온다(static pod는 예외). 클라우드와 끊긴 상태에서 로봇이 재부팅되면 API 서버에서 목록을 받아올 수 없으니, 무엇을 띄워야 할지 모르는 상태가 된다
+4. **장비가 작고 회선이 느리다.** Raspberry Pi나 산업용 게이트웨이 같은 장비는 자원이 넉넉하지 않다. kubelet, kube-proxy, CNI 에이전트, 로그 수집기를 모두 올리면 부담이 된다. LTE처럼 느리고 비싼 회선에서 클러스터 정보를 계속 주고받는 것도 낭비다
+5. **컨테이너가 아닌 장치를 다룰 방법이 없다.** Kubernetes는 컨테이너를 관리한다. Modbus 센서, 블루투스 장치, PLC처럼 "컨테이너가 아닌 장치"를 표현할 기본 리소스가 없다
 
-- kubelet → API 서버(6443): 내게 배정된 파드 목록을 받고 상태를 보고한다
-- API 서버 → kubelet(10250): `kubectl logs`, `kubectl exec`, `port-forward`를 할 때 API 서버가 kubelet에 **직접 접속**한다
-- CNI 오버레이(VXLAN 등)도 노드끼리 직접 통신할 수 있다고 가정한다
+## 4.2 KubeEdge의 답
 
-로봇은 LTE 라우터나 공유기 뒤, 즉 **NAT 뒤**에 있는 경우가 많다. 로봇에서 클라우드로 나가는 연결은 되지만 클라우드에서 로봇으로 들어오는 연결은 막힌다. 노드 IP도 사설 IP라 클라우드에서 보이지 않는다. 그래서 그냥 join하면 클라우드 → 로봇 방향이 필요한 `logs`·`exec`부터 동작하지 않는다.
-
-## 4.2 회선이 끊기면 클라우드가 노드를 의심한다
-
-3.3절에서 본 대로 하트비트가 끊기면 노드는 `NotReady`가 되고, 5분 뒤 그 노드의 파드가 축출 대상이 된다. 클라우드는 "노드가 죽었다"와 "회선만 끊겼다"를 구분하지 못한다. 로봇은 멀쩡히 일하고 있는데, 클라우드는 그 파드를 지우고 다른 곳에 띄우려는 어긋남이 생긴다.
-
-## 4.3 끊긴 상태에서 재부팅하면 파드를 못 살린다
-
-kubelet은 실행할 파드 목록을 API 서버에서 받아온다(static pod는 예외). 클라우드와 끊긴 상태에서 로봇이 재부팅되면 API 서버에서 목록을 받아올 수 없으니, 무엇을 띄워야 할지 모르는 상태가 된다.
-
-## 4.4 장비가 작고 회선이 느리다
-
-Raspberry Pi나 산업용 게이트웨이 같은 장비는 자원이 넉넉하지 않다. kubelet, kube-proxy, CNI 에이전트, 로그 수집기를 모두 올리면 부담이 된다. LTE처럼 느리고 비싼 회선에서 클러스터 정보를 계속 주고받는 것도 낭비다.
-
-## 4.5 컨테이너가 아닌 장치를 다룰 방법이 없다
-
-Kubernetes는 컨테이너를 관리한다. Modbus 센서, 블루투스 장치, PLC처럼 "컨테이너가 아닌 장치"를 표현할 기본 리소스가 없다.
-
-## 4.6 KubeEdge의 답
-
-| 문제 | KubeEdge의 답 | 자세히 |
-|---|---|---|
-| NAT 뒤 장비, 양방향 연결 필요 | 엣지가 클라우드로 **먼저 접속**한 터널 하나로 모든 제어를 처리 | 5절 |
-| 끊기면 클라우드가 노드를 의심 | 엣지는 클라우드 판단과 상관없이 계속 동작하고, 다시 연결되면 동기화 | 5.4절 |
-| 재부팅하면 파드를 못 살림 | 받은 정보를 엣지의 **SQLite에 저장**해 두고 그것으로 다시 띄움 | 5.3절, 5.4절 |
-| 장비가 작고 회선이 느림 | kubelet을 줄인 **edgecore** 하나만 설치하고, 그 노드에 필요한 정보만 받음 | 5.1절, 5.3절 |
-| 장치를 다룰 방법이 없음 | 장치를 CRD(`Device`, `DeviceModel`)로 표현 | 7.2절 |
+| 문제 | KubeEdge의 답 |
+|---|---|
+| NAT 뒤 장비, 양방향 연결 필요 | 엣지가 클라우드로 **먼저 접속**한 터널 하나로 모든 제어를 처리 |
+| 끊기면 클라우드가 노드를 의심 | 엣지는 클라우드 판단과 상관없이 계속 동작하고, 다시 연결되면 동기화 |
+| 재부팅하면 파드를 못 살림 | 받은 정보를 엣지의 **SQLite에 저장**해 두고 그것으로 다시 띄움 |
+| 장비가 작고 회선이 느림 | kubelet을 줄인 **edgecore** 하나만 설치하고, 그 노드에 필요한 정보만 받음 |
+| 장치를 다룰 방법이 없음 | 장치를 CRD(`Device`, `DeviceModel`)로 표현 |
 
 한 줄로 정리하면 다음과 같다.
 
-> **KubeEdge는 Kubernetes 클러스터는 클라우드에 그대로 두고, 엣지 장비에는 kubelet 대신 edgecore라는 가벼운 에이전트를 두어, 엣지가 먼저 연결한 터널 하나로 관리하는 프레임워크다.**
+> **KubeEdge는 Kubernetes 클러스터를 클라우드에 그대로 두고, 엣지 장비에는 kubelet 대신 edgecore라는 가벼운 에이전트를 두어, 엣지가 먼저 연결한 터널 하나로 엣지 장비를 관리하는 프레임워크다.**
 
 KubeEdge는 2018년 11월 Huawei Cloud가 오픈소스로 공개했다. 2019년 CNCF Sandbox에 들어갔고 2020년 9월 Incubating을 거쳐 2024년 10월 CNCF 졸업(Graduated) 프로젝트가 되었다([CNCF 발표](https://www.cncf.io/announcements/2024/10/15/cloud-native-computing-foundation-announces-kubeedge-graduation/)).
 
 # 5. KubeEdge 구조
 
 ```mermaid
-flowchart TB
-    subgraph Cloud["클라우드 (기존 Kubernetes 클러스터)"]
+flowchart LR
+    U["사용자 (kubectl)"]
+    subgraph Cloud["클라우드 (기존 클러스터)"]
         API["kube-apiserver"]
-        CC["CloudCore (kubeedge 네임스페이스 파드)"]
-        CC -- "list-watch / 상태 반영" --> API
+        CC["CloudCore"]
     end
-    subgraph Edge["엣지 장비 (로봇, Raspberry Pi 등)"]
-        EC["edgecore (systemd 서비스)"]
+    subgraph Edge["엣지 장비 (로봇 등)"]
+        EC["edgecore"]
         DB[("SQLite")]
         CRT["containerd"]
-        P1["앱 파드"]
-        P2["앱 파드"]
-        EC --- DB
-        EC --> CRT --> P1
-        CRT --> P2
     end
-    EC == "WebSocket/QUIC 터널, 엣지가 먼저 접속" ==> CC
+    U -->|"1. Deployment 저장"| API
+    API -->|"2. 배정된 Pod 전달 (watch)"| CC
+    CC ==>|"3. push (WebSocket/QUIC 터널)"| EC
+    EC -->|"4. 먼저 저장"| DB
+    EC -->|"5. 컨테이너 실행"| CRT
+    EC ==>|"4. ACK, 6. 상태 보고 (같은 터널)"| CC
+    CC -->|"6. 상태 반영"| API
 ```
+
+그림의 번호는 5.1절의 단계와 같다. 굵은 선은 엣지가 먼저 접속해 열어 둔 WebSocket/QUIC 터널이다. 클라우드에서 엣지로 내려가는 메시지(3번)도 새 연결을 여는 것이 아니라 이 터널로 전달된다.
 
 - **클라우드**: 기존 Kubernetes를 그대로 쓰고 **CloudCore**가 하나 추가된다. `keadm init`이 Helm chart로 `kubeedge` 네임스페이스에 배포한다
 - **엣지**: kubelet 대신 **edgecore**가 systemd 서비스로 돈다. 바이너리 하나이고, 컨테이너 런타임(containerd)은 따로 필요하다
@@ -229,39 +215,6 @@ flowchart TB
 4. edgecore가 받은 정보를 SQLite에 먼저 저장하고 ACK를 보낸다
 5. containerd로 이미지를 받고 컨테이너를 실행한다
 6. 상태(`Running`)를 터널로 보고하고, CloudCore가 API 서버에 반영한다
-
-모듈 단위로 펼치면 다음과 같다. 각 모듈은 5.2절과 5.3절에서 설명한다.
-
-```mermaid
-sequenceDiagram
-    actor U as 사용자
-    participant API as kube-apiserver
-    participant SCH as scheduler
-    participant ECtl as EdgeController
-    participant CH as CloudHub
-    participant EH as EdgeHub
-    participant MM as MetaManager (SQLite)
-    participant ED as Edged
-    participant CT as containerd
-
-    U->>API: kubectl apply (Deployment)
-    API->>API: 컨트롤러가 Pod 생성
-    SCH->>API: Pod.spec.nodeName = 엣지 노드
-    API-->>ECtl: watch: 엣지 노드에 배정된 Pod
-    ECtl->>CH: Pod (+ ConfigMap, Secret) 메시지
-    CH->>EH: 터널로 전송
-    EH->>MM: 메시지 전달
-    MM->>MM: SQLite 에 저장
-    MM-->>CH: ACK
-    MM->>ED: Pod 생성 요청
-    ED->>CT: CRI: 이미지 pull, 컨테이너 시작
-    ED->>MM: Pod 상태 (Running)
-    MM->>EH: 상태 메시지
-    EH->>CH: 터널로 전송
-    CH->>ECtl: 상태 전달
-    ECtl->>API: Pod status 갱신
-    U->>API: kubectl get pods → Running
-```
 
 일반 노드와 다른 점은 세 가지다.
 
@@ -293,11 +246,11 @@ CloudCore와 edgecore는 각각 여러 모듈의 묶음이다. 모듈마다 기�
 | **SyncController** | 어느 엣지에 어떤 리소스가 어느 버전까지 전달됐는지 `ObjectSync` CRD로 기록하고, 빠진 메시지를 보충한다 |
 | **CloudStream** | `kubectl logs`/`exec` 요청을 엣지로 전달한다. 엣지의 EdgeStream과 짝을 이룬다 |
 
-이 밖에 선택 기능으로 클라우드와 엣지 사이 사용자 정의 메시지를 라우팅하는 Router, 엣지 앱의 list-watch를 지원하는 DynamicController가 있다.
+이 밖에 선택 기능으로 클라우드와 엣지 사이에서 오가는 사용자 정의 메시지를 라우팅하는 Router, 엣지 앱의 list-watch를 지원하는 DynamicController가 있다.
 
 정리하면 **CloudHub가 통신**을 맡고, **EdgeController·DeviceController가 "무엇을 보낼지"** 정하고, **SyncController가 "제대로 갔는지"** 확인하는 구조다.
 
-엣지로 가는 길은 둘이다.
+엣지로 가는 경로는 두 가지다.
 
 ```mermaid
 flowchart LR
@@ -316,7 +269,7 @@ flowchart LR
     CS <==>|"로그 3. 요청 / 로그 4. 로그 스트림 (터널 10004)"| EDGE
 ```
 
-- **배포 경로**: EdgeController가 kubelet 대신 API 서버를 지켜보다가, 엣지로 보낼 Pod를 CloudHub에 넘긴다. 엣지가 보고한 상태는 같은 길을 거꾸로 올라가 API 서버의 Pod status에 반영된다
+- **배포 경로**: EdgeController가 kubelet 대신 API 서버를 지켜보다가, 엣지로 보낼 Pod를 CloudHub에 넘긴다. 엣지가 보고한 상태는 같은 경로를 거꾸로 거쳐 API 서버의 Pod status에 반영된다
 - **로그 경로**: 일반 노드라면 API 서버가 kubelet(10250)에 직접 접속하지만, 엣지 노드에는 직접 닿을 수 없다. 그래서 CloudStream이 대신 받아 별도의 스트림 터널로 넘긴다. 켜는 방법은 6.5절에 있다
 
 Kubernetes 리소스와 상태는 CloudHub 터널로, `kubectl logs`/`exec` 같은 실시간 스트림은 CloudStream 터널로 간다.
@@ -361,13 +314,13 @@ modules:
 
 ## 5.4 끊겼을 때와 재부팅했을 때
 
-클라우드와 끊기거나 엣지가 재시작돼도 엣지의 앱이 정상 동작하도록 하는 것을 KubeEdge는 **엣지 자율성(Edge Autonomy)**이라고 부른다. KubeEdge의 가장 중요한 특징이다. 끊겼을 때 양쪽에서 각각 무슨 일이 일어나는지 나눠서 본다.
+클라우드와 연결이 끊기거나 엣지가 재시작돼도 엣지의 앱이 정상 동작하도록 하는 것을 KubeEdge는 **엣지 자율성(Edge Autonomy)**이라고 부른다. KubeEdge의 가장 중요한 특징이다. 끊겼을 때 양쪽에서 각각 무슨 일이 일어나는지 나눠서 본다.
 
 ### 5.4.1 끊겼을 때 엣지에서
 
 - 실행 중인 파드는 그대로 돈다
 - probe와 재시작 정책(`restartPolicy`)도 엣지에서 계속 동작한다. 컨테이너가 죽으면 엣지가 알아서 다시 띄운다
-- **edgecore가 재시작되거나 장비가 재부팅돼도 SQLite에 저장된 파드 정보로 다시 띄운다.** 일반 kubelet과 가장 크게 다른 점이다(4.3절)
+- **edgecore가 재시작되거나 장비가 재부팅돼도 SQLite에 저장된 파드 정보로 다시 띄운다.** 일반 kubelet과 가장 크게 다른 점이다(4.1절)
 - MetaServer를 켜 두었다면 엣지 앱의 Kubernetes API 조회에도 로컬 데이터로 계속 응답한다
 
 재부팅 후 복구 흐름은 다음과 같다.
@@ -393,25 +346,7 @@ flowchart LR
 
 ### 5.4.3 메시지 전달 보장
 
-불안정한 회선에서 메시지가 빠지지 않도록 다음 장치를 둔다.
-
-```mermaid
-sequenceDiagram
-    participant CH as CloudHub
-    participant OS as ObjectSync CRD
-    participant E as edgecore
-
-    CH->>E: 메시지 (resourceVersion 100)
-    E->>E: SQLite 저장
-    E-->>CH: ACK
-    CH->>OS: "이 노드에 100 까지 전달" 기록
-    CH-xE: 메시지 (101) — 회선 끊김
-    Note over CH: ACK 없음 → 재전송 대기
-    E->>CH: 재접속
-    CH->>OS: 마지막 전달 버전 확인 (100)
-    CH->>E: 101 부터 다시 전송
-    E-->>CH: ACK
-```
+KubeEdge는 불안정한 회선에서도 메시지가 빠지지 않도록 다음 방법을 쓴다.
 
 - CloudHub는 엣지 노드마다 메시지 큐를 두고, 엣지가 **로컬에 저장한 뒤 보내는 ACK**를 받아야 다음 메시지를 보낸다
 - ACK가 오지 않으면 재전송한다. ACK만 유실돼 같은 메시지가 두 번 가도 엣지가 중복을 처리한다
@@ -420,7 +355,7 @@ sequenceDiagram
 
 # 6. KubeEdge 설치
 
-설치 절차는 ros_k8s 문서와 KubeEdge 공식 문서([Installing KubeEdge with Keadm](https://kubeedge.io/docs/setup/install-with-keadm/))를 기준으로 정리했다. 각 단계의 **확인** 블록은 직접 실행한 결과가 아니라 ros_k8s 문서에서 발췌한 출력이다. 원문의 노드 이름 `tomoyafujita`(클라우드)와 `ubuntu`(Raspberry Pi)는 읽기 쉽게 `cloud`와 `robot-01`로 바꿨다.
+설치 절차는 [ros_k8s](https://github.com/fujitatomoya/ros_k8s) 문서와 KubeEdge 공식 문서([Installing KubeEdge with Keadm](https://kubeedge.io/docs/setup/install-with-keadm/))를 기준으로 정리했다. 각 단계의 **확인** 블록은 직접 실행한 결과가 아니라 ros_k8s 문서에서 발췌한 출력이다. 원문의 노드 이름 `tomoyafujita`(클라우드)와 `ubuntu`(Raspberry Pi)는 읽기 쉽게 `cloud`와 `robot-01`로 바꿨다.
 
 설치는 KubeEdge 설치·관리 CLI인 keadm으로 한다. CloudCore는 클라우드에, edgecore는 로봇에 설치하고, keadm은 양쪽 모두에 필요하다. 로봇 한 대가 엣지 노드 하나가 된다.
 
@@ -452,11 +387,11 @@ KubeEdge는 내부에 특정 버전의 Kubernetes 라이브러리를 쓰기 때�
 | 1.22 | + | + | ✓ | ✓ | ✓ | - |
 | **1.23** | + | + | + | **✓** | **✓** | **✓** |
 
-이 글은 ros_k8s를 따라 KubeEdge v1.23.1과 Kubernetes v1.32를 쓴다. ros_k8s의 설치 스크립트는 기본으로 Kubernetes v1.37을 설치하므로, KubeEdge를 쓸 때는 `KUBERNETES_VERSION=v1.32`를 지정하라고 안내한다. 표에 없는 최신 Kubernetes는 비호환으로 확인된 것이 아니라 **검증되지 않은** 것이다.
+이 글은 ros_k8s를 따라 KubeEdge v1.23.1과 Kubernetes v1.32를 쓴다. ros_k8s의 설치 스크립트는 기본으로 Kubernetes v1.37을 설치한다. 그래서 ros_k8s는 KubeEdge를 쓸 때 `KUBERNETES_VERSION=v1.32`를 지정하라고 안내한다. 표에 없는 최신 Kubernetes는 비호환으로 확인된 것이 아니라 **검증되지 않은** 것이다.
 
 ## 6.1 1단계: 패키지 설치
 
-클라우드 노드와 로봇 모두 같은 준비를 한다.
+클라우드 노드와 로봇에서 모두 같은 준비를 한다.
 
 ```bash
 # 1) swap 끄기 (재부팅 후에도 꺼지게 fstab 도 수정), IPv4 forwarding 켜기
@@ -489,7 +424,7 @@ tar -zxvf $KE.tar.gz && cp $KE/keadm/keadm /usr/local/bin/
 - `containerd.io`는 Docker apt 저장소의 패키지다(저장소 추가 방법은 ros_k8s의 [Install_Kubernetes_Packages.md](https://github.com/fujitatomoya/ros_k8s/blob/main/docs/Install_Kubernetes_Packages.md)). 이 패키지는 CRI 플러그인이 꺼진 채 설치되므로 기본 설정을 새로 만들어 CRI를 켠다
 - cgroup 드라이버를 kubelet과 같은 systemd로 맞춘다
 - Kubernetes apt 저장소는 마이너 버전별로 나뉘어 있어서 URL의 `v1.32`가 설치 버전을 정한다. `apt-mark hold`로 apt upgrade 때 세 패키지가 따로 올라가는 것을 막는다
-- keadm은 클라우드와 로봇 모두 필요하다. 로봇의 kubelet은 3단계에서 끈다
+- keadm은 클라우드와 로봇에 모두 필요하다. 로봇의 kubelet은 3단계에서 끈다
 
 **확인 (ros_k8s 문서 발췌)**
 
@@ -548,7 +483,7 @@ kube-system   kube-proxy-xxxxx                       1/1     Running   0        
 kube-system   kube-scheduler-cloud                   1/1     Running   0          4m16s
 ```
 
-CNI가 없어서 노드는 `NotReady`, coredns는 `Pending`이다. 이 상태에서는 CloudCore 파드도 뜰 수 없으므로 Cilium부터 배포한다.
+CNI가 없어서 노드는 `NotReady` 상태이고 coredns는 `Pending` 상태다. 이 상태에서는 CloudCore 파드도 뜰 수 없으므로 Cilium부터 배포한다.
 
 **확인 (ros_k8s 문서 발췌, Cilium 배포)**
 
@@ -591,10 +526,10 @@ null
 
 ### 6.2.1 taint를 지우는 이유
 
-- kubeadm으로 만든 클러스터는 control-plane 노드에 `node-role.kubernetes.io/control-plane:NoSchedule`이 자동으로 붙는다. kube-apiserver·etcd 같은 클러스터 핵심을 일반 앱으로부터 보호하려는 장치다
-- ros_k8s 튜토리얼은 클라우드 쪽이 control-plane 노드 한 대뿐이다. taint를 그대로 두면 `keadm init`이 만든 CloudCore 파드가 올라갈 노드가 없어 `Pending`에 멈추고, `keadm init`이 `Error: timed out waiting for the condition`으로 실패한다. 그래서 `keadm init` 전에 taint를 지운다. 명령 끝의 `-`가 제거라는 뜻이다
+- kubeadm으로 만든 클러스터는 control-plane 노드에 `node-role.kubernetes.io/control-plane:NoSchedule`이 자동으로 붙는다. kube-apiserver·etcd 같은 클러스터 핵심을 일반 앱으로부터 보호하려는 설정이다
+- ros_k8s 튜토리얼에서는 클라우드 쪽 노드가 control-plane 노드 한 대뿐이다. taint를 그대로 두면 `keadm init`이 만든 CloudCore 파드가 올라갈 노드가 없어 `Pending`에 멈추고, `keadm init`이 `Error: timed out waiting for the condition`으로 실패한다. 그래서 `keadm init` 전에 taint를 지운다. 명령 끝의 `-`가 제거라는 뜻이다
 - 프로덕션에서는 taint를 유지하는 것이 원칙이다. CloudCore를 worker 노드에 두거나, control-plane에 꼭 둬야 하면 CloudCore에만 toleration을 준다
-- 나중에 taint를 다시 붙여도(`NoSchedule`) 이미 떠 있는 CloudCore는 그대로 돈다. 하지만 재시작되면 `Pending`에 걸리므로, 다시 붙일 계획이면 toleration 추가나 worker 이동을 같이 해야 한다
+- 나중에 taint를 다시 붙여도(`NoSchedule`) 이미 떠 있는 CloudCore는 그대로 돈다. 하지만 재시작되면 `Pending`에 걸리므로, 다시 붙일 계획이면 CloudCore에 toleration을 추가하거나 CloudCore를 worker 노드로 옮기는 작업을 같이 해야 한다
 
 taint 제거는 문을 여는 것이고, toleration은 그 파드에만 통과증을 주는 것이라고 기억하면 된다.
 
@@ -695,7 +630,7 @@ systemctl status edgecore
 kubectl get nodes -o wide
 ```
 
-- edgecore가 kubelet을 대체하므로 kubelet을 먼저 끈다. 1단계에서 kubelet 패키지를 설치했더라도, `kubeadm join`으로 클러스터에 붙이지 않는다면 패키지가 있어도 된다
+- edgecore가 kubelet을 대체하므로 kubelet을 먼저 끈다. 1단계에서 설치한 kubelet 패키지는 `kubeadm join`으로 클러스터에 붙이지 않는 한 그대로 둬도 된다
 - `--kubeedge-version`은 CloudCore와 같은 버전으로 준다
 - `--cgroupdriver`는 containerd의 `SystemdCgroup` 설정과 맞춘다
 - 노드 이름은 기본으로 hostname이고, `--edgenode-name`으로 지정할 수 있다
@@ -750,7 +685,7 @@ robot-01   Ready    agent,edge      2m    v1.32.x-kubeedge-v1.23.1   192.168.1.7
 ```
 
 - 로봇이 ROLES `agent,edge`인 노드로 보인다. VERSION에 `-kubeedge-v1.23.1`이 붙어 일반 노드와 구분된다
-- edgecore 프로세스의 메모리가 `33.3M`으로 찍혀 있다. ros_k8s 문서 환경(Raspberry Pi)에서 설치 직후 찍힌 값 하나지만, edgecore가 가볍다는 설명을 숫자로 볼 수 있다
+- edgecore 프로세스의 메모리 사용량이 `33.3M`으로 표시된다. ros_k8s 문서 환경(Raspberry Pi)에서 설치 직후에 나온 값 하나지만, edgecore가 가볍다는 점을 숫자로 확인할 수 있다
 
 ## 6.5 4단계: ROS 2 파드 배포
 
@@ -763,7 +698,7 @@ kubectl get pods -o wide
 kubectl delete -f ./yaml/ros2-sample-hostnic.yaml
 ```
 
-yaml의 핵심 부분이다(노드 이름만 바꿨다).
+다음은 yaml의 핵심 부분이다(원문에서 노드 이름만 바꿨다).
 
 ```yaml
 # ros2-talker-1 → 로봇 (엣지 노드)
@@ -805,7 +740,7 @@ ros2-talker-1-xxxxxxxxxx-xxxxx     1/1     Running   0          1m    192.168.1.
 
 ### 6.5.1 hostNetwork를 쓰는 이유
 
-위 출력에서 talker 파드의 IP `192.168.1.79`는 6.4절에서 본 `robot-01`의 INTERNAL-IP와 같다. `hostNetwork: true`라서 파드가 로봇의 네트워크를 그대로 쓰기 때문이다. 이렇게 띄우는 이유는 KubeEdge의 터널이 무엇을 나르는지와 관련이 있다.
+위 출력에서 talker 파드의 IP `192.168.1.79`는 6.4절에서 본 `robot-01`의 INTERNAL-IP와 같다. `hostNetwork: true`라서 파드가 로봇의 네트워크를 그대로 쓰기 때문이다. 이렇게 띄우는 이유는 KubeEdge의 터널이 무엇을 전달하는지와 관련이 있다.
 
 ```mermaid
 flowchart LR
@@ -826,9 +761,9 @@ flowchart LR
 - 일반 노드에서는 CNI가 파드에 IP를 주고 노드 간 파드 네트워크를 만든다. 하지만 edgecore는 CNI 플러그인을 엣지에 배포해 주지 않는다. CNI 바이너리와 설정이 필요하면 엣지 노드에 직접 설치해야 한다
 - 그래서 이 예제는 CNI가 필요 없도록 ROS 2 파드를 `hostNetwork: true`로 띄운다
 
-**talker와 listener가 통신되는 것은 두 장비가 같은 LAN(192.168.1.x)에 있어서 ROS 2의 DDS discovery가 그대로 되기 때문이지 KubeEdge 덕분이 아니다.** 이 예제가 보여 주는 것은 "클라우드에서 로봇으로 ROS 2 앱을 배포하는 경로"다. 로봇이 다른 네트워크에 있을 때의 이야기는 7.2절에서 다룬다.
+**talker와 listener가 통신할 수 있는 것은 두 장비가 같은 LAN(192.168.1.x)에 있어서 ROS 2의 DDS discovery가 별도 설정 없이 동작하기 때문이지 KubeEdge 덕분이 아니다.** 이 예제가 보여 주는 것은 "클라우드에서 로봇으로 ROS 2 앱을 배포하는 경로"다. 로봇이 다른 네트워크에 있을 때의 이야기는 7.2절에서 다룬다.
 
-마지막으로 `kubectl logs`와 `kubectl exec`다. 5.2절에서 본 것처럼 엣지 노드의 파드에는 CloudStream/EdgeStream 터널로 접근한다. Helm으로 설치한 CloudCore는 CloudStream이 기본으로 켜져 있고 스트림 인증서도 자동으로 만들어진다. 반면 edgecore의 EdgeStream은 기본값이 꺼짐이므로, 로봇의 `edgecore.yaml`에서 켜고 CloudCore의 10004 포트를 지정한 뒤 edgecore를 재시작한다([공식 문서](https://kubeedge.io/docs/advanced/debug/)).
+마지막으로 `kubectl logs`와 `kubectl exec`를 쓰는 방법을 살펴본다. 5.2절에서 본 것처럼 엣지 노드의 파드에는 CloudStream/EdgeStream 터널로 접근한다. Helm으로 설치한 CloudCore는 CloudStream이 기본으로 켜져 있고 스트림 인증서도 자동으로 만들어진다. 반면 edgecore의 EdgeStream은 기본으로 꺼져 있으므로, 로봇의 `edgecore.yaml`에서 켜고 CloudCore의 10004 포트를 지정한 뒤 edgecore를 재시작한다([공식 문서](https://kubeedge.io/docs/advanced/debug/)).
 
 ```yaml
 # /etc/kubeedge/config/edgecore.yaml
@@ -846,7 +781,7 @@ keadm join ... --set modules.edgeStream.enable=true,modules.edgeStream.server=<�
 
 # 7. 장단점과 정리
 
-> Kubernetes 클러스터는 클라우드에 그대로, 엣지에는 kubelet 대신 가벼운 edgecore, 엣지가 먼저 연결한 터널 하나로 관리
+> Kubernetes 클러스터는 클라우드에 그대로 두고, 엣지에는 kubelet 대신 가벼운 edgecore를 두며, 엣지가 먼저 연결한 터널 하나로 관리한다.
 
 이 구조가 로봇에서 어떤 점이 좋고 무엇을 따로 챙겨야 하는지 정리한다.
 
@@ -861,9 +796,9 @@ keadm join ... --set modules.edgeStream.enable=true,modules.edgeStream.server=<�
 
 ### 7.2.1 다른 네트워크 간 DDS discovery
 
-ROS 2의 기본 미들웨어인 DDS는 멀티캐스트로 서로를 찾는다(discovery). 그래서 같은 L2 네트워크에 있어야 설정 없이 그대로 동작한다. 6.5절의 예제가 통신된 것도 두 장비가 같은 LAN이었기 때문이다.
+ROS 2의 기본 미들웨어인 DDS는 멀티캐스트로 서로를 찾는다(discovery). 그래서 같은 L2 네트워크에 있어야 설정 없이 그대로 동작한다. 6.5절의 예제에서 통신이 된 것도 두 장비가 같은 LAN에 있었기 때문이다.
 
-KubeEdge 터널은 제어 정보만 나르므로(6.5.1절) 이 문제를 풀어 주지 않는다. 로봇과 클라우드가 다른 네트워크(NAT 뒤, LTE)에 있다면 Fast DDS Discovery Server, `ROS_STATIC_PEERS`, rmw_zenoh 같은 유니캐스트 방식과, 그 경로의 네트워크 연결(VPN 등)을 KubeEdge와 별도로 구성해야 한다.
+KubeEdge 터널은 제어 정보만 전달하므로(6.5.1절) 이 문제를 풀어 주지 않는다. 로봇과 클라우드가 다른 네트워크(NAT 뒤, LTE)에 있다면 Fast DDS Discovery Server, `ROS_STATIC_PEERS`, rmw_zenoh 같은 유니캐스트 방식과, 그 경로의 네트워크 연결(VPN 등)을 KubeEdge와 별도로 구성해야 한다.
 
 ### 7.2.2 엣지 CNI 없음과 EdgeMesh
 
@@ -892,9 +827,9 @@ hostNetwork로 운영한다면 같은 로봇 안에서 포트 충돌과 `ROS_DOM
 | GPU | PCIe | device plugin |
 | 건물 IP 카메라, 설비 제어기 | 네트워크(ONVIF, Modbus 등) | KubeEdge Device + Mapper |
 
-**로봇 본체에 직결된 장치**는 ROS 2 드라이버가 실시간으로 데이터를 읽는다. 여기는 KubeEdge의 장치 관리 기능이 아니라 Kubernetes의 일반적인 방법으로 다룬다. 컨테이너는 기본으로 노드의 장치 파일(`/dev/...`)에 접근할 수 없으므로 접근하게 만들어야 한다.
+**로봇 본체에 직결된 장치**는 ROS 2 드라이버가 실시간으로 데이터를 읽는다. 이런 장치는 KubeEdge의 장치 관리 기능이 아니라 Kubernetes의 일반적인 방법으로 다룬다. 컨테이너는 기본으로 노드의 장치 파일(`/dev/...`)에 접근할 수 없으므로 접근하게 만들어야 한다.
 
-가장 간단한 방법은 hostPath + privileged다.
+가장 간단한 방법은 hostPath 볼륨과 privileged를 함께 쓰는 것이다.
 
 ```yaml
 containers:
@@ -914,14 +849,14 @@ nodeSelector:
 
 - 설정이 간단해서 실습이나 시작 단계에 맞다
 - `privileged`는 컨테이너에 노드의 모든 장치 접근 권한을 준다. 필요한 것보다 권한이 크다
-- USB를 다시 꽂거나 재부팅하면 `/dev/video0`이 `/dev/video1`로 바뀔 수 있다. `/dev/v4l/by-id/...` 같은 장치 고유 경로를 쓰거나 udev 규칙으로 이름을 고정하면 덜 깨진다
+- USB를 다시 꽂거나 재부팅하면 `/dev/video0`이 `/dev/video1`로 바뀔 수 있다. `/dev/v4l/by-id/...` 같은 장치 고유 경로를 쓰거나 udev 규칙으로 이름을 고정하면 경로가 바뀌는 문제를 줄일 수 있다
 - 스케줄러는 어느 노드에 카메라가 있는지 모르므로 `nodeSelector`로 직접 지정해야 한다
 
-다른 방법은 device plugin이다. device plugin은 노드에서 도는 작은 프로그램(보통 DaemonSet)으로, 노드의 장치를 CPU·메모리처럼 자원으로 등록한다. 파드는 `nvidia.com/gpu: 1`처럼 장치를 자원으로 요청하고, 스케줄러는 그 자원이 남은 노드에만 파드를 보낸다. 엣지 노드의 GPU는 KubeEdge 문서 [Edge Pods use GPU](https://github.com/kubeedge/website/blob/6b8fd13bbd177fdade81ab4a54d3e6f5f3c70edc/docs/advanced/gpu.md)(v1.17 기준)가 절차를 안내한다. 엣지 노드에 NVIDIA 드라이버와 NVIDIA Container Toolkit을 설치하고, `nvidia-ctk runtime configure --runtime=containerd`로 containerd가 GPU를 쓰게 설정한 뒤, k8s-device-plugin을 배포해 엣지 파드에 GPU를 할당한다.
+다른 방법은 device plugin이다. device plugin은 노드에서 도는 작은 프로그램(보통 DaemonSet)으로, 노드의 장치를 CPU·메모리처럼 자원으로 등록한다. 파드는 `nvidia.com/gpu: 1`처럼 장치를 자원으로 요청하고, 스케줄러는 그 자원이 남은 노드에만 파드를 보낸다. 엣지 노드에서 GPU를 쓰는 절차는 KubeEdge 문서 [Edge Pods use GPU](https://github.com/kubeedge/website/blob/6b8fd13bbd177fdade81ab4a54d3e6f5f3c70edc/docs/advanced/gpu.md)(v1.17 기준)에 안내되어 있다. 엣지 노드에 NVIDIA 드라이버와 NVIDIA Container Toolkit을 설치하고, `nvidia-ctk runtime configure --runtime=containerd`로 containerd가 GPU를 쓰게 설정한 뒤, k8s-device-plugin을 배포해 엣지 파드에 GPU를 할당한다.
 
-정리하면 실습이나 로봇 한두 대에는 hostPath + privileged, GPU처럼 device plugin이 있는 장치는 device plugin, 이더넷 LiDAR나 CAN처럼 장치가 네트워크 인터페이스로 보이는 경우는 `hostNetwork: true`로 다룬다.
+정리하면 실습이나 로봇 한두 대에는 hostPath와 privileged를 쓰고, GPU처럼 device plugin이 있는 장치는 device plugin으로, 이더넷 LiDAR나 CAN처럼 장치가 네트워크 인터페이스로 보이는 경우는 `hostNetwork: true`로 다룬다.
 
-**로봇 밖, 네트워크 너머의 장치**(건물 IP 카메라, 설비 제어기)는 KubeEdge의 장치 관리 기능이 맞는 곳이다. 장치의 설계도를 `DeviceModel`, 실제 장치 하나를 `Device` CRD로 표현하고, 엣지에서 도는 Mapper가 ONVIF·Modbus 같은 프로토콜로 실제 장치와 대화한다. 속성마다 클라우드가 원하는 값(desired)과 장치가 보고한 값(reported)을 두어, Kubernetes의 `spec`/`status`처럼 다룬다. 장치 API는 v1.15에서 `v1alpha2`에서 `v1beta1`로 바뀌었고 이전 버전과 호환되지 않으므로, 예전 글의 YAML은 그대로 동작하지 않을 수 있다([v1.15 CHANGELOG](https://github.com/kubeedge/kubeedge/blob/master/CHANGELOG/CHANGELOG-1.15.md)).
+**로봇 밖, 네트워크 너머의 장치**(건물 IP 카메라, 설비 제어기)는 KubeEdge의 장치 관리 기능으로 다루기에 알맞다. 장치 종류의 정의는 `DeviceModel` CRD로, 실제 장치 하나는 `Device` CRD로 표현하고, 엣지에서 도는 Mapper가 ONVIF·Modbus 같은 프로토콜로 실제 장치와 통신한다. 속성마다 클라우드가 원하는 값(desired)과 장치가 보고한 값(reported)을 두어, Kubernetes의 `spec`/`status`처럼 다룬다. v1.15부터 장치 API 버전이 `v1alpha2`에서 `v1beta1`로 바뀌었고 이전 버전과 호환되지 않으므로, 예전 글의 YAML은 그대로 동작하지 않을 수 있다([v1.15 CHANGELOG](https://github.com/kubeedge/kubeedge/blob/master/CHANGELOG/CHANGELOG-1.15.md)).
 
 ### 7.2.4 축출 정책
 
@@ -947,7 +882,7 @@ nodeSelector:
 |---|---|
 | DaemonSet으로 배포 | DaemonSet 파드는 unreachable taint를 기한 없이 견딘다. 노드마다 하나씩 뜨는 에이전트형 앱에 맞다 |
 | toleration 직접 지정 | 파드에 `node.kubernetes.io/unreachable` toleration을 `tolerationSeconds` 없이 넣는다 |
-| KubeEdge 라벨 | 파드에 `app-offline.kubeedge.io=autonomy` 라벨을 달면 KubeEdge의 admission webhook이 unreachable toleration을 기한 없는 것으로 바꿔 준다(v1.6에서 추가). 다만 admission 컴포넌트는 Helm chart 기본값이 꺼짐이라 켜야 동작한다 |
+| KubeEdge 라벨 | 파드에 `app-offline.kubeedge.io=autonomy` 라벨을 달면 KubeEdge의 admission webhook이 unreachable toleration을 기한 없는 것으로 바꿔 준다(v1.6에서 추가). 다만 admission 컴포넌트는 Helm chart에서 기본으로 꺼져 있어서 켜야 동작한다 |
 
 ```yaml
 # toleration 직접 지정 예시
@@ -957,7 +892,7 @@ tolerations:
   effect: NoExecute
 ```
 
-`tolerationSeconds`를 아예 빼지 않고 길게 주는 방법도 있다. Kubernetes 문서는 로컬 상태가 많은 앱을 네트워크 분리 동안 노드에 오래 붙여 두는 예로 `tolerationSeconds: 6000`을 든다.
+`tolerationSeconds`를 아예 빼지 않고 길게 주는 방법도 있다. Kubernetes 문서는 로컬 상태가 많은 앱을 네트워크가 분리된 동안 노드에 오래 붙여 두는 예로 `tolerationSeconds: 6000`을 든다.
 
 ### 7.2.5 이미지 크기와 회선
 
@@ -981,31 +916,43 @@ KubeEdge는 배포·관리 계층이다. 실시간 스케줄링을 보장하지 
 
 # 8. FAQ
 
-## 8.1 실제 production에서 Kubernetes·KubeEdge로 로봇을 운용했나요?
+## 8.1 실제 production에서 Kubernetes·KubeEdge로 로봇을 운용했나?
 
 ROSCon 모임에서 Tomoya Fujita에게 직접 물어본 질문이다. Sony에서 ROS와 KubeEdge 작업을 해 왔다고 해서 실제 production 환경에서도 로봇을 이렇게 운용했는지 물었는데, confidential이라 답은 듣지 못했다.
 
-## 8.2 CloudCore가 죽으면 엣지 앱도 멈추나요?
+## 8.2 CloudCore가 죽으면 엣지 앱도 멈추나?
 
 멈추지 않는다. CloudCore가 없으면 엣지 입장에서는 클라우드와 끊긴 상태와 같아서, 5.4절처럼 앱은 계속 돌고 새 배포와 상태 보고만 멈춘다. 운영 환경에서는 keepalived 같은 도구로 VIP를 두고 CloudCore를 여러 개 띄우는 HA 구성을 할 수 있다([Deploying HA CloudCore](https://kubeedge.io/docs/setup/deploy-ha/)).
 
-## 8.3 엣지 파드에서 Service 이름으로 접속이 안 됩니다
+## 8.3 엣지 파드에서 Service 이름으로 접속할 수 없는 이유는 무엇인가?
 
 엣지에는 기본으로 CNI, kube-proxy, CoreDNS 연결이 없기 때문이다(6.5.1절, 7.2.2절). EdgeMesh를 설치하거나, `hostNetwork: true`로 띄우고 실제 IP로 접속한다.
 
-## 8.4 엣지 장비는 어느 정도 사양이 필요한가요?
+## 8.4 엣지 장비는 어느 정도 사양이 필요한가?
 
 KubeEdge v1.23.1 릴리스는 linux용 amd64, arm, arm64 바이너리를 제공하고, ros_k8s는 Raspberry Pi 4/5를 검증 환경으로 쓴다. edgecore 자체는 가볍지만(6.4절), 실제로 필요한 사양은 그 위에 올릴 ROS 2 노드와 이미지 크기에 좌우된다.
 
-## 8.5 Mac 한 대로 체험해 볼 수 있나요?
+## 8.5 Mac 한 대로 체험해 볼 수 있나?
 
 [keink](https://github.com/kubeedge/keink)(KubeEdge IN kind)를 쓰면 Docker 컨테이너를 노드로 삼아 로컬에 KubeEdge 클러스터를 띄울 수 있다. kind의 노드 이미지(`kindest/node`)를 바탕으로 cloudcore·edgecore·keadm을 넣은 노드 이미지를 KubeEdge 소스로 빌드하는 방식이라 Docker, Go, kind, kubectl이 필요하다. 아직 alpha 단계라 기능이 바뀔 수 있다([Install KubeEdge with keink](https://kubeedge.io/docs/setup/install-with-keink/)).
 
 kind 자체의 사용법은 [맥에서 Kubernetes kind로 쉽고 빠르게 클러스터 구성하기](/맥에서-kubernetes-kind로-쉽고-빠르게-클러스터-구성하기) 글에 정리해 두었다.
 
+## 8.6 taint와 toleration은 무엇인가?
+
+taint는 노드에 붙이는 **"이 노드는 피하라"는 표시**다. 파드가 "나는 이 표시를 견딘다"고 선언하면 피하지 않는데, 이 선언이 toleration이다. taint는 `key=value:effect` 형식이고, effect가 무엇을 막을지 정한다.
+
+| effect | 동작 |
+|---|---|
+| `NoSchedule` | 견디지 못하는 새 파드를 배치하지 않는다. 이미 떠 있는 파드는 그대로 둔다 |
+| `PreferNoSchedule` | 되도록 피하지만 보장하지는 않는다 |
+| `NoExecute` | 새 파드를 배치하지 않고, 이미 떠 있는 파드 중 견디지 못하는 것은 쫓아낸다(축출) |
+
+taint는 파드를 밀어내기만 하고 끌어당기지 않는다. toleration은 "가도 된다"는 허가일 뿐이라, 특정 노드에 파드를 고정하려면 `nodeSelector`나 node affinity를 함께 쓴다.
+
 # 9. 마치며
 
-KubeEdge를 한 줄로 다시 정리하면, Kubernetes 클러스터는 클라우드에 그대로 두고 로봇에는 kubelet 대신 가벼운 edgecore를 두어, 로봇이 먼저 연결한 터널 하나로 관리하는 방식이다. 회선이 끊기거나 재부팅돼도 로봇이 스스로 앱을 다시 띄운다는 점이 로봇과 가장 잘 맞는 부분이라고 느꼈다.
+KubeEdge를 한 줄로 다시 정리하면, Kubernetes 클러스터는 클라우드에 그대로 두고 로봇에는 kubelet 대신 가벼운 edgecore를 두어, 로봇이 먼저 연결한 터널 하나로 로봇을 관리하는 방식이다. 회선이 끊기거나 재부팅돼도 로봇이 스스로 앱을 다시 띄운다는 점이 로봇과 가장 잘 맞는 부분이라고 느꼈다.
 
 공부하면서 든 생각은 세 가지다.
 
