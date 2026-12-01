@@ -1,0 +1,1971 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>KubeEdge 입문 - 로봇을 Kubernetes 엣지 노드로 관리하기 — 발표 슬라이드</title>
+<style>
+/* ─────────────────────────────────────────────────────────────
+   계기판(instrument panel) — 차가운 슬레이트 바탕 위 따뜻한 표시등
+   ───────────────────────────────────────────────────────────── */
+:root {
+  --bg:        #EFF1F4;
+  --surface:   #FFFFFF;
+  --surface-2: #F4F6F9;
+  --ink:       #14181E;
+  --ink-dim:   #525C6B;
+  --ink-faint: #8B95A3;
+  --line:      #D5DCE4;
+  --line-soft: #E5EAF0;
+  --grid:      rgba(20, 24, 30, .05);
+  --accent:    #2B5BD7;
+  --accent-ink:#FFFFFF;
+  --accent-soft: rgba(43, 91, 215, .09);
+  --teal:      #0B7264;
+  --teal-soft: rgba(11, 114, 100, .10);
+  --amber:     #8F6205;
+  --red:       #BC322F;
+  --shadow:    0 1px 2px rgba(16, 22, 30, .06), 0 12px 28px -14px rgba(16, 22, 30, .30);
+
+  --f-display: "Avenir Next", "Apple SD Gothic Neo", "Helvetica Neue", system-ui, sans-serif;
+  --f-body:    "Apple SD Gothic Neo", -apple-system, "Helvetica Neue", "Noto Sans KR", sans-serif;
+  --f-mono:    "MesloLGS NF", "SF Mono", ui-monospace, Menlo, "D2Coding", monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg:        #0E1117;
+    --surface:   #161B23;
+    --surface-2: #1B212A;
+    --ink:       #E6E9EE;
+    --ink-dim:   #98A2B0;
+    --ink-faint: #6B7688;
+    --line:      #272F3A;
+    --line-soft: #1E252E;
+    --grid:      rgba(255, 255, 255, .038);
+    --accent:    #7EA6FF;
+    --accent-ink:#06122B;
+    --accent-soft: rgba(126, 166, 255, .14);
+    --teal:      #46C7B0;
+    --teal-soft: rgba(70, 199, 176, .13);
+    --amber:     #E8B84B;
+    --red:       #F0625E;
+    --shadow:    0 1px 2px rgba(0, 0, 0, .4), 0 16px 34px -18px rgba(0, 0, 0, .8);
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg:        #0E1117;
+  --surface:   #161B23;
+  --surface-2: #1B212A;
+  --ink:       #E6E9EE;
+  --ink-dim:   #98A2B0;
+  --ink-faint: #6B7688;
+  --line:      #272F3A;
+  --line-soft: #1E252E;
+  --grid:      rgba(255, 255, 255, .038);
+  --accent:    #7EA6FF;
+  --accent-ink:#06122B;
+  --accent-soft: rgba(126, 166, 255, .14);
+  --teal:      #46C7B0;
+  --teal-soft: rgba(70, 199, 176, .13);
+  --amber:     #E8B84B;
+  --red:       #F0625E;
+  --shadow:    0 1px 2px rgba(0, 0, 0, .4), 0 16px 34px -18px rgba(0, 0, 0, .8);
+}
+
+:root[data-theme="light"] {
+  --bg:        #EFF1F4;
+  --surface:   #FFFFFF;
+  --surface-2: #F4F6F9;
+  --ink:       #14181E;
+  --ink-dim:   #525C6B;
+  --ink-faint: #8B95A3;
+  --line:      #D5DCE4;
+  --line-soft: #E5EAF0;
+  --grid:      rgba(20, 24, 30, .05);
+  --accent:    #2B5BD7;
+  --accent-ink:#FFFFFF;
+  --accent-soft: rgba(43, 91, 215, .09);
+  --teal:      #0B7264;
+  --teal-soft: rgba(11, 114, 100, .10);
+  --amber:     #8F6205;
+  --red:       #BC322F;
+  --shadow:    0 1px 2px rgba(16, 22, 30, .06), 0 12px 28px -14px rgba(16, 22, 30, .30);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--f-body);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+/* ── 무대: 1280×720 고정, 뷰포트에 맞춰 축소 ───────────────── */
+.stage-wrap {
+  position: fixed;
+  inset: 0 0 52px 0;
+  display: grid;
+  /* 가운데 정렬은 fit() 이 translate 로 직접 한다. grid 중앙 정렬에 맡기면
+     무대가 뷰포트보다 클 때 safe alignment 로 좌상단에 고정되어 계산이 어긋난다. */
+  place-items: start;
+  overflow: hidden;
+}
+.stage {
+  width: 1280px;
+  height: 720px;
+  position: relative;
+  transform-origin: 0 0;
+  flex: none;
+}
+.holder {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .22s ease;
+}
+.holder.is-active { opacity: 1; visibility: visible; }
+@media (prefers-reduced-motion: reduce) { .holder { transition: none; } }
+
+.slide {
+  width: 1280px;
+  height: 720px;
+  padding: 52px 68px 56px;
+  display: flex;
+  flex-direction: column;
+  background:
+    linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 100% 40px,
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / 40px 100%,
+    var(--bg);
+  position: relative;
+  overflow: hidden;
+}
+.slide::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--accent) 0 34%, var(--line) 34% 100%);
+  opacity: .55;
+}
+
+/* ── 슬라이드 머리 ─────────────────────────────────────────── */
+.slide-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 18px;
+  flex: none;
+}
+.eyebrow {
+  font-family: var(--f-mono);
+  font-size: 13px;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+  color: var(--accent);
+  font-weight: 600;
+}
+.stamp {
+  font-family: var(--f-mono);
+  font-size: 12.5px;
+  letter-spacing: .08em;
+  color: var(--ink-faint);
+}
+.slide-title {
+  font-family: var(--f-display);
+  font-size: 42px;
+  line-height: 1.16;
+  font-weight: 700;
+  letter-spacing: -.022em;
+  margin: 0 0 6px;
+  text-wrap: balance;
+}
+.slide-title .em { color: var(--accent); }
+.slide-lede {
+  font-size: 19px;
+  line-height: 1.55;
+  color: var(--ink-dim);
+  margin: 0 0 4px;
+  max-width: 72ch;
+}
+.rule {
+  height: 1px;
+  background: var(--line);
+  margin: 18px 0 22px;
+  flex: none;
+}
+.slide-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 20px;
+  font-size: 19px;
+  line-height: 1.6;
+}
+.slide-body.top { justify-content: flex-start; }
+
+/* ── 공용 조판 ─────────────────────────────────────────────── */
+.cols { display: grid; gap: 30px; align-items: start; }
+.c-2  { grid-template-columns: 1fr 1fr; }
+.c-2a { grid-template-columns: 1.15fr .85fr; }
+.c-2b { grid-template-columns: .82fr 1.18fr; }
+.c-3  { grid-template-columns: repeat(3, 1fr); }
+.stack { display: flex; flex-direction: column; gap: 16px; }
+.stack.tight { gap: 10px; }
+.grow { flex: 1; min-height: 0; }
+/* 높이를 채우는 2단 조판에서는 각 열이 늘어나고, 내용은 열 안에서 세로 중앙에 놓인다 */
+.cols.grow { align-items: stretch; }
+.cols.grow > .stack { justify-content: center; }
+
+ul.bul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 13px; }
+ul.bul > li { position: relative; padding-left: 26px; }
+ul.bul > li::before {
+  content: "";
+  position: absolute;
+  left: 4px; top: .62em;
+  width: 9px; height: 2px;
+  background: var(--accent);
+}
+ul.bul.teal > li::before { background: var(--teal); }
+.dim { color: var(--ink-dim); }
+.faint { color: var(--ink-faint); }
+.hl { color: var(--accent); font-weight: 600; }
+.hl-teal { color: var(--teal); font-weight: 600; }
+b, strong { font-weight: 700; }
+
+/* ── 표 ────────────────────────────────────────────────────── */
+.tbl-wrap { overflow-x: auto; }
+table.tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+table.tbl th {
+  text-align: left;
+  font-family: var(--f-mono);
+  font-size: 11.5px;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  font-weight: 600;
+  color: var(--ink-faint);
+  padding: 0 14px 9px 0;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+table.tbl td {
+  padding: 11px 14px 11px 0;
+  border-bottom: 1px solid var(--line-soft);
+  vertical-align: top;
+  line-height: 1.45;
+}
+table.tbl tr:last-child td { border-bottom: none; }
+table.tbl td:first-child { font-weight: 600; white-space: nowrap; }
+table.tbl.sm { font-size: 15.5px; }
+table.tbl.sm td { padding: 8px 12px 8px 0; }
+table.tbl tr.on td { background: var(--accent-soft); }
+table.tbl tr.on td:first-child { color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); padding-left: 12px; }
+.num-col { font-family: var(--f-mono); }
+
+/* ── 코드 ──────────────────────────────────────────────────── */
+.code {
+  font-family: var(--f-mono);
+  font-size: 15.5px;
+  line-height: 1.72;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 3px;
+  padding: 14px 18px;
+  margin: 0;
+  overflow-x: auto;
+  white-space: pre;
+  color: var(--ink);
+  tab-size: 2;
+}
+.code.sm { font-size: 14px; line-height: 1.66; padding: 12px 15px; }
+.code.xs { font-size: 12.6px; line-height: 1.6; padding: 11px 14px; }
+.code.plain { border-left-color: var(--line); }
+.code.teal { border-left-color: var(--teal); }
+.t-fn  { color: var(--accent); }
+.t-str { color: var(--teal); }
+.t-cm  { color: var(--ink-faint); }
+.t-num { color: var(--ink); font-weight: 600; }
+.t-key { color: var(--accent); font-weight: 600; }
+.t-bad { color: var(--red); }
+code.inl {
+  font-family: var(--f-mono);
+  font-size: .88em;
+  background: var(--surface-2);
+  border: 1px solid var(--line-soft);
+  border-radius: 3px;
+  padding: .08em .34em;
+  white-space: nowrap;
+}
+
+/* ── 카드 / 콜아웃 ─────────────────────────────────────────── */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 18px 20px;
+}
+.card-t {
+  font-family: var(--f-mono);
+  font-size: 11.5px;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  margin: 0 0 9px;
+  font-weight: 600;
+}
+.callout {
+  border-left: 3px solid var(--accent);
+  background: var(--accent-soft);
+  padding: 14px 20px;
+  border-radius: 0 3px 3px 0;
+  font-size: 18px;
+  line-height: 1.55;
+}
+.callout.teal { border-left-color: var(--teal); background: var(--teal-soft); }
+.callout .lbl {
+  display: block;
+  font-family: var(--f-mono);
+  font-size: 11px;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 5px;
+  font-weight: 600;
+}
+.callout.teal .lbl { color: var(--teal); }
+
+/* ── 그림 ──────────────────────────────────────────────────── */
+.figure { display: flex; flex-direction: column; justify-content: center; gap: 10px; min-height: 0; }
+.figure img {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  object-fit: contain;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  box-shadow: var(--shadow);
+  background: var(--surface-2);
+}
+.figure figcaption, .cap {
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: var(--ink-dim);
+  margin: 0;
+}
+.fit img { max-height: 100%; }
+
+/* ── 아키텍처 다이어그램 ───────────────────────────────────── */
+.arch {
+  display: grid;
+  grid-template-columns: 1fr 104px 1.02fr 104px 1fr;
+  align-items: center;
+  gap: 0;
+}
+.arch-col { display: flex; flex-direction: column; gap: 11px; }
+.node {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 4px;
+  padding: 11px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.node .n-t { font-size: 16px; font-weight: 700; letter-spacing: -.01em; }
+.node .n-p { font-family: var(--f-mono); font-size: 12.5px; color: var(--ink-faint); }
+.node.hero {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  padding: 20px 18px;
+}
+.node.hero .n-t { font-size: 22px; color: var(--accent); }
+.node.hero .n-p { color: var(--ink-dim); }
+.node.mute { border-style: dashed; background: transparent; }
+.arch-link { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.arch-link .l-lbl {
+  font-family: var(--f-mono);
+  font-size: 11px;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.arch-link .l-line {
+  width: 100%;
+  height: 1px;
+  background: var(--line);
+  position: relative;
+}
+.arch-link .l-line::after {
+  content: "";
+  position: absolute;
+  right: 8px; top: -4px;
+  border: 4.5px solid transparent;
+  border-left-color: var(--accent);
+}
+
+/* ── 트리 ──────────────────────────────────────────────────── */
+.tree { font-family: var(--f-mono); font-size: 15px; line-height: 2.05; }
+.tree .lv { display: block; white-space: pre; }
+.tree .k { color: var(--accent); font-weight: 600; }
+.tree .v { color: var(--ink-dim); }
+
+/* ── 쿼리 해부도 ───────────────────────────────────────────── */
+.anat { display: flex; flex-direction: column; gap: 14px; }
+.anat-q {
+  font-family: var(--f-mono);
+  font-size: 24px;
+  letter-spacing: -.01em;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 18px 20px;
+  white-space: nowrap;
+  overflow-x: auto;
+}
+.anat-q .p { padding: 3px 2px; border-bottom: 2px solid transparent; }
+.anat-q .p1 { border-bottom-color: var(--accent); }
+.anat-q .p2 { border-bottom-color: var(--teal); }
+.anat-q .p3 { border-bottom-color: var(--amber); }
+.anat-q .p4 { border-bottom-color: var(--ink-faint); }
+.legend { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.legend .lg-i { display: flex; flex-direction: column; gap: 4px; }
+.legend .lg-b { height: 3px; width: 34px; }
+.legend .lg-n { font-size: 15px; font-weight: 700; }
+.legend .lg-d { font-size: 14px; color: var(--ink-dim); line-height: 1.42; }
+
+/* ── 카디널리티 계산기 ─────────────────────────────────────── */
+.odo-row { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+.odo {
+  font-family: var(--f-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 62px;
+  font-weight: 700;
+  letter-spacing: -.03em;
+  color: var(--accent);
+  line-height: 1.1;
+}
+.odo.sm { font-size: 34px; color: var(--ink); }
+.odo-cap { font-size: 15px; color: var(--ink-dim); }
+.factor {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  font-family: var(--f-mono);
+  font-size: 19px;
+  color: var(--ink-dim);
+}
+.factor b { color: var(--ink); font-size: 22px; }
+
+/* ── 단계 목록 ─────────────────────────────────────────────── */
+.steps { display: flex; flex-direction: column; gap: 0; }
+.step {
+  display: grid;
+  grid-template-columns: 34px 1fr;
+  gap: 14px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line-soft);
+  align-items: start;
+}
+.step:last-child { border-bottom: none; }
+.step .s-n {
+  font-family: var(--f-mono);
+  font-size: 13px;
+  color: var(--accent);
+  font-weight: 600;
+  padding-top: 3px;
+}
+.step .s-c { font-family: var(--f-mono); font-size: 14.5px; color: var(--ink); }
+.step .s-d { font-size: 15.5px; color: var(--ink-dim); line-height: 1.45; margin-top: 3px; }
+
+/* ── 표지 ──────────────────────────────────────────────────── */
+.cover { display: grid; grid-template-columns: 1.06fr .94fr; gap: 46px; align-items: center; height: 100%; }
+.cover-title {
+  font-family: var(--f-display);
+  font-size: 62px;
+  line-height: 1.08;
+  font-weight: 700;
+  letter-spacing: -.032em;
+  margin: 14px 0 18px;
+  text-wrap: balance;
+}
+.cover-sub { font-size: 21px; color: var(--ink-dim); line-height: 1.5; margin: 0 0 30px; }
+.cover-meta {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-family: var(--f-mono);
+  font-size: 12.5px;
+  letter-spacing: .06em;
+}
+.chip {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 5px 13px;
+  color: var(--ink-dim);
+  background: var(--surface);
+}
+.chip.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 15px;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--f-mono);
+  font-size: 12px;
+  color: var(--ink-dim);
+}
+.panel-head .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--teal); display: inline-block; margin-right: 7px; vertical-align: 1px; }
+.panel-body { padding: 12px 8px 8px; }
+.panel canvas { display: block; width: 100%; height: 232px; }
+.panel-foot {
+  display: flex;
+  justify-content: space-between;
+  padding: 9px 15px 13px;
+  font-family: var(--f-mono);
+  font-size: 12px;
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── 챕터 구분 ─────────────────────────────────────────────── */
+.slide[data-kind="chapter"] { justify-content: center; }
+.chap { display: grid; grid-template-columns: auto 1fr; gap: 46px; align-items: center; }
+.chap-n {
+  font-family: var(--f-mono);
+  font-size: 168px;
+  font-weight: 700;
+  line-height: .82;
+  letter-spacing: -.06em;
+  color: var(--accent);
+}
+.chap-t {
+  font-family: var(--f-display);
+  font-size: 50px;
+  font-weight: 700;
+  letter-spacing: -.028em;
+  line-height: 1.12;
+  margin: 0 0 14px;
+}
+.chap-d { font-size: 19px; color: var(--ink-dim); line-height: 1.55; margin: 0; max-width: 56ch; }
+.chap-l { border-left: 1px solid var(--line); padding-left: 46px; }
+
+/* ── 퀴즈 ──────────────────────────────────────────────────── */
+.quiz { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 20px; }
+.q {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.q-btn {
+  all: unset;
+  cursor: pointer;
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  font-size: 16.5px;
+  line-height: 1.42;
+  font-weight: 600;
+}
+.q-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
+.q-btn .q-n { font-family: var(--f-mono); font-size: 12.5px; color: var(--accent); flex: none; }
+.q-a {
+  display: none;
+  font-size: 15.5px;
+  line-height: 1.5;
+  color: var(--ink-dim);
+  border-top: 1px solid var(--line-soft);
+  padding-top: 9px;
+}
+.q.is-open .q-a { display: block; }
+.q-a .ref { font-family: var(--f-mono); font-size: 12px; color: var(--ink-faint); }
+
+/* ── 토글 (Counter 슬라이드) ───────────────────────────────── */
+.toggle { display: flex; gap: 8px; }
+.tg {
+  all: unset;
+  cursor: pointer;
+  font-family: var(--f-mono);
+  font-size: 13.5px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  color: var(--ink-dim);
+  background: var(--surface);
+}
+.tg[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.tg:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.swap > .swap-i { display: none; }
+.swap > .swap-i.on { display: flex; }
+.swap > img.swap-i.on { display: block; }
+
+/* ── 하단 크롬 ─────────────────────────────────────────────── */
+.chrome {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 0 18px;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+  font-family: var(--f-mono);
+  font-size: 11.5px;
+  letter-spacing: .08em;
+  color: var(--ink-faint);
+  z-index: 20;
+}
+.chrome .deck-id { text-transform: uppercase; white-space: nowrap; }
+.rail { flex: 1; display: flex; gap: 2px; align-items: center; height: 22px; min-width: 0; }
+.tick { flex: 1; height: 4px; background: var(--line); border-radius: 1px; transition: background .18s ease, height .18s ease; }
+.tick.done { background: var(--ink-faint); }
+.tick.now  { background: var(--accent); height: 14px; }
+.tick.chap { height: 10px; }
+.counter { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-dim); }
+.counter .cur { color: var(--accent); font-weight: 600; }
+.keys { display: flex; gap: 6px; }
+.kbtn {
+  all: unset;
+  cursor: pointer;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 4px 8px;
+  color: var(--ink-dim);
+  font-family: var(--f-mono);
+  font-size: 11px;
+  letter-spacing: .06em;
+}
+.kbtn:hover { border-color: var(--accent); color: var(--accent); }
+.kbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.kbtn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+
+/* ── 발표자 노트 ───────────────────────────────────────────── */
+.notes-src { display: none; }
+.notes {
+  position: fixed;
+  left: 0; right: 0; bottom: 52px;
+  max-height: 30vh;
+  overflow-y: auto;
+  padding: 16px 22px;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--ink-dim);
+  display: none;
+  z-index: 19;
+}
+.notes.on { display: block; }
+.notes .n-h {
+  font-family: var(--f-mono);
+  font-size: 10.5px;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 6px;
+}
+
+/* ── 개요(썸네일) 모드 ─────────────────────────────────────── */
+.deck.is-overview .stage-wrap { place-items: start center; overflow: auto; padding: 24px 18px; }
+.deck.is-overview .stage {
+  width: 100%; height: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 256px);
+  gap: 16px;
+  justify-content: center;
+}
+.deck.is-overview .holder {
+  position: relative;
+  inset: auto;
+  opacity: 1;
+  visibility: visible;
+  width: 256px;
+  height: 144px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  cursor: pointer;
+}
+.deck.is-overview .holder.is-active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.deck.is-overview .holder::after {
+  content: attr(data-n);
+  position: absolute;
+  right: 5px; bottom: 4px;
+  font-family: var(--f-mono);
+  font-size: 9px;
+  color: var(--ink-faint);
+  background: var(--bg);
+  padding: 1px 4px;
+  border-radius: 2px;
+}
+.deck.is-overview .slide {
+  position: absolute;
+  top: 0; left: 0;
+  transform: scale(.2);
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+/* ── 도움말 ────────────────────────────────────────────────── */
+.help {
+  position: fixed;
+  inset: 0;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  display: none;
+  place-items: center;
+  z-index: 40;
+  padding: 24px;
+}
+.help.on { display: grid; }
+.help-box {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: var(--shadow);
+  padding: 26px 30px;
+  min-width: 360px;
+}
+.help-box h3 {
+  font-family: var(--f-mono);
+  font-size: 12px;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 16px;
+}
+.help-box dl { display: grid; grid-template-columns: auto 1fr; gap: 9px 20px; margin: 0; font-size: 15px; }
+.help-box dt { font-family: var(--f-mono); font-size: 13px; color: var(--ink); }
+.help-box dd { margin: 0; color: var(--ink-dim); }
+
+/* ── 인쇄 ──────────────────────────────────────────────────── */
+@media print {
+  @page { size: 1280px 720px; margin: 0; }
+  body { overflow: visible; background: #fff; }
+  .chrome, .notes, .help { display: none !important; }
+  .stage-wrap { position: static; display: block; inset: auto; overflow: visible; }
+  .stage { width: auto; height: auto; transform: none !important; display: block; }
+  .holder { position: static; opacity: 1; visibility: visible; break-after: page; }
+  .slide { box-shadow: none; }
+}
+</style>
+<style>
+/* ─────────────────────────────────────────────────────────────
+   이 데크 전용 (KubeEdge 입문). 엔진 CSS/JS 는 템플릿 그대로 두고 여기에만 덧붙인다.
+   ───────────────────────────────────────────────────────────── */
+
+/* 발표자 노트: 원문 줄바꿈 유지, 첫 줄(핵심) 강조 */
+#notesBody { white-space: pre-line; }
+#notesBody::first-line { font-weight: 700; color: var(--ink); }
+.notes { max-height: 40vh; }
+
+/* 설치 단계 진행 표시 (slide-head 오른쪽) */
+.k-prog { display: flex; gap: 6px; }
+.k-prog span {
+  font-family: var(--f-mono);
+  font-size: 11.5px;
+  letter-spacing: .04em;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink-faint);
+  background: var(--surface);
+  white-space: nowrap;
+}
+.k-prog span.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+
+/* 코드 + 옆 설명 */
+.k-run { display: grid; grid-template-columns: 1fr 380px; gap: 26px; align-items: start; }
+.k-side { display: flex; flex-direction: column; gap: 12px; }
+.k-where {
+  font-family: var(--f-mono);
+  font-size: 12px;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--accent);
+  font-weight: 600;
+}
+ul.bul.k-sm { gap: 9px; font-size: 15.5px; line-height: 1.45; }
+.code.k-xs { font-size: 12.6px; line-height: 1.56; padding: 11px 14px; }
+.k-check {
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--teal);
+  background: var(--teal-soft);
+  border-radius: 3px;
+  padding: 10px 14px;
+  font-family: var(--f-mono);
+  font-size: 12.8px;
+  line-height: 1.6;
+  white-space: pre;
+  color: var(--ink);
+}
+.k-check .lbl {
+  display: block;
+  font-size: 11px;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--teal);
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+/* 번호 흐름 카드 */
+.k-flow { display: grid; gap: 10px; }
+.k-flow.f5 { grid-template-columns: repeat(5, 1fr); }
+.k-flow.f3 { grid-template-columns: repeat(3, 1fr); }
+.k-fl {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 4px;
+  padding: 10px 12px;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.k-fl .n { flex: none; font-family: var(--f-mono); font-size: 15px; font-weight: 700; color: var(--accent); line-height: 1.3; }
+.k-fl .w { font-size: 14.5px; font-weight: 700; line-height: 1.3; }
+.k-fl .d { font-size: 13.8px; color: var(--ink-dim); line-height: 1.4; margin-top: 2px; }
+
+/* 다이어그램 열 이름 */
+.k-grp {
+  font-family: var(--f-mono);
+  font-size: 11.5px;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  margin-bottom: -2px;
+}
+.arch.k-arch { grid-template-columns: .7fr 110px 1.1fr 130px 1.1fr; }
+
+/* 카드 안 항목 목록 (제목 + 설명) */
+.k-items { display: flex; flex-direction: column; gap: 11px; }
+.k-it .t { font-size: 16.5px; font-weight: 700; line-height: 1.35; }
+.k-it .d { font-size: 14.5px; color: var(--ink-dim); line-height: 1.4; margin-top: 1px; }
+.card .card-t.k-acc { color: var(--accent); }
+.card .card-t.k-red { color: var(--red); }
+
+/* 설치 4단계 카드 */
+.c-4 { grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.k-st { display: flex; flex-direction: column; gap: 8px; height: 100%; }
+.k-st .h { display: flex; align-items: baseline; gap: 8px; }
+.k-st .h .n { font-family: var(--f-mono); font-size: 20px; font-weight: 700; color: var(--accent); }
+.k-st .h .t { font-size: 18px; font-weight: 700; }
+.k-st .k-where { font-size: 11px; }
+.k-st ul.bul { gap: 7px; font-size: 14.5px; line-height: 1.4; }
+.k-st .ok { margin-top: auto; font-family: var(--f-mono); font-size: 12.5px; color: var(--teal); border-top: 1px solid var(--line-soft); padding-top: 8px; }
+
+/* 문제/답 표 */
+table.tbl td.k-n { font-family: var(--f-mono); color: var(--accent); width: 36px; }
+table.tbl td.k-ans { color: var(--ink); }
+
+/* 인물 카드 */
+.k-name { font-family: var(--f-display); font-size: 30px; font-weight: 700; letter-spacing: -.02em; margin: 2px 0 10px; }
+
+/* FAQ */
+.k-faq .k-q { font-size: 16.5px; font-weight: 700; line-height: 1.4; margin: 0 0 8px; }
+.k-faq .k-q b { color: var(--accent); font-family: var(--f-mono); margin-right: 6px; }
+.k-faq p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--ink-dim); }
+
+/* 참고 */
+.k-ref { display: flex; flex-direction: column; gap: 12px; }
+.k-ref .r-t { font-size: 16px; font-weight: 700; line-height: 1.35; }
+.k-ref .r-u { font-family: var(--f-mono); font-size: 12.5px; color: var(--accent); word-break: break-all; margin-top: 2px; }
+</style>
+</head>
+<body>
+<div class="deck" id="deck">
+  <div class="stage-wrap" id="stageWrap">
+    <div class="stage" id="stage">
+    <!-- ═══════════ 01 표지 ═══════════ -->
+    <div class="holder" data-n="01">
+      <section class="slide" data-kind="cover">
+        <div class="cover">
+          <div>
+            <div class="eyebrow">Cloud · KubeEdge with ROS</div>
+            <h1 class="cover-title">KubeEdge 입문</h1>
+            <p class="cover-sub">로봇을 Kubernetes 엣지 노드로 관리하기<br />— ROSCon Global 2026 모임 뒤 공부한 내용</p>
+            <div class="cover-meta">
+              <span class="chip on">KubeEdge</span>
+              <span class="chip">Kubernetes</span>
+              <span class="chip">ROS 2</span>
+              <span class="chip">엣지 컴퓨팅</span>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-head">
+              <span><span class="dot"></span>KubeEdge 구성</span>
+              <span>cloud ↔ edge</span>
+            </div>
+            <div class="panel-body" style="display:block;padding:22px 20px;">
+              <div class="tree">
+                <span class="lv"><span class="k">클라우드</span> <span class="v">기존 Kubernetes 클러스터</span></span>
+                <span class="lv">├─ kube-apiserver</span>
+                <span class="lv">└─ <span class="k">CloudCore</span>  <span class="v">API 서버의 대리인</span></span>
+                <span class="lv">      ║  <span class="v">터널 하나 (엣지가 먼저 접속)</span></span>
+                <span class="lv"><span class="k">엣지</span> <span class="v">로봇 · Raspberry Pi</span></span>
+                <span class="lv">└─ <span class="k">edgecore</span>  <span class="v">kubelet의 대리인</span></span>
+                <span class="lv">   ├─ SQLite  <span class="v">받은 파드 정보 저장</span></span>
+                <span class="lv">   └─ containerd → 앱 파드</span>
+              </div>
+            </div>
+            <div class="panel-foot">
+              <span>클러스터는 클라우드에, 로봇에는 edgecore 하나</span>
+            </div>
+          </div>
+        </div>
+        <div class="notes-src">핵심: KubeEdge가 무엇이고, 로봇을 Kubernetes 노드로 붙일 때 무엇을 바꾸는지 개요 수준으로 본다.
+
+[흐름]
+• 모임 소개 → 왜 로봇에 Kubernetes인가 → Kubernetes 기본 → KubeEdge가 필요한 이유 → 구조 → keadm 4단계 설치 → 장단점 → FAQ
+
+[표지 패널]
+• 클러스터는 클라우드에 그대로 두고, 로봇에는 kubelet 대신 edgecore를 둔다
+• 로봇이 먼저 연 터널 하나로 클라우드가 로봇을 관리한다</div>
+      </section>
+    </div>
+
+    <!-- ═══════════ 02 모임 개요 ═══════════ -->
+    <div class="holder" data-n="02">
+      <section class="slide">
+        <div class="slide-head"><span class="eyebrow">개요</span><span class="stamp">ROSCon Global 2026 · Toronto</span></div>
+        <h2 class="slide-title">Whova 앱으로 열린 모임, 서서 나눈 15분</h2>
+        <div class="rule"></div>
+        <div class="slide-body">
+          <div class="cols c-2">
+            <div class="card">
+              <div class="card-t k-acc">모임</div>
+              <ul class="bul">
+                <li>행사 앱(Whova)으로 열린 작은 모임</li>
+                <li>주제는 <b>Kubernetes와 KubeEdge로 ROS 운영하기</b></li>
+                <li>15분 정도 서서 질문하고 답을 듣는 형식</li>
+                <li>나눈 이야기를 계기로 KubeEdge를 공부하며 개념을 정리</li>
+              </ul>
+            </div>
+            <div class="card">
+              <div class="card-t k-acc">모임 주최</div>
+              <div class="k-name">Tomoya Fujita</div>
+              <ul class="bul k-sm">
+                <li><b>ros_k8s</b> 저장소 작성자 — ROS·ROS 2를 Kubernetes·KubeEdge 클러스터에서 돌려 보는 튜토리얼</li>
+                <li>ROSCon 2023 발표 「ROS with Kubernetes/KubeEdge」</li>
+                <li>ROS TSC 발표 「ROS with Kubernetes」 (2023-03)</li>
+              </ul>
+              <p class="dim" style="margin:12px 0 0;font-family:var(--f-mono);font-size:13px;">github.com/fujitatomoya/ros_k8s</p>
+            </div>
+          </div>
+          <div class="callout teal">
+            <span class="lbl">이 데크의 기준</span>
+            설치 절차는 ros_k8s 문서와 KubeEdge 공식 문서를 따른다 (KubeEdge v1.23.1 · Kubernetes v1.32)
+          </div>
+        </div>
+        <div class="notes-src">핵심: ROSCon 현장에서 열린 작은 모임이 이 주제를 공부하게 된 계기다.
+
+[모임]
+• 행사 앱 Whova로 열린 모임이었고, 15분 정도 서서 묻고 답을 듣는 형식이었다
+• 주최자 Tomoya Fujita는 ros_k8s 저장소를 만들었고, ROSCon 2023에서 ROS with Kubernetes/KubeEdge를 발표했다
+
+[이후]
+• ros_k8s 설치 문서는 명령을 따라가는 데 집중되어 있다
+• 그래서 KubeEdge가 무엇이고 왜 그렇게 구성하는지는 따로 공부해 정리했다</div>
+      </section>
+    </div>
+
+    <!-- ═══════════ 03 왜 로봇에 Kubernetes ═══════════ -->
+    <div class="holder" data-n="03">
+      <section class="slide">
+        <div class="slide-head"><span class="eyebrow">동기</span><span class="stamp">why kubernetes</span></div>
+        <h2 class="slide-title">로봇·IoT도 Kubernetes로 배포하면</h2>
+        <div class="rule"></div>
+        <div class="slide-body">
+          <div class="cols c-2">
+            <div class="card">
+              <div class="card-t k-red">지금 · 환경마다 배포 방식이 따로</div>
+              <table class="tbl sm">
+                <tbody>
+                  <tr><td>클라우드</td><td>컨테이너 · Kubernetes</td></tr>
+                  <tr><td>IoT</td><td>장치별 정적 구현, 바꾸기 어려움</td></tr>
+                  <tr><td>로봇</td><td>로봇마다 환경 구성·설치</td></tr>
+                </tbody>
+              </table>
+              <p class="dim" style="margin:12px 0 0;font-size:15px;line-height:1.5;">클라우드와 엣지 장치는 아키텍처부터 달라서 환경 구성·앱 실행에 시간과 노력이 따로 든다</p>
+            </div>
+            <div class="card">
+              <div class="card-t k-acc">Kubernetes화하면 · 같은 방식으로 어디에든</div>
+              <p style="margin:0 0 10px;font-size:16px;">개발자는 <code class="inl">kubectl</code> · Helm · GitOps 하나로</p>
+              <div class="cover-meta" style="margin:0 0 14px;">
+                <span class="chip">클라우드 노드</span>
+                <span class="chip">IoT 노드</span>
+                <span class="chip on">로봇 노드</span>
+              </div>
+              <div class="k-where" style="margin-bottom:8px;">Kubernetes가 주는 것</div>
+              <div class="cover-meta" style="margin:0;">
+                <span class="chip">라벨로 배포 대상 지정</span>
+                <span class="chip">Rolling·Canary 업데이트</span>
+                <span class="chip">자동 복구</span>
+                <span class="chip">하드웨어 추상화</span>
+                <span class="chip">관측·확장</span>
+              </div>
+            </div>
+          </div>
+          <div class="callout">
+            <span class="lbl">동기</span>
+            로봇은 여러 대가 협업하고, 센싱에 따라 앱을 올리고 내리며, 스스로 복구돼야 한다 → <b>클라우드에서 쓰던 배포 방식을 엣지까지</b>
+          </div>
+          <p class="cap">출처: ROS with Kubernetes (ROS TSC 발표, Tomoya Fujita)</p>
+        </div>
+        <div class="notes-src">핵심: 로봇과 IoT 장치도 Kubernetes 노드로 만들면 클라우드 앱과 같은 방식으로 배포할 수 있다.
+
+[지금]
+• 클라우드 앱은 컨테이너와 Kubernetes로 배포한다
+• IoT 장치는 정적인 구현이라 바꾸기 어렵고, 로봇은 로봇마다 환경을 구성하고 설치한다
+
+[Kubernetes화하면]
+• kubectl·Helm·GitOps로 어디에든 같은 방식으로 배포한다
+• 라벨로 대상을 고르고(예: 배달 로봇만, 특정 현장만), Rolling·Canary로 올리고, 죽으면 자동으로 복구한다
+• Tomoya Fujita가 ROS TSC에서 발표한 동기가 이것이다</div>
+      </section>
+    </div>
+
+    <!-- ═══════════ 04 Kubernetes 기본 ═══════════ -->
+    <div class="holder" data-n="04">
+      <section class="slide">
+        <div class="slide-head"><span class="eyebrow">배경</span><span class="stamp">desired state</span></div>
+        <h2 class="slide-title">Kubernetes는 <span class="em">원하는 상태</span>를 저장한다</h2>
+        <div class="rule"></div>
+        <div class="slide-body">
+          <div class="arch k-arch">
+            <div class="arch-col">
+              <div class="k-grp">사용자</div>
+              <div class="node"><span class="n-t">kubectl</span><span class="n-p">replicas: 3 저장</span></div>
+            </div>
+            <div class="arch-link"><span class="l-lbl">요청</span><span class="l-line"></span></div>
+            <div class="arch-col">
+              <div class="k-grp">control plane · 결정하고 기록</div>
+              <div class="node hero"><span class="n-t">kube-apiserver</span><span class="n-p">모든 읽기·쓰기가 거치는 곳 · etcd에 저장</span></div>
+              <div class="node"><span class="n-t">controller-manager · scheduler</span><span class="n-p">파드 생성 · 노드 지정</span></div>
+            </div>
+            <div class="arch-link"><span class="l-lbl">list-watch</span><span class="l-line"></span><span class="l-lbl">상태 보고</span></div>
+            <div class="arch-col">
+              <div class="k-grp">worker node · 실행</div>
+              <div class="node hero"><span class="n-t">kubelet</span><span class="n-p">노드 쪽 대리인 · systemd 서비스</span></div>
+              <div class="node"><span class="n-t">containerd · kube-proxy · CNI</span><span class="n-p">컨테이너 · Service 규칙 · 파드 IP</span></div>
+            </div>
+          </div>
+          <div class="k-flow f5">
+            <div class="k-fl"><span class="n">1</span><div><div class="w">사용자</div><div class="d">Deployment <code class="inl">replicas: 3</code>을 저장</div></div></div>
+            <div class="k-fl"><span class="n">2</span><div><div class="w">컨트롤러</div><div class="d">watch → 파드 3개 생성</div></div></div>
+            <div class="k-fl"><span class="n">3</span><div><div class="w">스케줄러</div><div class="d">파드에 <code class="inl">nodeName</code> 지정</div></div></div>
+            <div class="k-fl"><span class="n">4</span><div><div class="w">kubelet</div><div class="d">내 파드를 watch → containerd로 실행</div></div></div>
+            <div class="k-fl"><span class="n">5</span><div><div class="w">kubelet</div><div class="d">파드 상태(Running) 보고</div></div></div>
+          </div>
+          <div class="callout">
+            <span class="lbl">KubeEdge가 끼어드는 지점</span>
+            <b>4·5번, kubelet ↔ API 서버 구간</b> · 기억할 것: 모든 것은 API 서버를 거친다 · 노드 쪽 대리인은 kubelet · 연결이 끊기면 클라우드는 노드를 의심한다
+          </div>
+        </div>
+        <div class="notes-src">핵심: control plane이 결정해 기록하고, 노드가 그 기록을 보고 실행한다. KubeEdge는 4·5번 구간만 바꾼다.
+
+[흐름]
+• 컴포넌트끼리 직접 말하지 않고 모두 API 서버를 거친다
+• 사용자가 replicas 3을 저장하면(1) 컨트롤러가 파드 3개를 만들고(2), 스케줄러가 노드를 정한다(3)
+• 그 노드의 kubelet이 watch하다가 containerd로 띄우고(4) 상태를 보고한다(5)
+
+[노드와 연락이 끊기면]
+• 하트비트가 끊기면 노드가 NotReady가 되고 unreachable:NoExecute taint가 붙는다
+• 일반 파드는 이 taint를 300초만 견디므로 5분 뒤 축출 대상이 된다
+• 클라우드는 "노드가 죽었다"와 "회선만 끊겼다"를 구분하지 못한다</div>
+      </section>
+    </div>
+
+    <!-- ═══════════ 05 KubeEdge가 필요한 이유 ═══════════ -->
+    <div class="holder" data-n="05">
+      <section class="slide">
+        <div class="slide-head"><span class="eyebrow">문제</span><span class="stamp">kubeadm join 의 한계</span></div>
+        <h2 class="slide-title">로봇을 그냥 <span class="em">kubeadm join</span> 하면</h2>
+        <div class="rule"></div>
+        <div class="slide-body">
+          <div class="tbl-wrap">
+            <table class="tbl">
+              <thead><tr><th></th><th>문제</th><th>KubeEdge의 답</th></tr></thead>
+              <tbody>
+                <tr><td class="k-n">1</td><td>회선이 끊기면 클라우드가 노드를 의심 (5분 뒤 축출)</td><td class="k-ans">엣지는 클라우드 판단과 상관없이 계속 동작, 다시 연결되면 동기화</td></tr>
+                <tr><td class="k-n">2</td><td>끊긴 상태에서 재부팅하면 파드를 못 살림</td><td class="k-ans">받은 정보를 엣지 <b>SQLite</b>에 저장해 두고 다시 띄움</td></tr>
+                <tr><td class="k-n">3</td><td>NAT 뒤 장비인데 API 서버와 서로 닿아야 함</td><td class="k-ans">엣지가 클라우드로 <b>먼저 접속한 터널</b> 하나로 모든 제어</td></tr>
+                <tr><td class="k-n">4</td><td>장비가 작고 회선이 느림</td><td class="k-ans">kubelet을 줄인 <b>edgecore</b> 하나만 설치, 그 노드에 필요한 정보만 수신</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout">
+            <span class="lbl">한 줄로</span>
+            클러스터는 클라우드에 그대로 두고, 엣지에는 kubelet 대신 가벼운 edgecore를 두어, <b>엣지가 먼저 연결한 터널 하나로</b> 관리한다
+          </div>
+          <p class="cap">KubeEdge는 2018년 11월 Huawei Cloud가 오픈소스로 공개했고, 2024년 10월 CNCF 졸업(Graduated) 프로젝트가 되었다</p>
+        </div>
+        <div class="notes-src">핵심: 엣지 장비를 일반 worker 노드로 붙이면 네 가지 문제가 생기고, KubeEdge는 각각 오른쪽처럼 답한다.
+
+[3번 · NAT 뒤 장비]
+• 일반 노드는 양방향 연결이 필요하다. 노드 → API 서버(6443)로 할 일을 받고, logs·exec 때는 API 서버 → kubelet(10250)으로 직접 접속한다
+• 로봇은 LTE 라우터나 공유기 뒤, 즉 NAT 뒤에 있다. 나가는 연결은 되지만 들어오는 연결은 막힌다
+• KubeEdge는 로봇이 먼저 터널을 열고, 클라우드 → 로봇 통신도 그 터널을 거꾸로 타게 한다
+
+[2번 · 재부팅]
+• kubelet은 실행할 파드 목록을 API 서버에서 받아온다. 끊긴 채 재부팅하면 무엇을 띄울지 모른다
+• edgecore는 받은 정보를 SQLite에 저장해 두므로 혼자서도 다시 띄운다</div>
+      </section>
+    </div>
+
+    <!-- ═══════════ 06 KubeEdge 구조 ═══════════ -->
+    <div class="holder" data-n="06">
+      <section class="slide">
+        <div class="slide-head"><span class="eyebrow">구조</span><span class="stamp">cloudcore · edgecore</span></div>
+        <h2 class="slide-title"><span class="em">kubectl apply</span> 하면 엣지에 파드가 뜨기까지</h2>
+        <div class="rule"></div>
+        <div class="slide-body">
+          <div class="arch k-arch">
+            <div class="arch-col">
+              <div class="k-grp">사용자</div>
+              <div class="node"><span class="n-t">kubectl apply</span><span class="n-p">Deployment 저장</span></div>
+            </div>
+            <div class="arch-link"><span class="l-lbl">1</span><span class="l-line"></span></div>
+            <div class="arch-col">
+              <div class="k-grp">클라우드 · 기존 클러스터</div>
+              <div class="node"><span class="n-t">kube-apiserver</span><span class="n-p">스케줄러가 엣지 노드 지정</span></div>
+              <div class="node hero"><span class="n-t">CloudCore</span><span class="n-p">API 서버의 대리인 · kubeedge 네임스페이스 파드</span></div>
+            </div>
+            <div class="arch-link"><span class="l-lbl">터널</span><span class="l-line"></span><span class="l-lbl">엣지가 먼저 접속</span></div>
+            <div class="arch-col">
+              <div class="k-grp">엣지 · 로봇, Raspberry Pi</div>
+              <div class="node hero"><span class="n-t">edgecore</span><span class="n-p">kubelet의 대리인 · systemd 서비스</span></div>
+              <div class="node"><span class="n-t">SQLite · containerd</span><span class="n-p">먼저 저장 → 앱 파드 실행</span></div>
+            </div>
+          </div>
+          <div class="k-flow f3">
+            <div class="k-fl"><span class="n">1</span><div><div class="d"><code class="inl">kubectl apply</code>로 Deployment 저장, 스케줄러가 엣지 노드 지정</div></div></div>
+            <div class="k-fl"><span class="n">2</span><div><div class="d">CloudCore가 엣지 노드에 배정된 파드를 watch</div></div></div>
+            <div class="k-fl"><span class="n">3</span><div><div class="d">터널로 엣지에 파드 정보 전달 (push)</div></div></div>
+            <div class="k-fl"><span class="n">4</span><div><div class="d">edgecore가 <b>SQLite에 먼저 저장</b>하고 ACK</div></div></div>
+            <div class="k-fl"><span class="n">5</span><div><div class="d">containerd로 이미지 pull, 컨테이너 실행</div></div></div>
+            <div class="k-fl"><span class="n">6</span><div><div class="d">상태(Running)를 터널로 보고 → API 서버에 반영</div></div></div>
+          </div>
+          <p class="cap">터널은 WebSocket(기본) 또는 QUIC, 엣지 → 클라우드 10000 포트 (처음 참여할 때 인증서 발급은 10002). 클라우드에서 엣지로 새 연결을 열지 않는다</p>
+        </div>
+        <div class="notes-src">핵심: 일반 노드라면 kubelet이 API 서버를 직접 watch하지만, KubeEdge에서는 CloudCore가 대신 watch하다가 터널로 밀어 준다.
+
+[흐름]
+• 사용자가 Deployment를 저장하면 스케줄러가 엣지 노드를 지정한다(1)
+• CloudCore가 그 파드를 watch하다가(2) 엣지가 먼저 열어 둔 터널로 밀어 준다(3)
+• edgecore는 받은 정보를 SQLite에 먼저 저장하고 ACK한 뒤(4) containerd로 띄운다(5)
+• 상태는 같은 터널로 올라가 API 서버에 Running으로 반영된다(6)
+
+[기억할 것]
+• SQLite에 먼저 저장하므로 재부팅해도 같은 정보로 다시 띄운다
+• CloudCore는 엣지가 보기에 API 서버의 대리인, edgecore는 클라우드가 보기에 kubelet의 대리인이다
+• 엣지 장비도 kubectl get nodes에 일반 노드처럼 보이고 ROLES가 agent,edge로 표시된다</div>
+      </section>
+    </div>
+
+    <!-- ═══════════ 07 설치 개요 ═══════════ -->
+    <div class="holder" data-n="07">
+      <section class="slide">
+        <div class="slide-head"><span class="eyebrow">설치</span><span class="stamp">keadm · KubeEdge v1.23.1</span></div>
+        <h2 class="slide-title">keadm으로 <span class="em">4단계</span> 설치</h2>
+        <div class="rule"></div>
+        <div class="slide-body">
+          <div class="cols c-4">
+            <div class="card k-st">
+              <div class="h"><span class="n">1</span><span class="t">클러스터 준비</span></div>
+              <div class="k-where">클라우드 · 로봇</div>
+              <ul class="bul">
+                <li>패키지 설치 (클라우드·로봇)</li>
+                <li><code class="inl">kubeadm init</code> + CNI 배포</li>
+                <li>control-plane taint 제거</li>
+              </ul>
+              <div class="ok">✓ get nodes → Ready</div>
+            </div>
+            <div class="card k-st">
+              <div class="h"><span class="n">2</span><span class="t">CloudCore 설치</span></div>
+              <div class="k-where">클라우드</div>
+              <ul class="bul">
+                <li><code class="inl">keadm init</code>: Helm으로 CloudCore 배포</li>
+                <li><code class="inl">keadm gettoken</code>: 토큰 출력</li>
+              </ul>
+              <div class="ok">✓ get all -n kubeedge</div>
+            </div>
+            <div class="card k-st">
+              <div class="h"><span class="n">3</span><span class="t">로봇 참여</span></div>
+              <div class="k-where">로봇</div>
+              <ul class="bul">
+                <li><code class="inl">keadm join</code> → edgecore 설치</li>
+                <li>인증서 발급(10002) → 터널 연결(10000)</li>
+                <li>엣지 노드로 등록</li>
+              </ul>
+              <div class="ok">✓ get nodes → agent,edge</div>
+            </div>
+            <div class="card k-st">
+              <div class="h"><span class="n">4</span><span class="t">ROS 2 파드 배포</span></div>
+              <div class="k-where">클라우드 → 로봇</div>
+              <ul class="bul">
+                <li><code class="inl">kubectl apply</code></li>
+                <li>CloudCore가 터널로 로봇에 전달</li>
+                <li>edgecore가 containerd로 실행</li>
+              </ul>
+              <div class="ok">✓ get pods → Running</div>
+            </div>
+          </div>
+          <div class="callout teal">
+            <span class="lbl">설치 전 확인</span>
+            로봇 → 클라우드 <b>10000·10002</b> 포트 개방, <code class="inl">--advertise-address</code>는 로봇이 실제로 닿는 IP<br />
+            로봇의 <b>kubelet은 꺼져 있어야</b> 하고, containerd 동작과 cgroup driver 일치<br />
+            클라우드·로봇 KubeEdge 버전 일치, Kubernetes는 v1.30~v1.32 (KubeEdge 1.23 호환 범위)
+          </div>
+        </div>
+        <div class="notes-src">핵심: CloudCore는 클라우드에, edgecore는 로봇에 설치하고, keadm은 양쪽 모두에 필요하다. 로봇 한 대가 엣지 노드 하나가 된다.
+
+[순서]
+• 클라우드에서 클러스터를 준비하고 keadm init으로 CloudCore를 띄운 뒤 토큰을 받는다
+• 로봇에서는 kubelet을 끄고 keadm join을 하면 edgecore가 설치되고, 인증서를 받아 터널로 접속해 노드로 등록된다
+• 그다음은 평소처럼 kubectl로 배포한다
+
+[버전]
+• KubeEdge는 내부에 특정 버전의 Kubernetes 라이브러리를 쓰므로 클러스터 버전을 KubeEdge에 맞춘다
+• 공식 호환표에서 KubeEdge 1.23과 정확히 호환(✓)되는 Kubernetes는 1.30~1.32다. 표에 없는 최신 버전은 비호환이 아니라 검증되지 않은 것이다</div>
+      </section>
+    </div>
+
+    <!-- ═══════════ 08 1단계 패키지 ═══════════ -->
+    <div class="holder" data-n="08">
+      <section class="slide">
+        <div class="slide-head"><span class="eyebrow">설치 · 1/4</span><span class="k-prog"><span class="on">1 클러스터 준비</span><span>2 CloudCore</span><span>3 로봇 참여</span><span>4 ROS 2 파드</span></span></div>
+        <h2 class="slide-title">1단계 · 클러스터 준비 · 패키지 설치</h2>
+        <div class="rule"></div>
+        <div class="slide-body top">
+          <div class="k-run">
+            <pre class="code k-xs"><span class="t-cm"># 1) swap 끄기, IPv4 forwarding 켜기</span>
+swapoff -a
+echo 'net.ipv4.ip_forward = 1' &gt; /etc/sysctl.d/k8s.conf &amp;&amp; sysctl --system
+<span class="t-cm"># 2) containerd 설치 후 CRI 켜기 + systemd cgroup</span>
+apt install -y containerd.io  <span class="t-cm"># Docker apt 저장소에서</span>
+containerd config default &gt; /etc/containerd/config.toml
+sed -i 's/SystemdCgroup = false/SystemdCgroup = true/' /etc/containerd/config.toml
+systemctl restart containerd
+<span class="t-cm"># 3) Kubernetes v1.32 패키지</span>
+K8S=https://pkgs.k8s.io/core:/stable:/v1.32/deb
+KEY=/etc/apt/keyrings/kubernetes-apt-keyring.gpg
+curl -fsSL $K8S/Release.key | gpg --dearmor -o $KEY
+echo "deb [signed-by=$KEY] $K8S/ /" &gt; /etc/apt/sources.list.d/kubernetes.list
+apt update &amp;&amp; apt install -y kubelet kubeadm kubectl
+apt-mark hold kubelet kubeadm kubectl
+<span class="t-cm"># 4) keadm v1.23.1</span>
+KE=keadm-v1.23.1-linux-$(dpkg --print-architecture)
+wget https://github.com/kubeedge/kubeedge/releases/download/v1.23.1/$KE.tar.gz
+tar -zxvf $KE.tar.gz &amp;&amp; cp $KE/keadm/keadm /usr/local/bin/</pre>
+            <div class="k-side">
+              <div class="k-where">클라우드 노드 · 로봇</div>
+              <ul class="bul k-sm">
+                <li>kubelet은 swap이 켜져 있으면 시작하지 않는다. 재부팅 뒤에도 꺼지게 <code class="inl">/etc/fstab</code>도 고친다</li>
+                <li><code class="inl">containerd.io</code>는 CRI가 꺼진 채 설치된다 → 기본 설정을 새로 만들어 켠다</li>
+                <li>cgroup 드라이버를 kubelet과 같은 systemd로 맞춘다</li>
+                <li>apt 저장소가 마이너 버전별이라 URL의 <code class="inl">v1.32</code>가 버전을 정한다</li>
+                <li>keadm은 클라우드·로봇 모두 필요하다. 로봇의 kubelet은 3단계에서 끈다</li>
+              </ul>
+              <div class="k-check"><span class="lbl">확인</span>keadm version    → v1.23.1
+kubeadm version  → v1.32.x</div>
+            </div>
+          </div>
+        </div>
+        <div class="notes-src">핵심: 클라우드 노드와 로봇 모두 같은 준비를 한다.
+
+[무엇을 하나]
+• swap을 끄고 IPv4 forwarding을 켠다
+• containerd는 Docker apt 저장소의 containerd.io로 깐다. CRI 플러그인이 꺼진 채 설치되므로 기본 설정을 새로 만들어 켜고, cgroup 드라이버를 systemd로 맞춘다
+• Kubernetes 패키지는 URL의 v1.32로 버전을 고정하고, apt-mark hold로 apt upgrade 때 따로 올라가지 않게 한다
+• keadm은 GitHub 릴리스 바이너리를 받아 /usr/local/bin에 둔다
+
+[왜 v1.32인가]
+• KubeEdge v1.23.1이 Kubernetes 1.30~1.32까지 호환되기 때문이다
+• ros_k8s 설치 스크립트는 기본으로 더 최신 Kubernetes를 설치하므로, KubeEdge를 쓸 때는 버전을 지정하라고 안내한다</div>
+      </section>
+    </div>
+
+    <!-- ═══════════ 09 1단계 control-plane ═══════════ -->
+    <div class="holder" data-n="09">
+      <section class="slide">
+        <div class="slide-head"><span class="eyebrow">설치 · 1/4</span><span class="k-prog"><span class="on">1 클러스터 준비</span><span>2 CloudCore</span><span>3 로봇 참여</span><span>4 ROS 2 파드</span></span></div>
+        <h2 class="slide-title">1단계 · 클러스터 준비 · control-plane 생성</h2>
+        <div class="rule"></div>
+        <div class="slide-body top">
+          <div class="k-run">
+            <pre class="code k-xs"><span class="t-cm"># 1) control-plane 만들기</span>
+kubeadm init --pod-network-cidr=10.244.0.0/16 \
+  --cri-socket unix:///run/containerd/containerd.sock
+mkdir -p $HOME/.kube
+cp -i /etc/kubernetes/admin.conf $HOME/.kube/config
+
+<span class="t-cm"># 2) cilium CLI 설치 후 CNI 배포 → 노드가 Ready 로 바뀜</span>
+CLI=https://github.com/cilium/cilium-cli/releases/latest/download
+curl -fL $CLI/cilium-linux-$(dpkg --print-architecture).tar.gz \
+  | tar xz -C /usr/local/bin
+cilium install --version 1.20.2
+kubectl get nodes
+
+<span class="t-cm"># 3) control-plane taint 제거</span>
+kubectl taint nodes --all node-role.kubernetes.io/control-plane-</pre>
+            <div class="k-side">
+              <div class="k-where">클라우드 노드</div>
+              <ul class="bul k-sm">
+                <li><code class="inl">kubeadm init</code>으로 control-plane 한 대짜리 클러스터를 만든다</li>
+                <li>CNI가 없으면 노드가 <b>NotReady</b>라 CloudCore를 띄울 수 없다</li>
+                <li>control-plane 한 대뿐이라 taint를 지워야 CloudCore 파드가 올라간다</li>
+                <li>프로덕션은 taint를 유지하고 CloudCore에만 toleration을 준다</li>
+              </ul>
+              <div class="k-check"><span class="lbl">확인</span>kubectl get nodes
+NAME   STATUS   ROLES
+cloud  Ready    control-plane</div>
+            </div>
+          </div>
+        </div>
+        <div class="notes-src">핵심: 클라우드 노드에서 control-plane을 만들고, CNI를 깔아 Ready로 만든 뒤 taint를 지운다.
+
+[CNI]
+• CNI가 없으면 노드는 NotReady, coredns는 Pending에 머문다. 이 상태에서는 CloudCore 파드도 뜰 수 없다
+• Cilium이 준비되면 노드가 Ready로 바뀐다
+
+[taint를 지우는 이유]
+• kubeadm은 control-plane 노드에 node-role.kubernetes.io/control-plane:NoSchedule을 자동으로 붙인다
+• 노드가 한 대뿐이라 그대로 두면 CloudCore 파드가 Pending에 멈추고 keadm init이 timed out으로 실패한다
+• taint 제거는 문을 여는 것, toleration은 그 파드에만 통과증을 주는 것이다
+
+[덧붙임]
+• 로봇이 엣지 노드로 참여하면 kube-proxy·Cilium DaemonSet도 로봇에 파드를 띄우려 한다
+• node-role.kubernetes.io/edge 라벨이 없는 노드에만 뜨도록 nodeAffinity로 제외한다</div>
+      </section>
+    </div>
+
+    <!-- ═══════════ 10 2단계 CloudCore ═══════════ -->
+    <div class="holder" data-n="10">
+      <section class="slide">
+        <div class="slide-head"><span class="eyebrow">설치 · 2/4</span><span class="k-prog"><span>1 클러스터 준비</span><span class="on">2 CloudCore</span><span>3 로봇 참여</span><span>4 ROS 2 파드</span></span></div>
+        <h2 class="slide-title">2단계 · CloudCore 설치</h2>
+        <div class="rule"></div>
+        <div class="slide-body top">
+          <div class="k-run">
+            <div class="stack">
+              <pre class="code k-xs"><span class="t-cm"># CloudCore 배포 (Helm chart → kubeedge 네임스페이스)</span>
+keadm init --advertise-address=&lt;클라우드 노드 IP&gt; \
+  --kube-config=/root/.kube/config \
+  --kubeedge-version=v1.23.1
+
+<span class="t-cm"># 배포 확인</span>
+kubectl get all -n kubeedge
+
+<span class="t-cm"># 로봇이 참여할 때 쓸 토큰 출력</span>
+keadm gettoken</pre>
+              <table class="tbl sm">
+                <thead><tr><th>포트</th><th>용도</th></tr></thead>
+                <tbody>
+                  <tr><td>10000/TCP</td><td>터널(WebSocket). edgecore가 접속하는 기본 포트</td></tr>
+                  <tr><td>10001/UDP</td><td>터널(QUIC). 기본은 꺼져 있다</td></tr>
+                  <tr><td>10002/TCP</td><td>처음 참여할 때 토큰을 내고 인증서를 받는 곳</td></tr>
+                  <tr><td>10003·10004</td><td><code class="inl">kubectl logs</code>/<code class="inl">exec</code>용 스트림</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="k-side">
+              <div class="k-where">클라우드 노드</div>
+              <ul class="bul k-sm">
+                <li><code class="inl">keadm init</code>이 Helm chart로 CloudCore를 <code class="inl">kubeedge</code> 네임스페이스에 배포한다</li>
+                <li><code class="inl">--advertise-address</code>는 로봇이 실제로 닿는 클라우드 IP. CloudCore 인증서에 들어간다</li>
+                <li>로봇 → 클라우드 10000(터널), 10002(인증서 발급) 포트가 열려 있어야 한다</li>
+              </ul>
+              <div class="k-check"><span class="lbl">확인</span>deployment/cloudcore   1/1
+service/cloudcore
+  10000/TCP 10001/UDP 10002/TCP
+  10003/TCP 10004/TCP</div>
+            </div>
+          </div>
+        </div>
+        <div class="notes-src">핵심: 클라우드 노드에서 keadm init으로 CloudCore를 띄우고, 로봇이 쓸 토큰을 받는다.
+
+[advertise-address]
+• 로봇이 실제로 접속할 수 있는 클라우드 IP여야 한다
+• 이 주소가 CloudCore 인증서(SAN)에 들어가므로 로봇이 접속하는 주소와 같아야 한다
+
+[포트]
+• 로봇에서 닿아야 하는 포트는 기본으로 10000과 10002다
+• kubectl get all -n kubeedge로 cloudcore 파드와 10000~10004 포트를 확인한다
+• 함께 보이는 edge-eclipse-mosquitto DaemonSet은 엣지에서 쓰는 MQTT 브로커다</div>
+      </section>
+    </div>
+
+    <!-- ═══════════ 11 3단계 로봇 참여 ═══════════ -->
+    <div class="holder" data-n="11">
+      <section class="slide">
+        <div class="slide-head"><span class="eyebrow">설치 · 3/4</span><span class="k-prog"><span>1 클러스터 준비</span><span>2 CloudCore</span><span class="on">3 로봇 참여</span><span>4 ROS 2 파드</span></span></div>
+        <h2 class="slide-title">3단계 · 로봇 참여</h2>
+        <div class="rule"></div>
+        <div class="slide-body top">
+          <div class="k-run">
+            <pre class="code k-xs"><span class="t-cm"># 사전 조건: kubelet 끄기, containerd 동작</span>
+systemctl disable --now kubelet
+systemctl is-active containerd
+
+<span class="t-cm"># CloudCore 에 참여 → 로봇에 edgecore 설치·시작</span>
+keadm join --cloudcore-ipport=&lt;클라우드 노드 IP&gt;:10000 \
+  --token=&lt;2단계에서 받은 토큰&gt; \
+  --kubeedge-version=v1.23.1 \
+  --remote-runtime-endpoint=unix:///run/containerd/containerd.sock \
+  --cgroupdriver=systemd
+systemctl status edgecore
+
+<span class="t-cm"># 클라우드 노드에서 확인</span>
+kubectl get nodes -o wide</pre>
+            <div class="k-side">
+              <div class="k-where">로봇 (엣지 노드)</div>
+              <ul class="bul k-sm">
+                <li>edgecore가 kubelet을 대체하므로 <b>kubelet은 꺼야</b> 한다</li>
+                <li><code class="inl">--kubeedge-version</code>은 CloudCore와 같은 버전</li>
+                <li><code class="inl">--cgroupdriver</code>는 containerd의 <code class="inl">SystemdCgroup</code> 설정과 맞춘다</li>
+                <li>설정 <code class="inl">/etc/kubeedge/config/edgecore.yaml</code>, 로그 <code class="inl">journalctl -u edgecore</code></li>
+              </ul>
+              <div class="k-check"><span class="lbl">확인</span>NAME      ROLES
+cloud     control-plane
+robot-01  agent,edge
+VERSION   v1.32.x-kubeedge-v1.23.1</div>
+            </div>
+          </div>
+        </div>
+        <div class="notes-src">핵심: 로봇에서 kubelet을 끄고 keadm join을 하면 edgecore가 설치되고, 로봇이 엣지 노드로 등록된다.
+
+[keadm join이 하는 일]
+• 10002 포트로 토큰을 내고 엣지용 인증서를 받는다
+• edgecore.yaml을 만들고 systemd에 등록해 edgecore를 시작한다
+• 인증서로 10000 포트에 터널을 열고, CloudCore가 Node를 등록한다
+
+[확인]
+• 클라우드에서 kubectl get nodes를 하면 로봇이 ROLES agent,edge인 노드로 보인다
+• VERSION에 -kubeedge-v1.23.1이 붙어 일반 노드와 구분된다
+• ros_k8s 문서 환경(Raspberry Pi)에서 edgecore 메모리는 설치 직후 33.3M로 표시됐다</div>
+      </section>
+    </div>
+
+    <!-- ═══════════ 12 4단계 ROS 2 파드 ═══════════ -->
+    <div class="holder" data-n="12">
+      <section class="slide">
+        <div class="slide-head"><span class="eyebrow">설치 · 4/4</span><span class="k-prog"><span>1 클러스터 준비</span><span>2 CloudCore</span><span>3 로봇 참여</span><span class="on">4 ROS 2 파드</span></span></div>
+        <h2 class="slide-title">4단계 · ROS 2 파드 배포</h2>
+        <div class="rule"></div>
+        <div class="slide-body top">
+          <div class="k-run">
+            <pre class="code k-xs"><span class="t-cm"># talker 는 로봇, listener 는 클라우드에 배포</span>
+kubectl apply -f ./yaml/ros2-sample-hostnic.yaml
+kubectl get pods -o wide
+kubectl delete -f ./yaml/ros2-sample-hostnic.yaml
+
+<span class="t-cm"># ros2-talker-1 → 로봇 (엣지 노드)</span>
+nodeSelector:
+  kubernetes.io/hostname: robot-01
+hostNetwork: <span class="t-key">true</span>
+
+<span class="t-cm"># ros2-listener-1 → 클라우드 노드</span>
+nodeSelector:
+  kubernetes.io/hostname: cloud
+hostNetwork: <span class="t-key">true</span>
+tolerations:
+- key: node-role.kubernetes.io/control-plane
+  operator: Exists
+  effect: NoSchedule</pre>
+            <div class="k-side">
+              <div class="k-where">클라우드 노드</div>
+              <ul class="bul k-sm">
+                <li><code class="inl">nodeSelector</code>의 hostname으로 talker는 로봇, listener는 클라우드에 고정한다</li>
+                <li><code class="inl">hostNetwork</code>라 파드 IP가 노드 IP와 같다. 두 장비가 같은 LAN이라 DDS 멀티캐스트가 그대로 동작한다</li>
+                <li>listener는 control-plane 노드에 올라가야 해서 toleration을 갖고 있다</li>
+                <li>로봇 파드의 <code class="inl">kubectl logs</code>·<code class="inl">exec</code>는 edgecore의 EdgeStream을 켜야 한다 (기본 꺼짐)</li>
+              </ul>
+              <div class="k-check"><span class="lbl">확인</span>kubectl get pods -o wide
+ros2-talker-1-…    Running  robot-01
+ros2-listener-1-…  Running  cloud</div>
+            </div>
+          </div>
+        </div>
+        <div class="notes-src">핵심: 엣지 노드가 붙은 뒤에는 평소처럼 kubectl로 배포한다. 예제는 ros_k8s의 ros2-sample-hostnic.yaml이다.
+
+[hostNetwork를 쓰는 이유]
+• KubeEdge 터널은 파드 정의·상태·설정 같은 제어 정보 전용이다. 앱끼리 주고받는 데이터는 터널을 지나가지 않는다
+• edgecore는 CNI를 엣지에 배포해 주지 않으므로, 이 예제는 CNI가 필요 없도록 hostNetwork로 띄운다
+• talker와 listener가 통신되는 것은 같은 LAN이라 DDS discovery가 그대로 동작해서이지 KubeEdge 덕분이 아니다
+
+[logs·exec]
+• Helm으로 설치한 CloudCore는 CloudStream이 기본으로 켜져 있다
+• edgecore의 EdgeStream은 기본으로 꺼져 있어서 edgecore.yaml에서 켜고 CloudCore의 10004 포트를 지정한다</div>
+      </section>
+    </div>
+
+    <!-- ═══════════ 13 장단점 ═══════════ -->
+    <div class="holder" data-n="13">
+      <section class="slide">
+        <div class="slide-head"><span class="eyebrow">정리</span><span class="stamp">fit · caveats</span></div>
+        <h2 class="slide-title">정리: 잘 맞는 점과 주의할 점</h2>
+        <div class="rule"></div>
+        <div class="slide-body">
+          <div class="callout">
+            <span class="lbl">한 줄로</span>
+            Kubernetes 클러스터는 클라우드에 그대로, 엣지에는 kubelet 대신 가벼운 edgecore, <b>엣지가 먼저 연결한 터널 하나로</b> 관리
+          </div>
+          <div class="cols c-2b">
+            <div class="card">
+              <div class="card-t k-acc">로봇에 잘 맞는 점</div>
+              <div class="k-items">
+                <div class="k-it"><div class="t">NAT·LTE 뒤의 로봇도 등록</div><div class="d">로봇이 먼저 접속, 공인 IP·포트 개방 불필요</div></div>
+                <div class="k-it"><div class="t">끊겨도, 재부팅해도 앱이 다시 뜸</div><div class="d">엘리베이터 안, 지하 주차장처럼 자주 끊기는 환경에 유리</div></div>
+                <div class="k-it"><div class="t">수십 대에 같은 버전 배포</div><div class="d">kubectl·Helm·GitOps, 노드 라벨로 로봇 그룹 분리</div></div>
+                <div class="k-it"><div class="t">가벼움</div><div class="d">kubelet·kube-proxy·CNI 에이전트 자원 절약</div></div>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-t k-red">주의할 점</div>
+              <div class="k-items">
+                <div class="k-it"><div class="t">다른 네트워크 간 DDS discovery</div><div class="d">KubeEdge가 해결하지 않음. Discovery Server·Zenoh·VPN 등 별도 구성</div></div>
+                <div class="k-it"><div class="t">엣지 CNI 없음</div><div class="d">보통 hostNetwork로 운영, 포트·<code class="inl">ROS_DOMAIN_ID</code> 충돌 직접 관리</div></div>
+                <div class="k-it"><div class="t">하드웨어 접근</div><div class="d">privileged, <code class="inl">/dev</code> 마운트, GPU device plugin 등 노드별 설정</div></div>
+                <div class="k-it"><div class="t">이미지 크기와 회선</div><div class="d">ROS 이미지는 크다. 레지스트리 미러·사전 pull 고려</div></div>
+                <div class="k-it"><div class="t">실시간성</div><div class="d">배포·관리 계층일 뿐, 실시간 스케줄링은 보장하지 않음</div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="notes-src">핵심: NAT 뒤 로봇도 등록되고, 끊기거나 재부팅해도 앱이 다시 뜨는 점이 로봇과 잘 맞는다. 대신 네트워크·하드웨어·이미지·실시간성은 따로 챙긴다.
+
+[잘 맞는 점]
+• 로봇이 먼저 접속하므로 로봇 쪽에 공인 IP나 포트 개방이 필요 없다
+• 로봇 앱도 Kubernetes 리소스라서 Helm 차트로 버전을 관리하고 배포할 수 있다
+
+[주의할 점]
+• KubeEdge 터널은 제어 정보만 전달하므로 다른 네트워크 간 DDS discovery는 별도로 풀어야 한다
+• 이미지 크기: Docker Hub 압축 크기로 ros:jazzy-ros-base 약 300MB, osrf/ros:jazzy-desktop-full 약 1.4GB(2026년 10월, amd64)
+• Kubernetes를 잘 알아야 한다. 축출·taint·DaemonSet 같은 기본 동작이 로봇에서는 다른 의미가 된다
+• 로봇 노드를 잘 구분해서 배포해야 한다. 라벨과 nodeSelector, 클라우드용 DaemonSet 제외, 축출 정책까지 챙긴다</div>
+      </section>
+    </div>
+
+    <!-- ═══════════ 14 FAQ ═══════════ -->
+    <div class="holder" data-n="14">
+      <section class="slide">
+        <div class="slide-head"><span class="eyebrow">FAQ</span><span class="stamp">질문 시간용</span></div>
+        <h2 class="slide-title">자주 나올 질문</h2>
+        <div class="rule"></div>
+        <div class="slide-body">
+          <div class="cols c-2 k-faq">
+            <div class="card">
+              <p class="k-q"><b>Q1</b>실제 production에서 Kubernetes·KubeEdge로 로봇을 운용했나?</p>
+              <p>모임에서 Tomoya Fujita에게 직접 물었다. Sony에서 ROS·KubeEdge 작업을 해 왔다고 해서 물었지만 confidential이라 답은 듣지 못했다</p>
+            </div>
+            <div class="card">
+              <p class="k-q"><b>Q2</b>CloudCore가 죽으면 엣지 앱도 멈추나?</p>
+              <p>멈추지 않는다. 엣지 입장에서는 클라우드와 끊긴 것과 같아서, 앱은 계속 돌고 새 배포·상태 보고만 멈춘다. CloudCore HA 구성도 가능하다</p>
+            </div>
+            <div class="card">
+              <p class="k-q"><b>Q3</b>엣지 파드에서 Service 이름으로 접속이 안 되는 이유는?</p>
+              <p>엣지에는 기본으로 CNI·kube-proxy·CoreDNS 연결이 없다. EdgeMesh를 설치하거나 hostNetwork + 실제 IP로 접속한다</p>
+            </div>
+            <div class="card">
+              <p class="k-q"><b>Q4</b>엣지 장비는 어느 정도 사양이 필요한가?</p>
+              <p>KubeEdge는 amd64·arm·arm64 바이너리를 제공하고, ros_k8s는 Raspberry Pi 4/5로 검증한다. 실제 사양은 올릴 ROS 2 노드와 이미지 크기에 좌우된다</p>
+            </div>
+          </div>
+        </div>
+        <div class="notes-src">핵심: 질문 시간에 꺼낼 예비 슬라이드다.
+
+[Q1]
+• 모임에서 Tomoya Fujita에게 직접 물어본 질문이다
+• confidential이라 답은 받지 못했다
+
+[Q2]
+• 운영 환경에서는 keepalived 같은 도구로 VIP를 두고 CloudCore를 여러 개 띄우는 HA 구성을 한다
+
+[Q3]
+• EdgeMesh는 KubeEdge 서브 프로젝트로, 엣지용 Service 디스커버리와 트래픽 프록시를 맡는다
+
+[덤]
+• Mac 한 대로 체험하려면 keink(KubeEdge IN kind)를 쓸 수 있다. 아직 alpha 단계다</div>
+      </section>
+    </div>
+
+    <!-- ═══════════ 15 참고 ═══════════ -->
+    <div class="holder" data-n="15">
+      <section class="slide">
+        <div class="slide-head"><span class="eyebrow">참고</span><span class="stamp">references</span></div>
+        <h2 class="slide-title">참고 자료</h2>
+        <div class="rule"></div>
+        <div class="slide-body">
+          <div class="cols c-2">
+            <div class="card">
+              <div class="card-t k-acc">KubeEdge with ROS</div>
+              <div class="k-ref">
+                <div><div class="r-t">fujitatomoya/ros_k8s — 설치 절차의 기준 자료</div><div class="r-u">github.com/fujitatomoya/ros_k8s</div></div>
+                <div><div class="r-t">ROS with Kubernetes/KubeEdge (ROSCon 2023)</div><div class="r-u">roscon.ros.org/2023/talks/ROS_with_KubernetesKubeEdge.pdf</div></div>
+                <div><div class="r-t">ROS with Kubernetes (ROS TSC 발표, 2023-03)</div><div class="r-u">slideshare.net/slideshow/rostscrosk8s20230309pdf/256331489</div></div>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-t k-acc">KubeEdge</div>
+              <div class="k-ref">
+                <div><div class="r-t">KubeEdge 공식 문서</div><div class="r-u">kubeedge.io/docs</div></div>
+                <div><div class="r-t">Installing KubeEdge with Keadm</div><div class="r-u">kubeedge.io/docs/setup/install-with-keadm</div></div>
+                <div><div class="r-t">kubeedge/kubeedge GitHub 저장소 (호환표)</div><div class="r-u">github.com/kubeedge/kubeedge</div></div>
+              </div>
+            </div>
+          </div>
+          <div class="callout teal">
+            <span class="lbl">더 자세히</span>
+            각 단계의 확인 출력, 끊겼을 때 클라우드·엣지에서 일어나는 일, 축출 정책은 본문에서 다룬다
+          </div>
+        </div>
+        <div class="notes-src">핵심: 설치 절차는 ros_k8s 문서와 KubeEdge 공식 문서를 기준으로 했다.
+
+[참고]
+• 설치 확인 출력은 직접 실행한 결과가 아니라 ros_k8s 문서에서 발췌한 것이다
+• 원문의 노드 이름은 읽기 쉽게 cloud와 robot-01로 바꿨다</div>
+      </section>
+    </div>
+
+    </div><!-- /stage -->
+  </div><!-- /stage-wrap -->
+
+  <div class="notes" id="notes" aria-live="polite">
+    <div class="n-h">발표자 노트</div>
+    <div id="notesBody"></div>
+  </div>
+
+  <div class="chrome">
+    <span class="deck-id">KubeEdge 입문</span>
+    <div class="rail" id="rail"></div>
+    <span class="counter" id="counter"><span class="cur">01</span> / 15</span>
+    <div class="keys">
+      <button class="kbtn" id="btnOverview" type="button" aria-pressed="false" title="개요 (O)">개요</button>
+      <button class="kbtn" id="btnNotes" type="button" aria-pressed="false" title="발표자 노트 (N)">노트</button>
+      <button class="kbtn" id="btnTheme" type="button" title="테마 전환 (T)">테마</button>
+      <button class="kbtn" id="btnHelp" type="button" title="단축키 (?)">?</button>
+    </div>
+  </div>
+
+  <div class="help" id="help">
+    <div class="help-box">
+      <h3>단축키</h3>
+      <dl>
+        <dt>→ · Space · PgDn</dt><dd>다음 슬라이드</dd>
+        <dt>← · PgUp</dt><dd>이전 슬라이드</dd>
+        <dt>Home · End</dt><dd>처음 · 마지막</dd>
+        <dt>O</dt><dd>전체 슬라이드 개요</dd>
+        <dt>N</dt><dd>발표자 노트</dd>
+        <dt>T</dt><dd>밝은 테마 / 어두운 테마</dd>
+        <dt>F</dt><dd>전체 화면</dd>
+        <dt>Esc</dt><dd>닫기</dd>
+      </dl>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var deck     = document.getElementById("deck");
+  var stage    = document.getElementById("stage");
+  var wrap     = document.getElementById("stageWrap");
+  var rail     = document.getElementById("rail");
+  var counter  = document.getElementById("counter");
+  var notesEl  = document.getElementById("notes");
+  var notesBody= document.getElementById("notesBody");
+  var helpEl   = document.getElementById("help");
+  var holders  = Array.prototype.slice.call(stage.querySelectorAll(".holder"));
+  var total    = holders.length;
+  var idx      = 0;
+  var overview = false;
+  var reduce   = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* ── 눈금 레일 ─────────────────────────────────── */
+  var ticks = holders.map(function (h, i) {
+    var t = document.createElement("span");
+    t.className = "tick" + (h.hasAttribute("data-chapter") ? " chap" : "");
+    t.title = "슬라이드 " + (i + 1);
+    t.addEventListener("click", function () { go(i); });
+    rail.appendChild(t);
+    return t;
+  });
+
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+
+  /* ── 무대 스케일 ───────────────────────────────── */
+  /* 무대는 stage-wrap 의 좌상단에 고정(place-items:start)해 두고,
+     축소한 뒤 남는 여백만큼 직접 translate 해서 가운데로 옮긴다.
+     transform-origin 을 center 로 두고 grid 중앙 정렬에 맡기면,
+     뷰포트가 1280x720 보다 작을 때 브라우저가 넘치는 항목을
+     좌상단에 고정(safe alignment)해 버려서 축소 결과가 오른쪽 아래로 쏠린다. */
+  function fit() {
+    if (overview) { stage.style.transform = ""; return; }
+    var k = Math.min(wrap.clientWidth / 1280, wrap.clientHeight / 720);
+    var tx = (wrap.clientWidth - 1280 * k) / 2;
+    var ty = (wrap.clientHeight - 720 * k) / 2;
+    stage.style.transform = "translate(" + tx + "px," + ty + "px) scale(" + k + ")";
+  }
+
+  /* ── 이동 ──────────────────────────────────────── */
+  function go(n, silent) {
+    n = Math.max(0, Math.min(total - 1, n));
+    idx = n;
+    holders.forEach(function (h, i) { h.classList.toggle("is-active", i === n); });
+    ticks.forEach(function (t, i) {
+      t.classList.toggle("done", i < n);
+      t.classList.toggle("now", i === n);
+    });
+    counter.innerHTML = '<span class="cur">' + pad(n + 1) + "</span> / " + total;
+    var src = holders[n].querySelector(".notes-src");
+    notesBody.textContent = src ? src.textContent.trim() : "—";
+    if (!silent) { history.replaceState(null, "", "#" + (n + 1)); }
+    runOdometers(holders[n]);
+    if (overview) {
+      holders[n].scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+    }
+  }
+
+  /* ── 카디널리티 카운터 ─────────────────────────── */
+  function runOdometers(holder) {
+    var list = holder.querySelectorAll("[data-odo]");
+    Array.prototype.forEach.call(list, function (el, i) {
+      var to = parseInt(el.getAttribute("data-odo"), 10);
+      if (reduce) { el.textContent = to.toLocaleString("en-US"); return; }
+      var dur = 900, delay = i * 420, t0 = null;
+      el.textContent = "0";
+      function frame(ts) {
+        if (t0 === null) { t0 = ts; }
+        var p = (ts - t0 - delay) / dur;
+        if (p < 0) { requestAnimationFrame(frame); return; }
+        if (p > 1) { p = 1; }
+        var e = 1 - Math.pow(1 - p, 3);
+        el.textContent = Math.round(to * e).toLocaleString("en-US");
+        if (p < 1) { requestAnimationFrame(frame); }
+      }
+      requestAnimationFrame(frame);
+    });
+  }
+
+  /* ── 개요 모드 ─────────────────────────────────── */
+  function setOverview(on) {
+    overview = on;
+    deck.classList.toggle("is-overview", on);
+    document.getElementById("btnOverview").setAttribute("aria-pressed", String(on));
+    fit();
+    if (on) { holders[idx].scrollIntoView({ block: "center" }); }
+  }
+
+  holders.forEach(function (h, i) {
+    h.addEventListener("click", function () { if (overview) { setOverview(false); go(i); } });
+  });
+
+  /* ── 노트 · 테마 · 도움말 ──────────────────────── */
+  function setNotes(on) {
+    notesEl.classList.toggle("on", on);
+    document.getElementById("btnNotes").setAttribute("aria-pressed", String(on));
+  }
+  function toggleTheme() {
+    var cur = document.documentElement.getAttribute("data-theme");
+    if (!cur) {
+      cur = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    }
+    var next = cur === "dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", next);
+    try { localStorage.setItem("deck-theme", next); } catch (e) {}
+    drawHero();
+  }
+  try {
+    var saved = localStorage.getItem("deck-theme");
+    if (saved) { document.documentElement.setAttribute("data-theme", saved); }
+  } catch (e) {}
+
+  document.getElementById("btnOverview").addEventListener("click", function () { setOverview(!overview); });
+  document.getElementById("btnNotes").addEventListener("click", function () { setNotes(!notesEl.classList.contains("on")); });
+  document.getElementById("btnTheme").addEventListener("click", toggleTheme);
+  document.getElementById("btnHelp").addEventListener("click", function () { helpEl.classList.toggle("on"); });
+  helpEl.addEventListener("click", function () { helpEl.classList.remove("on"); });
+
+  /* ── 클릭 리빌 · 이미지 토글 ───────────────────── */
+  document.addEventListener("click", function (e) {
+    var qb = e.target.closest ? e.target.closest(".q-btn") : null;
+    if (qb) { qb.parentNode.classList.toggle("is-open"); return; }
+
+    var tg = e.target.closest ? e.target.closest(".tg") : null;
+    if (tg) {
+      var group = tg.getAttribute("data-swap");
+      var target = tg.getAttribute("data-target");
+      Array.prototype.forEach.call(document.querySelectorAll('.tg[data-swap="' + group + '"]'), function (b) {
+        b.setAttribute("aria-pressed", String(b === tg));
+      });
+      Array.prototype.forEach.call(document.querySelectorAll('[data-swap-group="' + group + '"] > .swap-i'), function (item) {
+        item.classList.toggle("on", item.getAttribute("data-swap-item") === target);
+      });
+    }
+  });
+
+  /* ── 키보드 ────────────────────────────────────── */
+  document.addEventListener("keydown", function (e) {
+    if (e.metaKey || e.ctrlKey || e.altKey) { return; }
+    var k = e.key;
+    if (k === "ArrowRight" || k === "PageDown" || k === " " || k === "Spacebar") { e.preventDefault(); go(idx + 1); }
+    else if (k === "ArrowLeft" || k === "PageUp") { e.preventDefault(); go(idx - 1); }
+    else if (k === "ArrowDown") { e.preventDefault(); go(idx + 1); }
+    else if (k === "ArrowUp") { e.preventDefault(); go(idx - 1); }
+    else if (k === "Home") { e.preventDefault(); go(0); }
+    else if (k === "End") { e.preventDefault(); go(total - 1); }
+    else if (k === "o" || k === "O" || k === "ㅐ") { setOverview(!overview); }
+    else if (k === "n" || k === "N" || k === "ㅜ") { setNotes(!notesEl.classList.contains("on")); }
+    else if (k === "t" || k === "T" || k === "ㅅ") { toggleTheme(); }
+    else if (k === "f" || k === "F" || k === "ㄹ") {
+      if (document.fullscreenElement) { document.exitFullscreen(); }
+      else if (document.documentElement.requestFullscreen) { document.documentElement.requestFullscreen(); }
+    }
+    else if (k === "?" || k === "/") { helpEl.classList.toggle("on"); }
+    else if (k === "Escape") {
+      if (helpEl.classList.contains("on")) { helpEl.classList.remove("on"); }
+      else if (overview) { setOverview(false); }
+    }
+  });
+
+  /* ── 표지 스파크라인 ───────────────────────────── */
+  function css(name) {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  }
+  function drawHero() {
+    var cv = document.getElementById("heroCanvas");
+    if (!cv) { return; }
+    var ctx = cv.getContext("2d");
+    var W = cv.width, H = cv.height;
+    ctx.clearRect(0, 0, W, H);
+
+    var accent = css("--accent") || "#7EA6FF";
+    var line   = css("--line") || "#272F3A";
+    var faint  = css("--ink-faint") || "#6B7688";
+
+    /* 격자 */
+    ctx.strokeStyle = line;
+    ctx.lineWidth = 1;
+    var i, y, x;
+    for (i = 1; i <= 4; i++) {
+      y = Math.round((H / 5) * i) + .5;
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    }
+    for (i = 1; i <= 5; i++) {
+      x = Math.round((W / 6) * i) + .5;
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+    }
+
+    /* 결정적인 CPU 곡선 (난수 없이 재현 가능하게) */
+    var N = 180, pts = [];
+    for (i = 0; i < N; i++) {
+      var t = i / (N - 1);
+      var v = 0.42
+        + 0.16 * Math.sin(t * 8.1 + 0.6)
+        + 0.09 * Math.sin(t * 21.3 + 1.9)
+        + 0.05 * Math.sin(t * 47.7 + 4.2)
+        + 0.10 * Math.exp(-Math.pow((t - 0.68) * 9, 2));
+      v = Math.max(0.08, Math.min(0.92, v));
+      pts.push([6 + t * (W - 12), H - v * H]);
+    }
+
+    var steps = reduce ? N : 0;
+    function render(n) {
+      ctx.clearRect(0, 0, W, H);
+      ctx.strokeStyle = line;
+      for (i = 1; i <= 4; i++) {
+        y = Math.round((H / 5) * i) + .5;
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+      }
+      for (i = 1; i <= 5; i++) {
+        x = Math.round((W / 6) * i) + .5;
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+      }
+
+      var m = Math.max(2, n);
+      var grad = ctx.createLinearGradient(0, 0, 0, H);
+      grad.addColorStop(0, accent + "55");
+      grad.addColorStop(1, accent + "00");
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], H);
+      for (i = 0; i < m; i++) { ctx.lineTo(pts[i][0], pts[i][1]); }
+      ctx.lineTo(pts[m - 1][0], H);
+      ctx.closePath();
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (i = 1; i < m; i++) { ctx.lineTo(pts[i][0], pts[i][1]); }
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2.4;
+      ctx.lineJoin = "round";
+      ctx.stroke();
+
+      /* 마지막 점 강조 */
+      ctx.beginPath();
+      ctx.arc(pts[m - 1][0], pts[m - 1][1], 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = accent;
+      ctx.fill();
+
+      ctx.font = "500 20px ui-monospace, Menlo, monospace";
+      ctx.fillStyle = faint;
+      ctx.textAlign = "left";
+      ctx.fillText("100%", 8, 22);
+      ctx.fillText("0", 8, H - 8);
+    }
+
+    if (reduce) { render(N); return; }
+    var n0 = 2, t0 = null;
+    function frame(ts) {
+      if (t0 === null) { t0 = ts; }
+      var p = Math.min(1, (ts - t0) / 1100);
+      var e = 1 - Math.pow(1 - p, 3);
+      render(Math.max(n0, Math.round(N * e)));
+      if (p < 1) { requestAnimationFrame(frame); }
+    }
+    requestAnimationFrame(frame);
+  }
+
+  /* ── 초기화 ────────────────────────────────────── */
+  window.addEventListener("resize", fit);
+  window.addEventListener("hashchange", function () {
+    var n = parseInt(location.hash.replace("#", ""), 10);
+    if (!isNaN(n)) { go(n - 1, true); }
+  });
+
+  var start = parseInt(location.hash.replace("#", ""), 10);
+  fit();
+  go(isNaN(start) ? 0 : start - 1, true);
+  drawHero();
+})();
+</script>
+</body>
+</html>
