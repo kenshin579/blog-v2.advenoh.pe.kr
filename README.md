@@ -3,7 +3,7 @@
 
 # Frank's IT Blog - Table of Contents
 
-Updated 2026-11-30
+Updated 2026-12-01
 
 현재 [블로그](https://blog.advenoh.pe.kr)에 작성된 내용입니다.
 
@@ -83,6 +83,7 @@ Updated 2026-11-30
 * [Kafka CLI Commands Cheat Sheet](https://blog.advenoh.pe.kr/kafka-cli-명령어-모음/)
 * [Kafka CLI 명령어 모음](https://blog.advenoh.pe.kr/kafka-cli-명령어-모음/)
 * [Kafka Connect에 대한 소개](https://blog.advenoh.pe.kr/kafka-connect에-대한-소개/)
+* [KubeEdge 입문 - 로봇을 Kubernetes 엣지 노드로 관리하기](https://blog.advenoh.pe.kr/kubeedge-입문-로봇을-kubernetes-엣지-노드로-관리하기/)
 * [Kubernetes 환경에서 Secret 안전하게 관리하기](https://blog.advenoh.pe.kr/kubernetes-환경에서-secret-안전하게-관리하기/)
 * [Managing Multiple Applications with GitOps in ArgoCD: App of Apps vs ApplicationSet](https://blog.advenoh.pe.kr/argocd-여러-application-gitops-관리/)
 * [Migration Strategy to Gateway API After Ingress NGINX End of Support](https://blog.advenoh.pe.kr/ingress-nginx-지원-종료-이후-gateway-api로의-마이그레이션-전략/)
