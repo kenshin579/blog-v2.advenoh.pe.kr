@@ -31,6 +31,8 @@ tags:
 - **기준 시점**: 2026년 10월. balena는 기능이 빠르게 바뀌고 있어서 버전과 날짜를 함께 적었다
 - **다루지 않는 것**: GPU(NVIDIA container runtime), Secure Boot, 가격, 다른 OTA 제품과의 비교
 
+<!-- slides -->
+
 # 2. 현장 로봇 OTA가 어려운 이유
 
 ## 2.1 랩의 로봇과 현장의 로봇
