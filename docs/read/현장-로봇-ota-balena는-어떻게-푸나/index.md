@@ -18,13 +18,13 @@ tags:
 
 # 1. 들어가며
 
-2026년 9월 22일부터 24일까지 토론토에서 ROSCon 2026이 열렸다. 1일차에 들은 스폰서 드롭인 세션 중 하나가 balena의 **"Scaling ROS Deployments in Production with Secure OTA Updates Using balena"** 였다. 발표는 balena의 Professional Services Lead인 Sam Duffield가 맡았다.
+2026년 9월 토론토에서 열린 ROSCon 2026에서 들은 스폰서 드롭인 세션 중 하나가 balena의 **"Scaling ROS Deployments in Production with Secure OTA Updates Using balena"** 였다. 발표는 balena의 Professional Services Lead인 Sam Duffield가 맡았다.
 
 세션 소개는 이 문장으로 시작한다.
 
 > Getting a ROS application working on a robot in the lab is one problem. Keeping it working across a fleet of autonomous robots in customer warehouses, behind someone else's firewall, with no engineer on site, is a different one entirely.
 
-랩에서 로봇 하나에 ROS 앱을 돌리는 것과, 남의 방화벽 뒤 고객 창고에 흩어진 로봇 여러 대에서 그 앱을 엔지니어 없이 계속 돌리는 것은 전혀 다른 문제라는 뜻이다. 이 글은 세션을 계기로 balena 공식 문서, GitHub 저장소, 세션 데모 코드를 보며 다시 정리한 내용이다.
+랩에서 로봇 하나에 ROS 앱을 돌리는 것과, 남의 방화벽 뒤에 있는 고객 창고에 흩어진 로봇 여러 대에서 그 앱을 엔지니어 없이 계속 돌리는 것은 전혀 다른 문제라는 뜻이다. 이 글은 세션을 계기로 balena 공식 문서, GitHub 저장소, 세션 데모 코드를 보며 다시 정리한 내용이다.
 
 - **읽는 사람**: 컨테이너·Kubernetes와 ROS 2 기본 개념(노드, 토픽, DDS)을 아는 개발자
 - **예제 코드**: 세션 공개 데모 [shaunmulligan/ros2-nvidia-demo](https://github.com/shaunmulligan/ros2-nvidia-demo)(카메라 → YOLO 검출 → 판단 → 시각화로 이어지는 ROS 2 파이프라인)와 [balenasolutions/ros-balena-supervisor](https://github.com/balenasolutions/ros-balena-supervisor)
@@ -35,7 +35,7 @@ tags:
 
 ## 2.1 랩의 로봇과 현장의 로봇
 
-랩에서는 로봇 옆에 앉아 SSH로 들어가 빌드하고, 노드를 재시작하고, 안 되면 전원을 껐다 켜면 된다. 고객 창고나 건물에 깔린 로봇은 사정이 다르다.
+랩에서는 로봇 옆에 앉아 SSH로 들어가 빌드하고, 노드를 재시작하고, 안 되면 전원을 껐다 켜면 된다. 고객 창고나 건물에 배치된 로봇은 사정이 다르다.
 
 - **고객 네트워크 뒤에 있다.** NAT와 방화벽 뒤라서 클라우드에서 로봇으로 들어가는 연결을 열 수 없고, 방화벽 정책도 고객이 정한다
 - **현장에 엔지니어가 없다.** 업데이트하다가 부팅이 안 되면(벽돌이 되면) 사람이 가서 회수해야 한다
@@ -58,7 +58,7 @@ balena를 쓰는 로봇 회사 6 River Systems는 [NVIDIA GTC 2019 발표](https
 7. **업데이트 시점 제어**: 일하는 중에는 업데이트하지 않기
 8. **단계적 배포**: 일부 로봇에 먼저 내보내고 지켜본 뒤 넓히기
 
-balena는 이 여덟 가지를 한 제품으로 묶어 제공한다. 다만 8번 단계적 배포는 완성된 기능이 아니라 부품으로 제공되고, 조립은 사용자가 한다(8.2).
+balena는 이 여덟 가지를 한 제품으로 묶어 제공한다. 다만 8번 단계적 배포는 완성된 기능으로 제공되지 않는다. pin과 태그를 사용자가 직접 조합해서 만들어야 한다(8.2).
 
 ## 2.3 balena의 답
 
@@ -87,7 +87,7 @@ balena는 IoT·엣지 디바이스 fleet 관리 플랫폼을 만드는 회사다
 | balenaCloud | 클라우드 (SaaS) | 빌더, 컨테이너 레지스트리, API, 웹 대시보드, 원격 접속 중계(Cloudlink) | 상용 SaaS |
 | balena CLI | 개발자 PC | 빌드·배포(`balena push`), 원격 셸(`balena device ssh`), 관리 명령 (10장) | Apache-2.0 |
 
-balenaCloud의 서버 쪽을 직접 운영하는 오픈소스 버전 openBalena(AGPL-3.0)도 있지만, 대시보드와 delta 업데이트가 없다. 이 글은 balenaCloud 기준이다.
+balenaCloud의 서버 쪽 구성 요소를 사용자가 직접 운영할 수 있게 공개한 오픈소스 버전 openBalena(AGPL-3.0)도 있지만, openBalena에는 대시보드와 delta 업데이트가 없다. 이 글은 balenaCloud 기준이다.
 
 사용자가 만드는 것은 **`docker-compose.yml` 하나와 서비스별 Dockerfile**뿐이다. OS 이미지, 설치 스크립트, 배포 서버는 만들지 않는다.
 
@@ -139,7 +139,7 @@ balenaOS는 이 문제를 **OS를 고치지 않고 통째로 교체하는 방식
 
 ## 4.2 Yocto로 만든 OS
 
-balenaOS는 Yocto로 만든다. Yocto는 임베디드 기기용 리눅스 배포판을 직접 만들어 주는 빌드 도구 모음이다. Ubuntu처럼 완성된 배포판을 받아 쓰는 것이 아니라, "우리 보드 전용 OS 이미지"를 소스부터 빌드해 내는 공장에 가깝다. Linux Foundation 산하 오픈소스 프로젝트다.
+balenaOS는 Yocto로 만든다. Yocto는 임베디드 기기용 리눅스 배포판을 직접 만들어 주는 빌드 도구 모음이다. Ubuntu처럼 완성된 배포판을 받아 쓰는 것이 아니라, "우리 보드 전용 OS 이미지"를 소스부터 빌드해 내는 공장에 가깝다. Yocto는 Linux Foundation 산하의 오픈소스 프로젝트다.
 
 | | Ubuntu·Debian | Yocto로 만든 OS |
 |---|---|---|
@@ -237,9 +237,9 @@ HUP가 실패하면 연속 2회 재시도하고, 그 뒤로는 2일 간격으로
 | Service | 릴리스 안의 컨테이너 하나. ROS 2 로봇이라면 노드 하나(또는 노드 묶음) | 서비스별로 따로 빌드·재시작·업데이트 전략을 정할 수 있음 |
 | Supervisor | 디바이스의 에이전트. 실행 중인 상태(running state)를 목표 상태(target state)에 맞춤 | 클라우드가 명령을 내리는 대신 상태를 선언하게 함 (5.2) |
 
-fleet은 예전에 application이라고 불렀고, API 리소스 이름은 지금도 `application`이다.
+fleet은 예전에 application이라고 불렸고, API 리소스 이름은 지금도 `application`이다.
 
-네 개념의 관계를 그림으로 보면 다음과 같다. 화살표는 각 디바이스가 돌려야 할 목표 릴리스다.
+네 개념의 관계를 그림으로 보면 다음과 같다. 화살표는 각 디바이스가 돌려야 할 목표 릴리스를 가리킨다.
 
 ```mermaid
 flowchart LR
@@ -276,7 +276,7 @@ OTA를 만드는 방법 중 하나는 서버가 로봇에게 명령을 보내는
 | 같은 메시지를 두 번 받으면 | 두 번 실행될 수 있음 | 이미 맞춰져 있으면 아무 일도 안 함 (멱등) |
 | 진행 상태의 기준 | 명령마다 성공·실패를 따로 추적 | 현재 상태와 목표 상태의 차이 |
 
-목표 상태는 디바이스별로 계산된다. fleet의 목표 릴리스, 디바이스 pin(8.1), fleet·디바이스 변수(10.1)를 합쳐서 그 디바이스 몫이 만들어진다.
+목표 상태는 디바이스별로 계산된다. fleet의 목표 릴리스, 디바이스 pin(8.1), fleet·디바이스 변수(10.1)를 합쳐서 그 디바이스의 목표 상태가 만들어진다.
 
 reconcile이 도는 모습은 다음과 같다.
 
@@ -395,9 +395,9 @@ balena의 compose는 Docker Compose와 똑같지 않다. 모르고 쓰면 빌드
 - **volumes는 짧은 문법과 named volume만** 된다. 호스트 경로를 붙이는 bind mount는 `io.balena.features.*` 라벨로 허용된 경로에 한해서만 된다
 - `healthcheck`는 지원하지만, 실패해도 릴리스를 되돌리지는 않는다 (8.3)
 
-bind mount를 막는 이유는 4장과 이어진다. 호스트 OS는 balena가 통째로 교체하는 영역이라, 앱이 호스트 경로에 기대면 OS 업데이트 때 깨질 수 있기 때문이다.
+bind mount를 막는 이유는 4장에서 본 OS 교체 방식과 관련이 있다. 호스트 OS는 balena가 통째로 교체하는 영역이라, 앱이 호스트 경로에 의존하면 OS 업데이트 때 깨질 수 있기 때문이다.
 
-대신 `privileged: true`로 전부 열지 않고 필요한 호스트 자원만 여는 라벨이 있다. 자주 쓰는 것만 추리면 다음과 같다.
+대신 `privileged: true`로 모든 권한을 열지 않고, 필요한 호스트 자원만 여는 라벨이 있다. 자주 쓰는 것만 추리면 다음과 같다.
 
 | 라벨 | 하는 일 |
 |---|---|
@@ -407,11 +407,11 @@ bind mount를 막는 이유는 4장과 이어진다. 호스트 OS는 balena가 �
 | `io.balena.features.dbus` | 호스트 `/run/dbus`를 `/host/run/dbus`로 마운트 |
 | `io.balena.features.kernel-modules` | 호스트 `/lib/modules` 마운트 |
 
-멀티컨테이너 fleet은 기본이 비특권이다. 장치 접근은 `privileged: true`로 전부 열거나, `cap_add` + `devices`로 필요한 것만 연다.
+멀티컨테이너 fleet의 서비스는 기본적으로 비특권으로 실행된다. 장치에 접근하려면 `privileged: true`로 모든 권한을 열거나, `cap_add` + `devices`로 필요한 것만 연다.
 
 ## 6.4 DDS가 컨테이너 사이에서 동작하게 하기
 
-ROS 2 노드는 DDS(RMW 구현체)로 서로를 찾는다. 같은 `ROS_DOMAIN_ID` 안에서 UDP 멀티캐스트로 "나 여기 있다"를 알리고(discovery), 같은 호스트라고 판단되면 공유메모리(SHM)로 데이터를 넘겨 복사를 줄인다. 컨테이너는 각자 네트워크·IPC namespace를 갖기 때문에 이 가정이 깨질 수 있다. 데모 저장소와 Supervisor ROS 2 노드 README에 정리된 실전 내용은 다음과 같다.
+ROS 2 노드는 DDS(RMW 구현체)로 서로를 찾는다. 같은 `ROS_DOMAIN_ID` 안에서 UDP 멀티캐스트로 "나 여기 있다"를 알리고(discovery), 같은 호스트라고 판단되면 공유메모리(SHM)로 데이터를 넘겨 복사를 줄인다. 컨테이너는 각자 네트워크·IPC namespace를 갖기 때문에, 같은 호스트라면 멀티캐스트와 공유메모리를 쓸 수 있다는 가정이 깨질 수 있다. 데모 저장소와 Supervisor ROS 2 노드 README에 정리된 실전 내용은 다음과 같다.
 
 - **한 디바이스 안에서는 bridge 네트워크로 충분하다.** `rosnet` 같은 bridge 위에서 멀티캐스트 discovery가 된다
 - **Fast DDS SHM은 컨테이너 경계를 넘지 못한다.** 같은 호스트라고 판단해 SHM으로 보내려다 실패하므로, UDP로 강제하거나 `ipc: host`를 써야 한다
@@ -427,7 +427,7 @@ ROS 2 노드는 DDS(RMW 구현체)로 서로를 찾는다. 같은 `ROS_DOMAIN_ID
 
 # 7. 업데이트
 
-이 장의 목표는 세 가지다. 적게 받고(7.1), 안전하게 바꾸고(7.2), 바꾸는 시점을 앱이 정하는 것(7.3)이다.
+이 장의 목표는 세 가지다. 적게 받는 것(7.1), 안전하게 바꾸는 것(7.2), 바꾸는 시점을 앱이 정하는 것(7.3)이다.
 
 ## 7.1 delta 업데이트
 
@@ -450,7 +450,7 @@ delta 업데이트는 레이어 대신 **이미지 내용 전체를 바이너리
 - 디바이스는 받은 delta를 기존 이미지 위에 적용해 새 이미지를 완성하고 새 컨테이너를 띄운다. 로봇에서 빌드가 도는 것이 아니라 조립만 한다
 - 받는 양, 업데이트에 필요한 디스크, 걸리는 시간이 모두 줄어든다. 최악의 경우 크기는 전체 pull과 같다
 
-원리는 rsync와 같다. 로봇은 이전 이미지를 이미 갖고 있으므로, 서버는 새 이미지를 보내는 대신 "이전 파일의 몇 번 조각을 그대로 써라, 여기에는 이 바이트를 새로 써라" 같은 지시서만 보낸다. 조각 크기를 4바이트로 잡은 작은 예다.
+원리는 rsync와 같다. 로봇은 이전 이미지를 이미 갖고 있으므로, 서버는 새 이미지를 보내는 대신 "이전 파일의 몇 번 조각을 그대로 써라, 여기에는 이 바이트를 새로 써라" 같은 지시서만 보낸다. 아래는 조각 크기를 4바이트로 잡은 작은 예다.
 
 ```
 이전 파일:  [AAAA][BBBB][CCCC]      조각 1, 2, 3
@@ -467,7 +467,7 @@ balena는 이전 릴리스 이미지와 새 릴리스 이미지를 둘 다 레�
 
 delta를 만드는 시점은 두 가지다([Delta updates](https://docs.balena.io/learn/deploy/delta/)).
 
-- **build-time delta**: 빌더가 직전 성공 릴리스와 새 릴리스 사이를 미리 만든다. 대부분의 디바이스는 이것을 받는다
+- **build-time delta**: 빌더가 직전 성공 릴리스와 새 릴리스 사이의 delta를 미리 만든다. 대부분의 디바이스는 이것을 받는다
 - **on-demand delta**: 디바이스가 처음 보는 조합(예: 오래 꺼져 있다가 몇 릴리스를 건너뛴 디바이스)을 요청하면 그때 만든다. 만드는 동안 디바이스는 기다리고, 이미지가 크면 오래 걸린다
 
 그 밖에 알아 둘 것은 다음과 같다.
@@ -528,17 +528,17 @@ gantt
 | `hand-over` | 새 이미지 받기 → 새 컨테이너를 **이전 것과 함께** 시작 → 넘겨받기 완료 신호 → 이전 종료 | 다운타임 0이 꼭 필요할 때 | 넘겨받기 코드를 직접 짜야 함 |
 
 - 전략은 서비스별로 지정하지만, `download-then-kill`에서 Supervisor는 **릴리스의 모든 이미지를 다 받은 뒤에야** 기존 서비스를 종료한다. 받다가 끊겨도 돌던 앱은 그대로다
-- `hand-over`는 이전 버전과 새 버전이 서로 통신해서, 이전 버전이 장치 파일이나 DB 락 같은 자원을 놓아줘야 한다. 통신 방법은 앱이 정한다
+- `hand-over`를 쓰려면 이전 버전과 새 버전이 서로 통신해서, 이전 버전이 장치 파일이나 DB 락 같은 자원을 놓아줘야 한다. 통신 방법은 앱이 정한다
   - 넘겨받기가 끝나면 `BALENA_SERVICE_HANDOVER_COMPLETE_PATH`가 가리키는 경로에 파일을 만들어 신호를 보낸다. 신호가 없으면 `handover-timeout`(기본 60000 ms) 뒤에 이전 버전을 종료한다
   - **두 컨테이너가 동시에 뜨므로 자원이 겹치면 안 된다.** 이전 컨테이너가 host 네트워크에 포트를 열고 있으면 새 컨테이너는 `port is already allocated`로 뜨지 못한다. `network_mode: host`로 띄운 ROS 노드나 `/dev/ttyUSB0`를 독점하는 드라이버 노드는 그냥 쓰면 충돌한다
 
 ## 7.3 업데이트 락: 언제 바꿀 것인가
 
-업데이트 전략이 "어떻게" 바꿀지를 정한다면, 업데이트 락은 "언제" 바꿀지를 **앱이 정하게** 한다. 로봇이 주행 중이거나 물건을 집는 중이면 앱이 락을 잡고, 끝나면 놓는다. 움직이는 로봇이라면 보통 둘 다 필요하다.
+업데이트 전략이 "어떻게" 바꿀지를 정한다면, 업데이트 락은 "언제" 바꿀지를 **앱이 정하게** 한다. 로봇이 주행 중이거나 물건을 집는 중이면 앱이 락을 잡고, 끝나면 놓는다. 움직이는 로봇이라면 보통 업데이트 전략과 업데이트 락이 모두 필요하다.
 
 락이 잡혀 있어도 Supervisor는 새 이미지를 **미리 다운로드해 둔다.** 컨테이너 교체만 락이 풀릴 때까지 기다리므로, 락을 풀면 곧바로 교체된다.
 
-락은 `/tmp/balena/updates.lock` 파일 하나로 잡는다. 그런데 같은 파일을 **서로 다른 두 방식으로 "잠겨 있다"고 판정**하고, 판정하는 쪽도 다르다.
+락은 `/tmp/balena/updates.lock` 파일 하나로 잡는다. 그런데 이 파일이 **잠겨 있는지 판정하는 방식이 두 가지**이고, 방식마다 판정하는 쪽도 다르다.
 
 | | 1. lockfile 방식 | 2. flock 방식 |
 |---|---|---|
@@ -547,7 +547,7 @@ gantt
 | 막는 것 | 앱 업데이트(컨테이너 교체), 설정 변경으로 인한 재부팅 | 호스트 OS 업데이트(HUP) 재부팅 (4.4) |
 | 풀리는 때 | 파일을 지울 때, 또는 재부팅 | 잠금을 건 프로세스가 파일을 닫거나 종료될 때 |
 
-그래서 무엇을 했느냐에 따라 막히는 범위가 달라진다.
+그래서 앱이 락 파일을 어떤 방식으로 잡았는지에 따라 막히는 범위가 달라진다.
 
 | 앱이 한 일 | 앱 업데이트 | OS 업데이트 재부팅 |
 |---|---|---|
@@ -571,7 +571,7 @@ finally:
 ```
 
 - `O_CREAT | O_EXCL`은 "없으면 만들고, 이미 있으면 실패"를 한 번에 처리한다. 다른 프로세스와 동시에 잡으려 해도 한쪽만 성공한다
-- `touch /tmp/balena/updates.lock`으로는 부족하다. 배타 플래그 없이 만든 파일은 락으로 쳐 주지 않는다
+- `touch /tmp/balena/updates.lock`으로는 부족하다. 배타 플래그 없이 만든 파일은 락으로 인정하지 않는다
 - 호스트 OS 쪽은 배타(`LOCK_EX`) flock만 인정하고 공유(`LOCK_SH`) flock은 무시한다
 - 컨테이너 안의 `/tmp/balena`는 호스트 디렉터리를 bind mount 한 것이고, 컨테이너는 호스트와 같은 커널을 쓴다. 그래서 컨테이너 안에서 건 flock을 호스트의 업데이트 스크립트가 알아챈다
 
@@ -579,12 +579,12 @@ finally:
 
 - 멀티컨테이너 릴리스에서는 **서비스 하나의 락이 릴리스 전체를 막는다.** 내비게이션 노드가 락을 잡으면 카메라 노드도 업데이트되지 않는다
 - `/tmp`는 재부팅하면 비므로, 앱이 시작할 때마다 필요하면 다시 잡아야 한다
-- 강제로 무시하는 방법이 두 가지 있다. 설정 변수 `BALENA_SUPERVISOR_OVERRIDE_LOCK`, 그리고 한 번만 무시하는 Supervisor API `/v1/update`의 `{"force": true}`이다
+- 락을 강제로 무시하는 방법이 두 가지 있다. 설정 변수 `BALENA_SUPERVISOR_OVERRIDE_LOCK`, 그리고 한 번만 무시하는 Supervisor API `/v1/update`의 `{"force": true}`이다
 - **락은 advisory이다.** override 설정 하나로 무력화되므로, 안전 기능을 락에만 맡기면 안 된다
 
 ## 7.4 ROS 2에서 락 잡기: Supervisor ROS 2 노드
 
-Supervisor는 컨테이너 안의 앱이 일을 시킬 수 있는 로컬 HTTP API(포트 48484)를 제공한다. 그런데 ROS 2 로봇에서 업데이트 시점을 판단하는 것은 보통 behavior tree나 내비게이션 노드이고, 이들은 HTTP가 아니라 토픽과 서비스로 일한다. [ros-balena-supervisor](https://github.com/balenasolutions/ros-balena-supervisor)는 Supervisor API를 ROS 2 토픽과 서비스로 감싸서, 로봇 앱이 ROS 방식 그대로 balena 디바이스를 다루게 하는 노드다. 2026-10 기준 README에 experimental(v1.0.0 이전)이라고 적혀 있다.
+Supervisor는 컨테이너 안의 앱이 작업을 요청할 수 있는 로컬 HTTP API(포트 48484)를 제공한다. 그런데 ROS 2 로봇에서 업데이트 시점을 판단하는 것은 보통 behavior tree나 내비게이션 노드이고, 이들은 HTTP가 아니라 토픽과 서비스로 통신한다. [ros-balena-supervisor](https://github.com/balenasolutions/ros-balena-supervisor)는 Supervisor API를 ROS 2 토픽과 서비스로 감싸서, 로봇 앱이 ROS 방식 그대로 balena 디바이스를 다루게 하는 노드다. 2026-10 기준 README에 experimental(v1.0.0 이전)이라고 적혀 있다.
 
 ```yaml
 balena-supervisor-node:
@@ -606,11 +606,11 @@ ros2 service call /balena_supervisor/take_update_lock balena_supervisor_msgs/srv
 
 - 이미지는 `{humble|jazzy|lyrical}-{aarch64|amd64}` 조합으로 나온다. compose 변수 치환이 안 되므로(6.3) distro와 arch를 직접 써야 한다
 - `take_update_lock` 하나로 7.3의 두 락(lockfile, flock)을 같은 파일에 모두 걸어 준다
-- `reboot`, `shutdown`, `purge_data` 같은 위험한 서비스는 `SUPERVISOR_NODE_ENABLE_*` 환경변수를 켜지 않으면 `ros2 service list`에도 나오지 않는다. 실수로 호출할 길 자체를 없앤 설계다
+- `reboot`, `shutdown`, `purge_data` 같은 위험한 서비스는 `SUPERVISOR_NODE_ENABLE_*` 환경변수를 켜지 않으면 `ros2 service list`에도 나오지 않는다. 실수로 호출할 가능성 자체를 없앤 설계다
 - 노드 자신은 Fast DDS SHM을 끄고 UDP로 강제해서 `ipc: host` 없이 동작한다
 - README는 `network_mode: host`를 쓰지만, 데모 compose는 이 노드를 `rosnet` bridge에 둔다. 6.4의 CycloneDDS 인터페이스 문제 때문이고, Supervisor API 연결은 `supervisor-api` 라벨이 `supervisor0` 네트워크를 자동으로 붙여 해결한다
 
-업데이트를 막기만 하려면 이 노드는 거의 필요 없다. 파일 락은 어느 노드에서든 직접 잡을 수 있기 때문이다. 쓸모가 생기는 곳은 **업데이트 상태를 ROS 쪽에서 알아야 할 때**다. 미션 관리 노드가 "지금 작업 중인지"를 알고 있고, 원하는 동작이 이렇다고 해 보자.
+업데이트를 막기만 하려면 이 노드는 거의 필요 없다. 파일 락은 어느 노드에서든 직접 잡을 수 있기 때문이다. 이 노드가 쓸모 있는 경우는 **업데이트 상태를 ROS 쪽에서 알아야 할 때**다. 미션 관리 노드가 "지금 작업 중인지"를 알고 있고, 원하는 동작이 이렇다고 해 보자.
 
 1. 작업 중에 새 릴리스가 나와도 노드를 내리지 않는다
 2. 새 버전 다운로드가 끝났다는 것을 알면, 지금 작업을 마친 뒤 새 작업을 받지 않고 도킹한다
@@ -626,13 +626,13 @@ ros2 service call /balena_supervisor/take_update_lock balena_supervisor_msgs/srv
 | 07:21 | Supervisor가 컨테이너 교체 |
 | 07:22 | 새 버전 노드들이 시작되고, 미션 노드가 다시 `take_update_lock`을 잡은 뒤 작업 재개 |
 
-1번과 3번은 노드가 있든 없든 몇 줄이면 된다. 차이는 2번에서 난다. 노드가 없으면 미션 노드 안에 Supervisor HTTP API(`/v2/state/status`)를 주기적으로 호출하는 클라이언트를 따로 짜야 하고, 노드가 있으면 다른 토픽처럼 구독하면 끝이다.
+1번과 3번은 Supervisor ROS 2 노드가 있든 없든 몇 줄이면 된다. 차이는 2번에서 난다. Supervisor ROS 2 노드가 없으면 미션 노드 안에 Supervisor HTTP API(`/v2/state/status`)를 주기적으로 호출하는 클라이언트를 따로 짜야 하고, Supervisor ROS 2 노드가 있으면 다른 토픽처럼 구독하면 끝이다.
 
 # 8. 단계적 배포와 롤백
 
 ## 8.1 릴리스 정책: 최신 따라가기와 pin
 
-어느 디바이스가 어느 릴리스를 돌릴지 정하는 규칙이다.
+릴리스 정책은 어느 디바이스가 어느 릴리스를 돌릴지 정하는 규칙이다.
 
 - **fleet 기본값은 track latest**이다. 새 final 릴리스가 생기면 모든 디바이스가 따라간다
 - **fleet을 특정 릴리스에 pin**하면, pin 되지 않은 모든 디바이스가 그 릴리스로 맞춰진다. 새 릴리스를 만들어도 아무도 따라가지 않는다
@@ -699,7 +699,7 @@ curl -X PATCH -H "Authorization: Bearer $BALENA_TOKEN" -H "Content-Type: applica
 
 새 앱 릴리스가 뜨자마자 죽거나 `healthcheck`가 실패해도 balena는 이전 릴리스로 돌아가지 않는다. 그래서 8.2의 카나리가 사실상 앱 쪽 안전장치다.
 
-앱을 되돌릴 때는 fleet의 최신 따라가기를 끄고 이전 commit으로 pin 해야 한다. 최신 따라가기를 켜 둔 채로 pin만 바꾸면 다음 릴리스가 나올 때 다시 덮어씌워진다. 되돌린 릴리스는 `invalidate` 해 두면 실수로 다시 배포되지 않는다.
+앱을 되돌릴 때는 fleet의 최신 따라가기를 끄고 이전 commit으로 pin 해야 한다. 최신 따라가기를 켜 둔 채로 pin만 바꾸면 다음 릴리스가 나올 때 되돌린 상태가 다시 덮어씌워진다. 되돌린 릴리스는 `invalidate` 해 두면 실수로 다시 배포되지 않는다.
 
 ## 8.4 앱 릴리스와 호스트 OS는 따로 배포된다
 
@@ -722,10 +722,10 @@ balena device os-update <UUID> --version <balenaOS 버전>
 운영하다 보면 이런 일이 생긴다.
 
 - **fleet 안에 OS 버전이 섞인다.** 같은 릴리스를 돌려도 로봇마다 balenaOS, Supervisor 버전이 다를 수 있다
-- **새 앱이 호스트 쪽 기능에 기대면 OS를 먼저 올려야 한다.** 새 Supervisor에서 지원하기 시작한 compose 필드를 쓰는 경우가 그렇다
+- **새 앱이 호스트 쪽 기능에 의존하면 OS를 먼저 올려야 한다.** 새 Supervisor에서 지원하기 시작한 compose 필드를 쓰는 경우가 그렇다
 - **반대로 OS만 올리면 앱은 그대로다.** OS 자동 롤백은 엔진과 VPN만 보므로, 새 OS에서 앱이 제대로 도는지는 직접 확인해야 한다
 
-순서를 놓칠 때를 대비해 요구 조건 라벨을 걸어 둔다. 조건이 맞지 않는 디바이스에서는 **릴리스 전체가 거부되고 기존 릴리스가 계속 돈다.**
+OS와 앱을 올리는 순서를 놓칠 때를 대비해 요구 조건 라벨을 걸어 둔다. 조건이 맞지 않는 디바이스에서는 **릴리스 전체가 거부되고 기존 릴리스가 계속 돈다.**
 
 ```yaml
 labels:
@@ -740,7 +740,7 @@ labels:
 
 ## 9.1 연결은 디바이스가 먼저 건다
 
-고객망의 방화벽은 대개 "안에서 밖으로 나가는 연결"만 허용한다. 그래서 balena의 모든 연결은 **디바이스에서 바깥으로** 연다. 인바운드 규칙이나 포트포워딩이 필요 없고, 운영자의 SSH 같은 들어오는 요청은 디바이스가 미리 열어 둔 터널을 거꾸로 타고 들어간다. 아래 그림의 화살표는 연결을 여는 방향이다.
+고객망의 방화벽은 대개 "안에서 밖으로 나가는 연결"만 허용한다. 그래서 balena에서는 모든 연결을 **디바이스에서 바깥으로** 연다. 인바운드 규칙이나 포트포워딩이 필요 없고, 운영자의 SSH 같은 들어오는 요청은 디바이스가 미리 열어 둔 터널을 거꾸로 타고 들어간다. 아래 그림의 화살표는 연결을 여는 방향이다.
 
 ```mermaid
 flowchart LR
@@ -764,25 +764,25 @@ flowchart LR
     OP -- "balena device ssh" --> CL
 ```
 
-디바이스와 balenaCloud 사이 채널은 두 개다.
+디바이스와 balenaCloud 사이의 채널은 두 개다.
 
 | 채널 | 용도 | 이 채널만 막히면 |
 |---|---|---|
 | HTTPS (API, 레지스트리) | heartbeat, 목표 상태 폴링, 이미지·delta 다운로드 | SSH는 되지만 새 릴리스를 적용하지 못함 |
 | Cloudlink (OpenVPN over 443) | 원격 SSH, 즉시 업데이트 통지, Supervisor 프록시, public URL | 폴링으로 업데이트는 되지만 SSH·즉시 액션·public URL이 안 됨 |
 
-Cloudlink의 예전 이름은 "VPN"이고, 내부는 그대로 OpenVPN이다. 로봇 호스트 OS의 OpenVPN 클라이언트가 Cloudlink로 먼저 접속해 터널을 계속 열어 두고, 끊기면 다시 붙는다. 접속하면 로봇에 가상 네트워크 인터페이스와 VPN 안의 사설 IP가 생겨서, NAT 뒤 로봇도 클라우드에서 같은 사설망의 장비처럼 보인다. 계속 열어 둔 채널이라는 점은 WebSocket과 같지만, WebSocket이 두 프로그램 사이의 메시지를 나른다면 OpenVPN은 IP 패킷을 나른다. 그래서 SSH 같은 기존 도구를 고치지 않고 그대로 쓴다.
+Cloudlink의 예전 이름은 "VPN"이고, 내부는 그대로 OpenVPN이다. 로봇 호스트 OS의 OpenVPN 클라이언트가 Cloudlink로 먼저 접속해 터널을 계속 열어 두고, 끊기면 다시 접속한다. 접속하면 로봇에 가상 네트워크 인터페이스와 VPN 안의 사설 IP가 생겨서, NAT 뒤 로봇도 클라우드에서 같은 사설망의 장비처럼 보인다. 계속 열어 둔 채널이라는 점은 WebSocket과 같지만, WebSocket이 두 프로그램 사이의 메시지를 나른다면 OpenVPN은 IP 패킷을 나른다. 그래서 SSH 같은 기존 도구를 고치지 않고 그대로 쓸 수 있다.
 
 - **필요한 포트**: 443/TCP(API, 레지스트리, Cloudlink), 123/UDP(NTP), 53/UDP(DNS). 현장에 NTP·DNS 서버가 있으면 123, 53은 막아도 된다
 - **필요한 도메인**: `*.balena-cloud.com`. 와일드카드를 못 쓰는 방화벽이면 `https://api.balena-cloud.com/os/v1/network-endpoints`에서 목록을 받아 주기적으로 갱신한다
 - **SNI 방화벽 함정**: Cloudlink는 443 포트를 쓰지만 TLS가 아니라 OpenVPN 트래픽이라 SNI(TLS 핸드셰이크에 실리는 호스트명)가 없다. 호스트명으로 거르는 방화벽은 이 연결을 알아보지 못하므로 `cloudlink.balena-cloud.com`의 IP를 따로 허용해야 한다. 이 IP는 로드밸런서 주소라 바뀔 수 있다
 - **격리**: Cloudlink로는 디바이스끼리 통신할 수 없고, 디바이스의 인터넷 트래픽도 이 채널로 나가지 않는다
-- **고가용성이 아니다.** 트래픽이 많으면 throttle 될 수 있어서, 문서는 앱의 핵심 경로에 두지 말라고 명시한다
+- **고가용성이 아니다.** 트래픽이 많으면 throttle 될 수 있어서, 문서는 Cloudlink를 앱의 핵심 경로에 두지 말라고 명시한다
 - **프록시**: 고객망이 프록시를 강제하면 redsocks로 우회한다. Supervisor API의 host-config나 `/mnt/boot/system-proxy/redsocks.conf`로 설정한다
 
 ## 9.2 좁은 링크에서 대역폭 줄이기
 
-업데이트가 없을 때도 디바이스는 계속 통신한다. 문서가 셀룰러에서 잰 월간 사용량(balenaOS v2.108.18 기준)이다.
+업데이트가 없을 때도 디바이스는 계속 통신한다. 아래 표는 문서가 셀룰러 환경에서 측정한 월간 사용량이다(balenaOS v2.108.18 기준).
 
 | 설정 | 기능 | 월 사용량 |
 |---|---|---|
@@ -791,7 +791,7 @@ Cloudlink의 예전 이름은 "VPN"이고, 내부는 그대로 OpenVPN이다. �
 | `BALENA_SUPERVISOR_POLL_INTERVAL` | 목표 상태 폴링 | 15분 주기 28MB, 하루 1회 1MB |
 | `BALENA_SUPERVISOR_LOG_CONTROL` | 로그 전송 | 8MB |
 
-전부 끄면 월 1MB 정도까지 줄어든다. 대신 원격 SSH와 로그를 잃는다. 로봇 수백 대를 셀룰러로 운영한다면 이 표가 회선 요금 계산의 출발점이다.
+전부 끄면 월 1MB 정도까지 줄어든다. 대신 원격 SSH와 로그를 잃는다. 로봇 수백 대를 셀룰러로 운영한다면 이 표가 회선 요금을 계산하는 기준이 된다.
 
 ## 9.3 셸 접속과 로그
 
@@ -891,12 +891,12 @@ balena device list --fleet myorg/ros2-study
 
 - 3번에서 넣는 설정은 boot 파티션의 `config.json`(fleet 정보와 키)이다. 대시보드의 Add device 버튼으로도 같은 이미지를 받을 수 있다
 - 등록되면 fleet의 목표 릴리스를 받아 컨테이너를 띄운다
-- 로봇마다 UUID를 미리 정해 두고 싶다면 `balena device register`로 UUID를 먼저 등록하고, `balena config generate --device <UUID>`로 만든 설정을 이미지에 넣습니다([Advanced CLI masterclass](https://docs.balena.io/learn/more/masterclasses/advanced-cli/))
+- 로봇마다 UUID를 미리 정해 두고 싶다면 `balena device register`로 UUID를 먼저 등록하고, `balena config generate --device <UUID>`로 만든 설정을 이미지에 넣는다([Advanced CLI masterclass](https://docs.balena.io/learn/more/masterclasses/advanced-cli/))
 - 이미 balenaOS가 깔린 로봇은 대시보드의 Move나 `balena device move <UUID> --fleet <다른 fleet>`으로 다른 fleet에 옮긴다
 
 # 11. 설계해 둘 실패 지점
 
-세션 소개는 "처음부터 설계해 둘 만한 실패 지점(the failure modes worth designing around from the start)"을 알려 주겠다는 문장으로 끝났다. 지금까지 본 내용을 실패 지점 기준으로 다시 묶으면 다음과 같다. balena를 쓰지 않더라도 OTA 체계를 설계할 때 확인 목록으로 쓸 수 있다.
+세션 소개는 "처음부터 설계해 둘 만한 실패 지점(the failure modes worth designing around from the start)"을 알려 주겠다는 문장으로 끝난다. 지금까지 본 내용을 실패 지점 기준으로 다시 묶으면 다음과 같다. balena를 쓰지 않더라도 OTA 체계를 설계할 때 확인 목록으로 쓸 수 있다.
 
 | 실패 지점 | balena의 대응 | 남는 숙제 |
 |---|---|---|
@@ -913,25 +913,9 @@ balena device list --fleet myorg/ros2-study
 | DDS가 조용히 안 보임 | 없음 | RMW·Domain 통일, SHM 끄기, 인터페이스 지정 |
 | fleet 변수 하나로 전 대수 재시작 | 없음 | 서비스·디바이스 범위 변수로 좁혀 쓰기 |
 
-# 12. 마무리
+# 12. FAQ
 
-## 12.1 정리: 움직이는 로봇을 죽이지 않으려면
-
-- 받는 것은 delta로 줄이고, 받는 동안은 기존 앱이 계속 돈다 (`download-then-kill`)
-- 바꾸는 시점은 앱이 락으로 정한다. 주행·작업 중에는 lockfile과 flock을 둘 다 잡는다
-- 끊기면 안 되는 노드는 `hand-over`를 쓰되, 포트·장치 충돌을 먼저 정리한다
-- 앱은 자동으로 되돌아가지 않으므로 카나리 + pin으로 범위를 좁혀서 내보낸다
-- OS는 A/B와 자동 롤백이 지켜 주지만, 앱이 새 OS에서 잘 도는지는 직접 확인해야 한다
-
-## 12.2 느낀 점
-
-- 많은 로봇에 배포하고 운영·관리하려면 서버 운영처럼 관리할 수 있는 솔루션이 있다는 것을 알게 되었다
-- 로봇 배포·운영에서 겪는 어려운 점을 잘 해결했다는 생각이 들었다
-- 이런 솔루션을 만들려면 로봇 쪽 도메인에 대한 지식과 경험이 많이 필요하겠다는 생각이 들었다
-
-# 13. FAQ
-
-## 13.1 Q. `balena push`를 하면 무엇이 올라가는가?
+## 12.1 `balena push`를 하면 무엇이 올라가는가?
 
 도커 이미지가 아니라 소스 디렉터리다. CLI가 프로젝트 폴더를 tar로 묶어 balenaCloud 빌드 서버로 보내고, 이미지는 서버에서 빌드된다. 올라가는 범위는 `.dockerignore`로 정하고, `.gitignore`는 보지 않는다. 데이터셋이나 rosbag 같은 큰 파일은 `.dockerignore`에 넣지 않으면 그대로 올라간다.
 
@@ -941,11 +925,11 @@ balena device list --fleet myorg/ros2-study
 | `balena build` + `balena deploy myorg/ros2-study` | 개발자 PC나 자체 CI의 Docker | 완성된 이미지 (소스는 안 올라감) |
 | `balena push 192.168.0.31` | 같은 LAN의 개발용 디바이스 (local mode) | 소스 코드가 디바이스로 감 |
 
-소스를 외부 빌드 서버에 올리기 꺼려지거나 자체 CI에서 빌드하고 싶다면 `balena deploy`를 쓴다. 대신 ARM 이미지를 x86 PC에서 빌드하면 qemu 에뮬레이션으로 돌아서 느리다.
+소스를 외부 빌드 서버에 올리기가 꺼려지거나 자체 CI에서 빌드하고 싶다면 `balena deploy`를 쓴다. 대신 ARM 이미지를 x86 PC에서 빌드하면 qemu 에뮬레이션으로 돌아서 느리다.
 
-## 13.2 Q. 새 릴리스를 올리면 로봇은 바뀐 것만 받는가?
+## 12.2 새 릴리스를 올리면 로봇은 바뀐 것만 받는가?
 
-네. 줄이는 단계가 두 번 있다. 먼저 이미지가 바뀌지 않은 서비스는 아무것도 받지 않는다. 바뀐 이미지도 로봇에 이미 있는 같은 서비스 이름의 이전 이미지와 비교한 차이(delta)만 받는다. 데모 구성으로 예를 들면 다음과 같다.
+그렇다. 받는 양을 줄이는 단계가 두 번 있다. 먼저 이미지가 바뀌지 않은 서비스는 아무것도 받지 않는다. 바뀐 이미지도 로봇에 이미 있는 같은 서비스 이름의 이전 이미지와 비교한 차이(delta)만 받는다. 데모 구성으로 예를 들면 다음과 같다.
 
 | 서비스 | 이번 릴리스에서 | 로봇이 받는 것 |
 |---|---|---|
@@ -956,13 +940,13 @@ balena device list --fleet myorg/ros2-study
 
 delta를 못 쓰고 전체를 받는 경우는 7.1에 정리했다.
 
-## 13.3 Q. 로봇에서 도커 빌드를 다시 하는가?
+## 12.3 로봇에서 도커 빌드를 다시 하는가?
 
 하지 않는다. 도커 이미지는 balenaCloud 빌더가 빌드하고, delta는 소스가 아니라 **빌드가 끝난 이미지끼리** 비교한 결과다. 로봇의 Supervisor는 balenaEngine에게 delta 적용만 시키고, 결과물은 클라우드 빌더가 만든 이미지와 바이트까지 같다. 빌드는 `apt install`, `colcon build`처럼 CPU와 네트워크를 많이 쓰지만, delta 적용은 지시서대로 조각을 복사하고 바이트를 쓰는 조립 작업이다. 로봇에서 빌드가 도는 경우는 개발용 local mode 하나뿐이다.
 
-## 13.4 Q. 업데이트하려면 Supervisor ROS 2 노드가 필요한가?
+## 12.4 업데이트하려면 Supervisor ROS 2 노드가 필요한가?
 
-필요 없다. 업데이트를 판단하고 실행하는 것은 balenaOS에 기본으로 들어 있는 balena Supervisor이다. 이름이 비슷해서 헷갈리기 쉽지만 둘은 다른 것이다.
+필요 없다. 업데이트를 판단하고 실행하는 것은 balenaOS에 기본으로 들어 있는 balena Supervisor이다. 이름이 비슷해서 헷갈리기 쉽지만 balena Supervisor와 Supervisor ROS 2 노드는 서로 다른 구성 요소다.
 
 | 판단 | 누가 하나 | ROS 2 노드가 필요한가 |
 |---|---|---|
@@ -970,7 +954,23 @@ delta를 못 쓰고 전체를 받는 경우는 7.1에 정리했다.
 | **어떻게** 바꿀지 | compose의 업데이트 전략 라벨대로 (7.2) | 필요 없음 |
 | **언제** 바꿀지 | 기본은 받는 즉시. 앱이 업데이트 락을 잡으면 풀릴 때까지 미룸 (7.3) | 필요 없음. 락은 파일로 직접 잡을 수 있음 |
 
-ROS 2 노드는 Supervisor 로컬 API를 토픽·서비스로 바꿔 주는 선택 부품이다. 쓸모가 있는 경우는 7.4에 정리했다.
+Supervisor ROS 2 노드는 Supervisor 로컬 API를 토픽·서비스로 바꿔 주는 선택 부품이다. 쓸모가 있는 경우는 7.4에 정리했다.
+
+# 13. 마무리
+
+## 13.1 정리: 움직이는 로봇을 죽이지 않으려면
+
+- 받는 것은 delta로 줄이고, 받는 동안은 기존 앱이 계속 돈다 (`download-then-kill`)
+- 바꾸는 시점은 앱이 락으로 정한다. 주행·작업 중에는 lockfile과 flock을 둘 다 잡는다
+- 끊기면 안 되는 노드는 `hand-over`를 쓰되, 포트·장치 충돌을 먼저 정리한다
+- 앱은 자동으로 되돌아가지 않으므로 카나리 + pin으로 범위를 좁혀서 내보낸다
+- OS는 A/B와 자동 롤백이 지켜 주지만, 앱이 새 OS에서 잘 도는지는 직접 확인해야 한다
+
+## 13.2 느낀 점
+
+- 로봇 여러 대를 배포하고 운영할 때도 서버처럼 관리할 수 있는 솔루션이 있다는 것을 알게 되었다
+- balena가 로봇을 배포·운영할 때 겪는 어려움을 잘 해결했다는 생각이 들었다
+- 이런 솔루션을 만들려면 로봇 쪽 도메인에 대한 지식과 경험이 많이 필요하겠다는 생각이 들었다
 
 # 14. 참고
 
