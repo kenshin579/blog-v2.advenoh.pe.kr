@@ -335,7 +335,7 @@ m = -\frac{n \ln p}{(\ln 2)^2}
 
 **GitHub Actions (`.github/workflows/`):**
 - `auto-merge-pr.yml` - 매일 07:00 KST에 조건을 만족하는 PR 자동 머지
-- `auto-assign-pr.yml`, `label-merge-conflict.yml`, `fix-post-date.yml`
+- `label-merge-conflict.yml`, `fix-post-date.yml`
 - `biweekly-news.yml` - 격주 뉴스 글 생성
 - `generate-readme.yml`, `supabase-keepalive.yml`
 
