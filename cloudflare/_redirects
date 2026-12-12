@@ -1,0 +1,5 @@
+# 옛 영어 글 주소 → 새 주소 (Netlify netlify.toml 에서 옮김)
+# 브라우저는 한글 경로를 퍼센트 인코딩해서 보내므로 인코딩한 형태로 적는다
+/jaeger%EC%97%90-%EB%8C%80%ED%95%9C-%EC%86%8C%EA%B0%9C-en/ /en/jaeger%EC%97%90-%EB%8C%80%ED%95%9C-%EC%86%8C%EA%B0%9C/ 301
+/kafka-cli-%EB%AA%85%EB%A0%B9%EC%96%B4-%EB%AA%A8%EC%9D%8C-en/ /en/kafka-cli-%EB%AA%85%EB%A0%B9%EC%96%B4-%EB%AA%A8%EC%9D%8C/ 301
+/ksqldb-%EC%86%8C%EA%B0%9C-en/ /en/ksqldb-%EC%86%8C%EA%B0%9C/ 301
