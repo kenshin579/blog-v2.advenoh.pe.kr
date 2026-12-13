@@ -345,6 +345,7 @@ Updated 2026-12-13
 ## Network
 * [802.11k Overview - AP Assisted Roaming](https://blog.advenoh.pe.kr/802.11k-개요-ap-assisted-roaming/)
 * [802.11k 개요 - AP Assisted Roaming ](https://blog.advenoh.pe.kr/802.11k-개요-ap-assisted-roaming/)
+* [Let's Encrypt 발급 원리](https://blog.advenoh.pe.kr/lets-encrypt-발급-원리/)
 * [SSL과 TLS](https://blog.advenoh.pe.kr/ssl과-tls/)
 
 ## Node
