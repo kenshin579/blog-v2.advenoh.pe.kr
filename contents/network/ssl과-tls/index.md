@@ -13,8 +13,8 @@ tags:
   - Let's Encrypt
 ---
 
-같은 내용을 8분 영상으로도 정리했다.
+같은 내용을 9분 영상으로도 정리했다.
 
-<div style="position:relative;padding-top:56.25%;margin:1.5rem 0"><iframe src="https://www.youtube-nocookie.com/embed/HxZVlazfQUk" title="SSL과 TLS, 8분 정리" style="position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:20px" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>
+<div style="position:relative;padding-top:56.25%;margin:1.5rem 0"><iframe src="https://www.youtube-nocookie.com/embed/miFQuY1MELQ" title="SSL과 TLS, 9분 정리" style="position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:20px" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>
 
 <!-- blog html -->
