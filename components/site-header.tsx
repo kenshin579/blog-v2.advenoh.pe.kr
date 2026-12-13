@@ -16,6 +16,7 @@ import {
 import { CommandK } from '@/components/command-k';
 import { getLangFromPathname, localizeHref, type Lang } from '@/lib/i18n/lang';
 import { getDictionary } from '@/lib/i18n/dictionaries';
+import { BrandMark } from '@/components/brand-mark';
 
 const NAV = [
   { key: 'home', href: '/' },
@@ -83,11 +84,9 @@ export function SiteHeader() {
             className={`flex items-center gap-3 no-underline text-bento-ink ${FOCUS_RING}`}
             aria-label="frank.blog 홈"
           >
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-bento-accent text-base font-bold text-white">
-              F
-            </span>
-            <span className="text-base font-semibold">
-              frank<span className="text-bento-dim">.blog</span>
+            <BrandMark className="h-9 w-9 flex-none" />
+            <span className="text-base font-bold tracking-tight">
+              frank<span className="text-bento-accent">.</span>blog
             </span>
           </Link>
 
