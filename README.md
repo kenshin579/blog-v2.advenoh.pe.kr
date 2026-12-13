@@ -3,7 +3,7 @@
 
 # Frank's IT Blog - Table of Contents
 
-Updated 2026-12-01
+Updated 2026-12-13
 
 현재 [블로그](https://blog.advenoh.pe.kr)에 작성된 내용입니다.
 
@@ -345,6 +345,7 @@ Updated 2026-12-01
 ## Network
 * [802.11k Overview - AP Assisted Roaming](https://blog.advenoh.pe.kr/802.11k-개요-ap-assisted-roaming/)
 * [802.11k 개요 - AP Assisted Roaming ](https://blog.advenoh.pe.kr/802.11k-개요-ap-assisted-roaming/)
+* [SSL과 TLS](https://blog.advenoh.pe.kr/ssl과-tls/)
 
 ## Node
 * [Node.js 모듈 NPM 저장소에 배포하기](https://blog.advenoh.pe.kr/node-모듈-npm-저장소에-배포하기/)
