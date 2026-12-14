@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kubernetes Ingress 이해하기</title>
+<style>
+/* blog-v2 Bento 테마용 blog.html. embed-blog-html 스킬 템플릿에서 시작했다.
+   - 블로그 글 본문 칼럼(약 720px)에 iframe 으로 들어간다. 제목·날짜·태그는 블로그 히어로 카드가 보여준다
+   - id 가 붙은 h2/h3 만 블로그 목차에 오른다. 자체 목차 nav 는 두지 않는다
+   - 임베드되면 html[data-framed] 가 붙는다. 배경을 투명하게 둬서 글 배경이 비치게 한다
+   - html/body 에 height:100% 나 vh 단위를 쓰지 않는다 (높이 자동 맞춤이 <html> 박스 높이를 읽는다)
+   - 글꼴은 블로그가 --font-sans / --font-mono 로 넘겨준다. :root 에서 이 두 변수를 직접 정의하지 않는다 */
+
+/* ---------- 테마 토큰 (app/globals.css 의 --bento-* 값과 같다, --red/--red-soft/--line-strong 은 이 글 전용) ---------- */
+:root{
+  color-scheme:light;
+  --bg:#F2EFEA;--card:#FFFFFF;--ink:#0F0F0F;--dim:#6B6B6B;
+  --line:rgb(15 15 15/.10);--line-soft:rgb(15 15 15/.06);--line-strong:rgb(15 15 15/.24);
+  --accent:#16A968;--accent-ink:#0B7A48;--accent-soft:#CDEFDD;
+  --butter:#F5E6A8;--rose:#F5D5CB;--sage:#D9E4D4;--lavender:#E0D5F0;
+  --code-bg:#0F0F0F;--code-ink:#E8E6E1;--inline-code:rgb(15 15 15/.06);
+  --red:#D12F24;--red-soft:#FBE3DF;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme=light]){
+    color-scheme:dark;
+    --bg:#161512;--card:#1F1D1A;--ink:#F4F1EA;--dim:#8C857A;
+    --line:rgb(244 241 234/.12);--line-soft:rgb(244 241 234/.07);--line-strong:rgb(244 241 234/.26);
+    --accent:#16A968;--accent-ink:#5BD39A;--accent-soft:#164C31;
+    --butter:#4A4220;--rose:#4A2F2F;--sage:#3A4A3A;--lavender:#3A3050;
+    --code-bg:#0B0B0B;--code-ink:#E8E6E1;--inline-code:rgb(255 255 255/.10);
+    --red:#FF6B5E;--red-soft:#4A2522;
+  }
+}
+:root[data-theme=dark]{
+  color-scheme:dark;
+  --bg:#161512;--card:#1F1D1A;--ink:#F4F1EA;--dim:#8C857A;
+  --line:rgb(244 241 234/.12);--line-soft:rgb(244 241 234/.07);--line-strong:rgb(244 241 234/.26);
+  --accent:#16A968;--accent-ink:#5BD39A;--accent-soft:#164C31;
+  --butter:#4A4220;--rose:#4A2F2F;--sage:#3A4A3A;--lavender:#3A3050;
+  --code-bg:#0B0B0B;--code-ink:#E8E6E1;--inline-code:rgb(255 255 255/.10);
+  --red:#FF6B5E;--red-soft:#4A2522;
+}
+
+/* ---------- 기본 (블로그 .prose-bento 와 같은 타이포그래피) ---------- */
+*{box-sizing:border-box;min-width:0}
+html{background:var(--bg)}
+html[data-framed]{background:transparent}
+body{
+  margin:0 auto;max-width:760px;padding:32px 16px 48px;
+  color:var(--ink);
+  font:17px/1.75 var(--font-sans,"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif);
+  -webkit-font-smoothing:antialiased;overflow-x:clip;
+}
+[data-framed] body{max-width:none;padding:0}
+
+h2,h3{margin:0;color:var(--ink)}
+h2{font-size:1.875rem;font-weight:900;letter-spacing:-.035em;line-height:1.25;margin:0 0 .75rem;text-wrap:balance}
+h3{font-size:1.125rem;font-weight:800;letter-spacing:-.02em;line-height:1.35;margin-bottom:6px}
+p{margin:0 0 1.25rem}
+b,strong{font-weight:700}
+a{color:var(--accent-ink);text-underline-offset:2px;text-decoration-thickness:1px}
+a:hover{text-decoration-thickness:2px}
+ul,ol{padding-left:1.5rem;margin:0 0 1.25rem}
+li{margin-bottom:.5rem}
+li::marker{color:var(--dim)}
+code{font-family:var(--font-mono,"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace);font-size:.875em;padding:.125em .375em;border-radius:4px;background:var(--inline-code);overflow-wrap:anywhere}
+pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 var(--font-mono,"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace)}
+pre code{padding:0;background:none;font-size:inherit}
+
+section+section{margin-top:3rem}
+.intro{color:var(--dim)}
+
+/* ---------- 자주 쓰는 블록 ---------- */
+.card{background:var(--card);border-radius:20px;padding:20px}
+.note{padding:14px 16px;background:var(--accent-soft);border-radius:14px;font-size:15px;line-height:1.65;margin-top:18px}
+.note.warn{background:var(--rose)}
+.hi{padding:20px 22px;border-radius:20px;background:var(--butter)}
+.code{padding:16px 18px;border-radius:20px;background:var(--code-bg);color:var(--code-ink)}
+pre.code{white-space:pre;overflow-wrap:normal;overflow-x:auto}
+.code .k{color:var(--accent)}
+.code .c{color:var(--code-ink);opacity:.55}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.pill{font:inherit;font-size:14px;font-weight:600;min-height:40px;padding:6px 16px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.pill:hover{border-color:var(--ink)}
+.pill[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--card)}
+.pill:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;margin-top:16px;font-size:15px;line-height:1.6}
+thead{border-bottom:2px solid var(--line)}
+th,td{text-align:left;vertical-align:top;padding:10px 10px 10px 0}
+th{font-weight:700;font-size:13px;color:var(--dim)}
+tbody tr{border-bottom:1px solid var(--line-soft)}
+
+.refs{font-size:14px;color:var(--dim)}
+.refs h2{font-size:1.25rem}
+.refs ul{padding-left:1.1rem}
+
+/* ---------- 이 글의 컴포넌트 ---------- */
+.lead{font-size:1.125rem}
+.muted{color:var(--dim)}
+.small{font-size:14px}
+.mono{font-family:var(--font-mono,"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace);font-size:.88em}
+.label{font-size:13px;font-weight:700;color:var(--dim);margin-bottom:8px}
+.sub{margin-top:2.25rem}
+
+/* 구조도 (SVG) */
+.diagbox{padding:12px 8px;margin-top:20px}
+.diag{display:block;width:100%;min-width:640px;height:auto}
+.diag text{fill:var(--ink);font-family:var(--font-sans,"Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif)}
+.diag .t1{font-size:14px;font-weight:700}
+.diag .t2{font-size:12px;fill:var(--dim)}
+.diag .t3{font-size:11.5px;fill:var(--dim)}
+.diag .tm{font-family:var(--font-mono,"JetBrains Mono",ui-monospace,Menlo,monospace)}
+.diag .node{fill:var(--card);stroke:var(--line-strong);stroke-width:1.5}
+.diag .cluster{fill:var(--bg);stroke:var(--line-strong);stroke-width:1.5;stroke-dasharray:6 5}
+.diag .doc{fill:var(--card);stroke:var(--dim);stroke-width:1.2;stroke-dasharray:4 3}
+.diag .podgrp{fill:none;stroke:var(--line-strong);stroke-width:1.3;stroke-dasharray:3 3}
+.diag .pod{fill:var(--bg);stroke:var(--line-strong)}
+.diag .edge{fill:none;stroke:var(--dim);stroke-width:1.5;marker-end:url(#arr)}
+.diag .dashed{stroke-dasharray:4 4}
+.diag .ah{fill:var(--dim)}
+.diag .ahon{fill:var(--accent)}
+.diag .edge.on{stroke:var(--accent);stroke-width:2.8;stroke-dasharray:8 6;animation:flow .7s linear infinite;marker-end:url(#arrOn)}
+.diag .node.on{stroke:var(--accent);stroke-width:2.4;fill:var(--accent-soft)}
+.diag .podgrp.on{stroke:var(--accent);stroke-width:2}
+.diag #n404{opacity:0;transition:opacity .2s}
+.diag #n404.show{opacity:1}
+.diag .errpill{fill:var(--red-soft);stroke:var(--red);stroke-width:1.2}
+.diag .errtext{fill:var(--red);font-size:12.5px;font-weight:700}
+.diag .tagt{font-size:11.5px;fill:var(--accent-ink);font-weight:700}
+.diag .elab{font-size:12px;fill:var(--dim);font-weight:700}
+.diag .stat{font-size:22px;font-weight:800;fill:var(--accent-ink)}
+@keyframes flow{to{stroke-dashoffset:-14}}
+@media (prefers-reduced-motion:reduce){.diag .edge.on{animation:none}}
+.steps{margin:16px 0 0;font-size:15px}
+.steps li{margin-bottom:4px}
+
+/* URL 시뮬레이터 */
+.sim{display:grid;gap:18px;margin-top:20px}
+.urlbar{display:flex;flex-wrap:wrap;align-items:center;border-radius:12px;background:var(--bg)}
+.urlbar:focus-within{outline:2px solid var(--accent);outline-offset:1px}
+.urlbar span{padding:9px 0 9px 14px;color:var(--dim);font-family:var(--font-mono,"JetBrains Mono",ui-monospace,Menlo,monospace);font-size:15px}
+.urlbar select,.urlbar input{border:0;outline:none;background:transparent;color:var(--ink);font-family:var(--font-mono,"JetBrains Mono",ui-monospace,Menlo,monospace);font-size:16px;padding:9px 6px}
+.urlbar select{cursor:pointer;max-width:100%}
+.urlbar input{flex:1 1 110px;padding-right:14px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{font:13px var(--font-mono,"JetBrains Mono",ui-monospace,Menlo,monospace);border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:5px 12px;cursor:pointer;display:inline-flex;gap:6px;align-items:center;min-height:34px}
+.chip:hover{border-color:var(--ink)}
+.chip:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.chip.active{background:var(--ink);border-color:var(--ink);color:var(--card)}
+.chip i{font:700 12px var(--font-sans,"Pretendard Variable",Pretendard,sans-serif);font-style:normal;color:var(--red)}
+.chip.active i{color:inherit}
+.big{font:800 clamp(22px,4vw,28px)/1.2 var(--font-mono,"JetBrains Mono",ui-monospace,Menlo,monospace);white-space:nowrap}
+.big.ok{color:var(--accent-ink)}
+.big.err{color:var(--red)}
+.why{margin:0;font-size:15px}
+.why li{margin:5px 0}
+.why ul{margin:4px 0 0;padding-left:16px}
+.ok{color:var(--accent-ink);font-weight:700}
+.no{color:var(--red);font-weight:700}
+.ruletbl{margin-top:24px}
+.ruletbl table{margin-top:0}
+.ruletbl td,.ruletbl th{white-space:nowrap}
+tr.pick td{background:var(--accent-soft)}
+tr.pick td:first-child{border-radius:8px 0 0 8px;padding-left:8px}
+tr.pick td:last-child{border-radius:0 8px 8px 0}
+tr.dim td{color:var(--dim)}
+
+/* Service 타입 포함 관계 */
+.nest{display:flex;flex-direction:column;gap:12px;margin-top:4px}
+.box{border-radius:16px;padding:12px 14px 14px;background:var(--card)}
+.box .bt{font-weight:800;font-size:15px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.box .bs{font-size:14px;color:var(--dim);margin:2px 0 10px}
+.box.np{background:var(--bg)}
+.box.cip{background:var(--accent-soft)}
+.box.cip .bs,.box.ing .bs{margin-bottom:0}
+.box.ing{background:transparent;border:1.5px dashed var(--accent)}
+.box .tag{font-size:12px;font-weight:700;color:var(--accent-ink);border:1px solid var(--accent);border-radius:999px;padding:0 8px}
+
+/* 흔한 웹 서비스 하나 */
+.seg{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.ucs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
+.uc{font:inherit;color:inherit;text-align:left;border:0;background:var(--card);border-radius:16px;padding:14px 16px;cursor:pointer;display:flex;flex-direction:column;gap:2px}
+.uc:hover{box-shadow:inset 0 0 0 1px var(--line-strong)}
+.uc.on{background:var(--accent-soft);box-shadow:inset 0 0 0 2px var(--accent)}
+.uc:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.uc .a{font-weight:800;color:var(--accent-ink)}
+.uc .q{font-size:15px;line-height:1.5}
+.uc .eg{font-size:13.5px;line-height:1.5;color:var(--dim);margin-top:2px}
+.uc-cap{margin:12px 0 0;font-size:15px;line-height:1.65}
+
+/* LB 직접 연결 흐름 */
+.flows{display:flex;flex-direction:column;gap:16px;margin-top:18px}
+.fl{font-size:13px;font-weight:700;color:var(--dim);margin-bottom:6px}
+.hops{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.hop{border-radius:999px;padding:4px 12px;font-size:14px;background:var(--card);white-space:nowrap}
+.hop.key{background:var(--accent-soft);font-weight:700}
+.hops .ar{color:var(--dim)}
+
+/* 카드 칼럼 */
+.col{background:var(--card);border-radius:20px;padding:18px 20px}
+.kicker{font-size:13px;font-weight:700;color:var(--dim)}
+ul.plain{margin:0;padding-left:1.1rem;font-size:15px;line-height:1.65}
+ul.plain li{margin:6px 0}
+
+/* YAML 해부 */
+.callouts{margin:18px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:12px;font-size:15px;line-height:1.65}
+.callouts li{display:grid;grid-template-columns:26px minmax(0,1fr);border-top:1px solid var(--line);padding-top:10px;margin:0}
+.callouts .n{font-weight:800;color:var(--accent-ink)}
+.codehead{font-size:13px;font-weight:700;color:var(--dim);margin-bottom:8px}
+
+/* pathType */
+.ptypes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.ptypes p{font-size:15px;line-height:1.6;margin-bottom:10px}
+.ex{display:flex;flex-direction:column;gap:3px;font:14px var(--font-mono,"JetBrains Mono",ui-monospace,Menlo,monospace)}
+.ex .y::before{content:"✓ ";color:var(--accent-ink);font-weight:700}
+.ex .x::before{content:"✗ ";color:var(--red);font-weight:700}
+ol.prio{margin:0;font-size:15px}
+ol.prio li{margin:4px 0}
+
+/* 비교표와 결정 */
+.cmp td{font-size:14.5px}
+.cmp td:first-child{font-weight:700;white-space:nowrap}
+.dec{border-top:2px solid var(--line);margin-top:10px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:14px;padding:12px 0;border-bottom:1px solid var(--line-soft)}
+.row .q{font-size:15px}
+.row .a{font-weight:800;color:var(--accent-ink)}
+.row .eg{font-size:14px;color:var(--dim)}
+
+.summary ul{margin:0;font-size:16px}
+
+@media (max-width:600px){
+  h2{font-size:1.5rem}
+  .grid2,.ucs,.ptypes{grid-template-columns:minmax(0,1fr)}
+  .row{grid-template-columns:minmax(0,1fr);gap:4px}
+  table{font-size:13px}
+  th,td{padding:6px 4px}
+  .stack thead{display:none}
+  .stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line-soft)}
+  .stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 4px}
+  .stack td::before{content:attr(data-l);color:var(--dim);font-family:var(--font-sans,sans-serif)}
+  .cmp td{display:block}
+  .cmp td::before{display:block;font-size:12px}
+}
+</style>
+</head>
+<body>
+
+<section>
+  <p class="lead">클러스터 밖에서 들어온 HTTP(S) 요청을 <b>호스트 이름</b>과 <b>URL 경로</b>로 나눠 안쪽의 알맞은 <b>Service</b>로 보내는 규칙이다. 규칙을 적은 것이 <b>Ingress 리소스</b>, 그 규칙대로 실제 요청을 받아 넘기는 프로그램이 <b>Ingress Controller</b>다.</p>
+  <p class="intro">건물 정문(로드밸런서)은 하나다. 로비 안내데스크 직원(Controller)이 안내판(Ingress 규칙)을 보고 방문객을 각 층(Service)으로 보낸다. 안내판만 걸어 두고 직원이 없으면 아무도 안내받지 못한다.</p>
+
+  <div class="card diagbox scroll">
+  <svg class="diag" viewBox="0 0 820 360" role="img" aria-label="사용자 요청이 로드밸런서와 Ingress Controller를 거쳐 규칙에 맞는 Service와 Pod로 가는 구조도">
+    <defs>
+      <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+      <marker id="arrOn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ahon"/></marker>
+    </defs>
+    <rect x="295" y="12" width="515" height="336" rx="12" class="cluster"/>
+    <text x="311" y="36" class="t3" style="font-weight:700">Kubernetes 클러스터</text>
+
+    <text id="reqUrl" x="10" y="140" class="t3 tm">https://shop.example.com/api/users</text>
+    <rect id="n-client" x="10" y="155" width="120" height="60" rx="8" class="node"/>
+    <text x="70" y="181" class="t1" text-anchor="middle">사용자</text>
+    <text x="70" y="200" class="t2" text-anchor="middle">브라우저 · 앱</text>
+    <path id="e-cl" d="M130 185 H163" class="edge"/>
+    <rect id="n-lb" x="165" y="155" width="110" height="60" rx="8" class="node"/>
+    <text x="220" y="181" class="t1" text-anchor="middle">로드밸런서</text>
+    <text x="220" y="200" class="t2" text-anchor="middle">외부 IP 1개</text>
+    <path id="e-lc" d="M275 185 H313" class="edge"/>
+
+    <rect x="315" y="52" width="160" height="60" rx="6" class="doc"/>
+    <text x="395" y="77" class="t1" text-anchor="middle">Ingress 리소스</text>
+    <text x="395" y="96" class="t2" text-anchor="middle">호스트·경로 규칙 (YAML)</text>
+    <path d="M395 112 V146" class="edge dashed"/>
+    <text x="403" y="134" class="t3">watch → 설정 반영</text>
+
+    <rect id="n-ctrl" x="315" y="148" width="160" height="74" rx="8" class="node"/>
+    <text x="395" y="173" class="t1" text-anchor="middle">Ingress Controller</text>
+    <text x="395" y="192" class="t2" text-anchor="middle">리버스 프록시 Pod</text>
+    <text x="395" y="210" class="t3" text-anchor="middle">nginx · Traefik · Envoy …</text>
+    <g id="n404">
+      <path d="M395 222 V238" class="edge" style="marker-end:none"/>
+      <rect x="331" y="238" width="128" height="28" rx="14" class="errpill"/>
+      <text x="395" y="257" class="errtext" text-anchor="middle">규칙 없음 → 404</text>
+    </g>
+
+    <path id="e-web" d="M475 172 C512 172 508 85 543 85" class="edge"/>
+    <path id="e-api" d="M475 185 H543" class="edge"/>
+    <path id="e-admin" d="M475 198 C512 198 508 285 543 285" class="edge"/>
+    <g id="svcs"></g>
+  </svg>
+  </div>
+  <ol class="steps">
+    <li>DNS가 <code>shop.example.com</code>을 로드밸런서 IP로 돌려준다.</li>
+    <li>로드밸런서가 요청을 Ingress Controller Pod로 넘긴다.</li>
+    <li>Controller가 HTTPS를 풀고(TLS 종료) <code>Host</code> 헤더와 경로를 읽는다.</li>
+    <li>Ingress 규칙과 비교해 보낼 Service를 고른다.</li>
+    <li>그 Service 뒤의 Pod로 전달한다. 많은 Controller는 Service의 엔드포인트(Pod IP 목록)를 읽어 Pod로 바로 보낸다.</li>
+  </ol>
+
+  <div class="card sim">
+    <div>
+      <div class="label">요청 URL을 바꿔 보라</div>
+      <div class="urlbar">
+        <span>https://</span>
+        <select id="host" aria-label="호스트">
+          <option>shop.example.com</option>
+          <option>admin.example.com</option>
+          <option>blog.example.com</option>
+        </select>
+        <input id="path" value="/api/users" aria-label="경로" spellcheck="false" autocomplete="off">
+      </div>
+      <div class="chips" id="chips"></div>
+    </div>
+    <div>
+      <div class="label">도착지</div>
+      <div id="result"></div>
+    </div>
+    <ol class="why" id="why"></ol>
+  </div>
+
+  <div class="ruletbl">
+    <div class="label">이 Ingress에 등록된 규칙 (도메인은 예시)</div>
+    <div class="scroll">
+      <table class="stack">
+        <thead><tr><th>host</th><th>pathType</th><th>path</th><th>backend</th><th>이 요청에서는</th></tr></thead>
+        <tbody id="rules"></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2 id="service-types">Service 타입은 겹쳐 쌓이고, Ingress는 그 앞에 선다</h2>
+  <p>ClusterIP, NodePort, LoadBalancer, Ingress는 넷 중 하나를 고르는 관계가 아니다. 앞의 셋은 Service 타입이라 바깥 것이 안쪽 것을 포함하고, Ingress는 Service 타입이 아니라 Service 앞에 두는 HTTP 라우터다.</p>
+  <div class="nest" role="img" aria-label="Ingress가 앞에 있고, LoadBalancer가 NodePort를, NodePort가 ClusterIP를 포함하는 관계도">
+    <div class="box ing">
+      <div class="bt">Ingress <span class="tag">Service 타입 아님</span></div>
+      <div class="bs">HTTP(S)를 호스트·경로로 나눠 뒤의 ClusterIP Service로 보낸다. Controller 자신은 LoadBalancer Service 1개로 밖에 노출된다.</div>
+    </div>
+    <div class="box lb">
+      <div class="bt">LoadBalancer</div>
+      <div class="bs">외부 LB의 IP로 들어온다. 만들면 기본적으로 아래 둘도 같이 생긴다.</div>
+      <div class="box np">
+        <div class="bt">NodePort</div>
+        <div class="bs">모든 노드의 30000–32767 포트로 들어온다.</div>
+        <div class="box cip">
+          <div class="bt">ClusterIP</div>
+          <div class="bs">클러스터 안에서만 쓰는 고정 IP. 기본값이다.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p style="margin-top:1.25rem">그래서 고르는 질문은 하나다. <b>누가, 어떤 프로토콜로 부르나?</b> 클러스터 안에서만 부르면 ClusterIP, 밖에서 HTTP(S)로 부르면 Ingress, 밖에서 TCP/UDP로 부르면 LoadBalancer다. NodePort는 LB가 없는 환경에서 LoadBalancer 자리를 대신한다. 아래 흔한 웹 서비스 하나에 네 경우가 모두 들어 있다.</p>
+
+  <div class="sub">
+    <h3 id="web-service-example">흔한 웹 서비스 하나로 보면</h3>
+    <p class="small muted" style="margin:0">경우를 고르면 그림에 그 경로가 표시된다. 온프레미스로 바꾸면 LoadBalancer 자리에 NodePort가 들어간다.</p>
+    <div class="seg" role="group" aria-label="환경"><button type="button" id="envCloud" class="pill on" aria-pressed="true">클라우드</button><button type="button" id="envPrem" class="pill" aria-pressed="false">온프레미스 (LB 없음)</button></div>
+    <div class="card diagbox scroll" style="margin-top:12px">
+    <svg class="diag" id="ucSvg" viewBox="0 0 820 400" role="img" aria-label="흔한 웹 서비스에서 구성 요소마다 쓰는 Service 타입과 요청 경로">
+      <rect x="300" y="10" width="510" height="380" rx="12" class="cluster"/>
+      <text x="316" y="32" class="t3" style="font-weight:700">Kubernetes 클러스터</text>
+      <rect id="u-br" x="10" y="70" width="120" height="56" rx="8" class="node"/>
+      <text x="70" y="93" class="t1" text-anchor="middle">브라우저</text>
+      <text x="70" y="112" class="t2" text-anchor="middle">HTTPS</text>
+      <rect id="u-iot" x="10" y="290" width="120" height="56" rx="8" class="node"/>
+      <text x="70" y="313" class="t1" text-anchor="middle">IoT 기기</text>
+      <text x="70" y="332" class="t2" text-anchor="middle">MQTT · TCP 1883</text>
+      <path id="u-e-br" d="M130 98 H158" class="edge"/>
+      <rect id="u-e1" x="160" y="70" width="120" height="56" rx="8" class="node"/>
+      <text id="u-e1a" x="220" y="93" class="t1" text-anchor="middle">외부 LB #1</text>
+      <text id="u-e1b" x="220" y="112" class="t2" text-anchor="middle">IP 1개</text>
+      <path id="u-e-e1" d="M280 98 H318" class="edge"/>
+      <path id="u-e-iot" d="M130 318 H158" class="edge"/>
+      <rect id="u-e2" x="160" y="290" width="120" height="56" rx="8" class="node"/>
+      <text id="u-e2a" x="220" y="313" class="t1" text-anchor="middle">외부 LB #2</text>
+      <text id="u-e2b" x="220" y="332" class="t2" text-anchor="middle">IP 1개</text>
+      <path id="u-e-e2" d="M280 318 H318" class="edge"/>
+      <rect id="u-ctrl" x="320" y="64" width="150" height="68" rx="8" class="node"/>
+      <text x="395" y="90" class="t1" text-anchor="middle">Ingress Controller</text>
+      <text id="u-ctag" x="395" y="112" class="tagt" text-anchor="middle">Service: LoadBalancer</text>
+      <rect id="u-mq" x="320" y="284" width="150" height="68" rx="8" class="node"/>
+      <text x="395" y="310" class="t1" text-anchor="middle">MQTT 브로커</text>
+      <text id="u-mtag" x="395" y="332" class="tagt" text-anchor="middle">Service: LoadBalancer</text>
+      <path id="u-e-web" d="M470 86 C490 86 488 66 508 66" class="edge"/>
+      <path id="u-e-api" d="M470 112 C492 112 486 146 508 146" class="edge"/>
+      <text x="487" y="62" class="elab" text-anchor="middle">/</text>
+      <text x="470" y="156" class="elab">/api</text>
+      <rect id="u-web" x="510" y="40" width="130" height="52" rx="8" class="node"/>
+      <text x="575" y="62" class="t1" text-anchor="middle">web</text>
+      <text x="575" y="80" class="tagt" text-anchor="middle">ClusterIP</text>
+      <rect id="u-api" x="510" y="120" width="130" height="52" rx="8" class="node"/>
+      <text x="575" y="142" class="t1" text-anchor="middle">api</text>
+      <text x="575" y="160" class="tagt" text-anchor="middle">ClusterIP</text>
+      <path id="u-e-pg" d="M640 146 H668" class="edge"/>
+      <path id="u-e-rd" d="M640 160 C656 160 652 226 668 226" class="edge"/>
+      <rect id="u-pg" x="670" y="120" width="130" height="52" rx="8" class="node"/>
+      <text x="735" y="142" class="t1" text-anchor="middle">postgres</text>
+      <text x="735" y="160" class="tagt" text-anchor="middle">ClusterIP</text>
+      <rect id="u-rd" x="670" y="200" width="130" height="52" rx="8" class="node"/>
+      <text x="735" y="222" class="t1" text-anchor="middle">redis</text>
+      <text x="735" y="240" class="tagt" text-anchor="middle">ClusterIP</text>
+      <text id="u-s1" x="520" y="306" class="stat">외부 입구 2개</text>
+      <text id="u-s2" x="520" y="330" class="t2">Service 6개 중 밖으로 열린 건</text>
+      <text id="u-s3" x="520" y="348" class="t2">Ingress Controller와 MQTT 브로커뿐</text>
+    </svg>
+    </div>
+    <p id="ucCap" class="uc-cap"></p>
+    <div class="ucs" id="ucs">
+      <button type="button" class="uc" data-k="cip"><span class="a">ClusterIP</span><span class="q">클러스터 안의 다른 Pod만 부른다</span><span class="eg">DB, Redis, 내부 API. 대부분의 Service가 여기에 해당한다.</span></button>
+      <button type="button" class="uc" data-k="ing"><span class="a">Ingress + 뒤에 ClusterIP</span><span class="q">밖에서 HTTP(S)로 부른다</span><span class="eg">웹 페이지, REST API처럼 도메인·경로로 나눌 수 있는 트래픽.</span></button>
+      <button type="button" class="uc" data-k="lb"><span class="a">LoadBalancer</span><span class="q">밖에서 HTTP가 아닌 TCP/UDP로 부른다</span><span class="eg">MQTT(1883), DB 직접 접속, UDP 게임 서버. Ingress 스펙으로는 받을 수 없다.</span></button>
+      <button type="button" class="uc" data-k="np"><span class="a">NodePort</span><span class="q">LB가 없는 환경이거나, 외부 장비가 노드 포트를 바라봐야 한다</span><span class="eg">로컬 테스트, 온프레미스 L4 장비 연동. 직접 고를 일은 드물다.</span></button>
+    </div>
+  </div>
+  <div class="note">LoadBalancer 타입에 외부 IP가 붙으려면 클라우드 환경이거나 MetalLB 같은 구현체가 있어야 한다. 둘 다 없는 온프레미스나 kind 같은 로컬 클러스터에서는 <code>EXTERNAL-IP</code>가 <code>&lt;pending&gt;</code>에서 멈추고, 이때 NodePort를 대신 쓴다.</div>
+
+  <div class="sub">
+    <h3 id="lb-direct">Ingress 없이 로드밸런서에서 Service로 바로 연결해도 되나?</h3>
+    <p>된다. <code>type: LoadBalancer</code> Service가 바로 그 방식이다. Ingress가 항상 필요한 건 아니고, Kubernetes도 Ingress Controller를 기본으로 설치하지 않는다. Ingress 없이 운영하는 클러스터도 흔하다.</p>
+<pre class="code"><code><span class="k">apiVersion</span>: v1
+<span class="k">kind</span>: Service
+<span class="k">metadata</span>:
+  <span class="k">name</span>: web
+<span class="k">spec</span>:
+  <span class="k">type</span>: LoadBalancer   <span class="c"># 이 Service 전용 외부 LB가 생긴다</span>
+  <span class="k">selector</span>:
+    <span class="k">app</span>: web
+  <span class="k">ports</span>:
+  - <span class="k">port</span>: 80
+    <span class="k">targetPort</span>: 8080</code></pre>
+    <div class="flows">
+      <div>
+        <div class="fl">LB 직접</div>
+        <div class="hops"><span class="hop">클라이언트</span><span class="ar">→</span><span class="hop">외부 LB</span><span class="ar">→</span><span class="hop key">web Service</span><span class="ar">→</span><span class="hop">Pod</span></div>
+      </div>
+      <div>
+        <div class="fl">Ingress 사용</div>
+        <div class="hops"><span class="hop">클라이언트</span><span class="ar">→</span><span class="hop">외부 LB</span><span class="ar">→</span><span class="hop key">Ingress Controller</span><span class="ar">→</span><span class="hop">web · api Service</span><span class="ar">→</span><span class="hop">Pod</span></div>
+      </div>
+      <p class="small muted" style="margin:0">맨 위 구조도의 로드밸런서도 Ingress Controller를 가리키는 <code>type: LoadBalancer</code> Service 하나다. 구조는 같고, LB가 바라보는 대상이 내 앱이냐 Controller냐만 다르다. 위 그림의 MQTT 브로커가 Ingress 없이 LB로 직접 연결한 경우다.</p>
+    </div>
+    <div class="grid2" style="margin-top:22px">
+      <div class="col">
+        <h3>LB 직접 연결로 충분할 때</h3>
+        <ul class="plain">
+          <li>밖에 열 Service가 1~2개뿐이고, 도메인 하나에 앱 하나다.</li>
+          <li>HTTP가 아닌 TCP/UDP다(MQTT, DB, 게임 서버). 이때는 Ingress를 쓸 수도 없다.</li>
+          <li>Controller라는 부품을 하나 더 운영하고 싶지 않다.</li>
+        </ul>
+      </div>
+      <div class="col">
+        <h3>Ingress가 필요해질 때</h3>
+        <ul class="plain">
+          <li><b>밖에 열 HTTP Service가 여러 개다.</b> LB 직접 방식은 Service마다 LB와 IP가 하나씩 생겨 비용과 DNS 관리가 늘어난다.</li>
+          <li><b>도메인 하나에서 경로로 나눠야 한다.</b> LB 직접 방식은 L4라 경로를 보지 못한다.</li>
+          <li><b>HTTPS 인증서를 한곳에서 관리하고 싶다.</b> LB 직접 방식이면 앱마다 TLS를 처리하거나 클라우드 LB의 TLS 기능을 Service마다 켜야 한다.</li>
+          <li><b>HTTP 기능이 필요하다.</b> HTTP→HTTPS 리다이렉트, URL rewrite, 카나리 배포.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="note">HTTP Service가 여러 개거나 HTTP 기능이 필요하면 Ingress(또는 Gateway API), 아니면 LoadBalancer로 직접 연결해도 된다. 클러스터 안에서만 쓰는 Service라면 둘 다 필요 없고 ClusterIP면 된다.</div>
+  </div>
+</section>
+
+<section>
+  <h2 id="resource-controller">규칙은 리소스에 적고, 실제 일은 Controller가 한다</h2>
+  <div class="grid2">
+    <div class="col">
+      <div class="kicker">규칙표</div>
+      <h3>Ingress 리소스</h3>
+      <ul class="plain">
+        <li><code>kind: Ingress</code>로 쓰는 YAML이다.</li>
+        <li>"어떤 호스트·경로를 어느 Service로"만 적는다.</li>
+        <li>API 서버에 저장될 뿐 스스로 트래픽을 받지 않는다.</li>
+      </ul>
+    </div>
+    <div class="col">
+      <div class="kicker">실제로 일하는 쪽</div>
+      <h3>Ingress Controller</h3>
+      <ul class="plain">
+        <li>Ingress 리소스를 watch 해서 자기 프록시 설정으로 바꾸는 Pod다.</li>
+        <li>Kubernetes 기본 설치에 들어 있지 않아 따로 설치한다.</li>
+        <li>여러 개를 같이 둘 수 있고, <code>IngressClass</code>로 구분한다.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="note warn">Controller 없이 Ingress만 만들면 아무 일도 일어나지 않는다. <code>kubectl get ingress</code>의 <b>ADDRESS</b>가 계속 비어 있으면 Controller가 떠 있는지, <code>ingressClassName</code>이 맞는지부터 본다.</div>
+</section>
+
+<section>
+  <h2 id="yaml">YAML 한 장에 입구, 인증서, 경로 규칙이 다 들어간다</h2>
+  <p class="muted small">맨 위 그림과 같은 규칙을 YAML로 쓰면 이렇다.</p>
+<pre class="code"><code><span class="k">apiVersion</span>: networking.k8s.io/v1
+<span class="k">kind</span>: Ingress
+<span class="k">metadata</span>:
+  <span class="k">name</span>: shop-ingress
+<span class="k">spec</span>:
+  <span class="k">ingressClassName</span>: nginx   <span class="c"># ①</span>
+  <span class="k">tls</span>:                       <span class="c"># ②</span>
+  - <span class="k">hosts</span>: [shop.example.com]
+    <span class="k">secretName</span>: shop-tls
+  <span class="k">rules</span>:
+  - <span class="k">host</span>: shop.example.com   <span class="c"># ③</span>
+    <span class="k">http</span>:
+      <span class="k">paths</span>:
+      - <span class="k">path</span>: /api           <span class="c"># ④</span>
+        <span class="k">pathType</span>: Prefix
+        <span class="k">backend</span>:
+          <span class="k">service</span>:          <span class="c"># ⑤</span>
+            <span class="k">name</span>: api-svc
+            <span class="k">port</span>: { <span class="k">number</span>: 8080 }
+      - <span class="k">path</span>: /
+        <span class="k">pathType</span>: Prefix
+        <span class="k">backend</span>:
+          <span class="k">service</span>:
+            <span class="k">name</span>: web-svc
+            <span class="k">port</span>: { <span class="k">number</span>: 80 }
+  - <span class="k">host</span>: admin.example.com
+    <span class="k">http</span>:
+      <span class="k">paths</span>:
+      - <span class="k">path</span>: /
+        <span class="k">pathType</span>: Prefix
+        <span class="k">backend</span>:
+          <span class="k">service</span>:
+            <span class="k">name</span>: admin-svc
+            <span class="k">port</span>: { <span class="k">number</span>: 80 }</code></pre>
+  <ul class="callouts">
+    <li><span class="n">①</span><span><b>ingressClassName</b>: 이 규칙을 처리할 Controller. 이름은 <code>kubectl get ingressclass</code>로 확인한다. 기본 클래스가 지정된 클러스터라면 생략해도 된다.</span></li>
+    <li><span class="n">②</span><span><b>tls</b>: 이 호스트는 HTTPS로 받는다. 인증서와 키는 같은 네임스페이스의 TLS Secret(<code>tls.crt</code>, <code>tls.key</code>)에 둔다. Controller가 여기서 TLS를 풀고 안쪽으로는 보통 HTTP로 보낸다.</span></li>
+    <li><span class="n">③</span><span><b>host</b>: 호스트 기반 라우팅. 요청의 <code>Host</code> 헤더와 비교한다. 생략하면 모든 호스트에 적용된다.</span></li>
+    <li><span class="n">④</span><span><b>path + pathType</b>: 경로 기반 라우팅. <code>networking.k8s.io/v1</code>부터 <code>pathType</code>은 필수다.</span></li>
+    <li><span class="n">⑤</span><span><b>backend.service</b>: 보낼 Service 이름과 포트. Ingress와 같은 네임스페이스에 있어야 한다.</span></li>
+  </ul>
+</section>
+
+<section>
+  <h2 id="pathtype">Prefix는 '/' 조각 단위로 비교하고, 가장 긴 경로가 이긴다</h2>
+  <div class="ptypes">
+    <div class="col">
+      <h3>Exact</h3>
+      <p>글자 하나까지 똑같아야 한다.</p>
+      <div class="ex"><span class="muted">규칙 /foo</span><span class="y">/foo</span><span class="x">/foo/</span><span class="x">/foo/bar</span></div>
+    </div>
+    <div class="col">
+      <h3>Prefix</h3>
+      <p><code>/</code>로 나눈 조각 단위로 앞부분이 같으면 일치한다. 글자 단위가 아니다.</p>
+      <div class="ex"><span class="muted">규칙 /foo</span><span class="y">/foo</span><span class="y">/foo/</span><span class="y">/foo/bar</span><span class="x">/foobar</span></div>
+    </div>
+    <div class="col">
+      <h3>ImplementationSpecific</h3>
+      <p>해석을 Controller(IngressClass)에 맡긴다. Controller를 바꾸면 동작이 달라질 수 있어 이식성이 낮다.</p>
+    </div>
+  </div>
+  <div class="sub">
+    <h3 id="precedence">여러 규칙이 동시에 맞을 때</h3>
+    <ol class="prio">
+      <li><b>가장 긴 path</b>가 이긴다. <code>/api/users</code> 요청이면 <code>/</code>보다 <code>/api</code>가 먼저다.</li>
+      <li>길이가 같으면 <b>Exact가 Prefix보다</b> 먼저다.</li>
+      <li>맞는 규칙이 없으면 <code>defaultBackend</code>로 가고, 그것도 없으면 Controller의 기본 응답(보통 404)이 나간다.</li>
+      <li>경로 비교는 <b>대소문자를 구분</b>한다. <code>/API</code>와 <code>/api</code>는 다르다.</li>
+    </ol>
+  </div>
+</section>
+
+<section>
+  <h2 id="gateway-api">Ingress API는 개발이 멈췄고, 다음은 Gateway API다</h2>
+  <div class="grid2">
+    <div class="col">
+      <h3>한계</h3>
+      <ul class="plain">
+        <li><b>HTTP(S) 전용.</b> TCP·UDP 라우팅은 표준 스펙에 없다.</li>
+        <li><b>표준 필드가 적다.</b> URL rewrite, 헤더 조건, 가중치 분할(카나리), 타임아웃은 Controller마다 다른 annotation으로 쓴다. Controller를 바꾸면 다시 써야 한다.</li>
+        <li><b>역할이 섞인다.</b> 인프라 담당(입구·인증서)과 앱 담당(경로 규칙)의 설정이 한 리소스에 들어간다.</li>
+      </ul>
+    </div>
+    <div class="col">
+      <h3>지금 상태</h3>
+      <ul class="plain">
+        <li>Kubernetes 공식 문서는 Ingress API를 <b>frozen</b>으로 표시하고 Gateway API를 권장한다. GA API라 제거 계획은 없지만 더 이상 바뀌지 않는다.</li>
+        <li>커뮤니티 <code>ingress-nginx</code> 컨트롤러는 2025년 11월 은퇴가 발표됐고, 2026년 3월 이후로는 릴리스와 보안 패치가 없다. F5가 만드는 NGINX Ingress Controller와는 다른 프로젝트다.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="sub">
+    <h3 id="ingress-vs-gateway">Ingress와 Gateway API는 무엇이 다른가</h3>
+    <p class="small">Ingress는 입구 설정과 라우팅 규칙을 리소스 하나에 담는다. Gateway API는 둘을 역할별 리소스로 나누고, Ingress에서 annotation으로 처리하던 기능을 표준 필드로 넣었다.</p>
+    <div class="scroll">
+      <table class="stack cmp">
+        <thead><tr><th>항목</th><th>Ingress</th><th>Gateway API</th></tr></thead>
+        <tbody>
+          <tr><td>리소스</td><td data-l="Ingress"><code>Ingress</code> 하나 (+ <code>IngressClass</code>)</td><td data-l="Gateway API"><code>GatewayClass</code> · <code>Gateway</code> · <code>HTTPRoute</code> 등으로 나뉜다</td></tr>
+          <tr><td>관리 주체</td><td data-l="Ingress">입구·인증서와 경로 규칙이 한 파일에 섞인다</td><td data-l="Gateway API">인프라 제공자는 <code>GatewayClass</code>, 클러스터 운영자는 <code>Gateway</code>, 앱 개발자는 <code>HTTPRoute</code></td></tr>
+          <tr><td>프로토콜</td><td data-l="Ingress">HTTP(S)만</td><td data-l="Gateway API">HTTP, gRPC(<code>GRPCRoute</code>)는 표준. TCP·UDP Route는 아직 experimental 채널</td></tr>
+          <tr><td>매칭 조건</td><td data-l="Ingress">host, path</td><td data-l="Gateway API">host, path, <b>header, query param, method</b></td></tr>
+          <tr><td>트래픽 분할</td><td data-l="Ingress">표준 없음. Controller별 annotation</td><td data-l="Gateway API"><code>backendRefs</code>의 <code>weight</code></td></tr>
+          <tr><td>헤더 수정 · 리다이렉트 · rewrite</td><td data-l="Ingress">Controller마다 다른 annotation</td><td data-l="Gateway API">HTTPRoute <code>filters</code> 표준 필드</td></tr>
+          <tr><td>네임스페이스</td><td data-l="Ingress">Ingress와 Service가 같은 네임스페이스여야 한다</td><td data-l="Gateway API">여러 네임스페이스의 Route가 Gateway 하나를 공유한다. 다른 네임스페이스의 Service는 <code>ReferenceGrant</code>로 허락받아 참조한다</td></tr>
+          <tr><td>설치</td><td data-l="Ingress">Kubernetes에 내장</td><td data-l="Gateway API">CRD를 따로 설치한다. 구현체가 같이 깔아 주는 경우가 많다</td></tr>
+          <tr><td>상태</td><td data-l="Ingress">frozen, 기능 추가 없음</td><td data-l="Gateway API">계속 개발 중 (문서 기준 v1.7)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="note">체감이 가장 큰 차이는 <b>annotation이 사라진다</b>는 점이다. Ingress에서 "10%만 새 버전으로" 보내려면 Controller별 annotation을 찾아 써야 했고, Controller를 바꾸면 전부 다시 써야 했다. Gateway API에서는 구현체(Envoy Gateway, Istio, Cilium, Traefik 등)가 바뀌어도 같은 YAML이 통한다. 기능마다 Core·Extended 같은 지원 수준이 정해져 있어 구현체가 어디까지 지원하는지도 확인할 수 있다.</div>
+  </div>
+
+  <div class="sub">
+    <h3 id="gateway-yaml">같은 라우팅을 Gateway API로 쓰면 두 파일로 나뉜다</h3>
+    <p class="small muted">위 YAML의 <code>shop.example.com/api</code> 규칙을 옮기고, 카나리(90:10)를 더한 예다. 비유하면 건물 관리실이 정문(<code>Gateway</code>)을 맡고, 각 입주사가 관리실이 허락한 범위 안에서 자기 안내판(<code>HTTPRoute</code>)을 붙이는 방식이다.</p>
+    <div class="codehead">① 클러스터 운영자: 입구와 인증서</div>
+<pre class="code"><code><span class="k">apiVersion</span>: gateway.networking.k8s.io/v1
+<span class="k">kind</span>: Gateway
+<span class="k">metadata</span>:
+  <span class="k">name</span>: shop-gw
+  <span class="k">namespace</span>: infra
+<span class="k">spec</span>:
+  <span class="k">gatewayClassName</span>: example  <span class="c"># 구현체의 클래스</span>
+  <span class="k">listeners</span>:
+  - <span class="k">name</span>: https
+    <span class="k">protocol</span>: HTTPS
+    <span class="k">port</span>: 443
+    <span class="k">hostname</span>: shop.example.com
+    <span class="k">tls</span>:
+      <span class="k">certificateRefs</span>:
+      - <span class="k">name</span>: shop-tls
+    <span class="k">allowedRoutes</span>:
+      <span class="k">namespaces</span>:
+        <span class="k">from</span>: All  <span class="c"># 붙을 수 있는 Route 범위</span></code></pre>
+    <div class="codehead" style="margin-top:18px">② 앱 개발자: 경로 규칙 (자기 네임스페이스에서)</div>
+<pre class="code"><code><span class="k">apiVersion</span>: gateway.networking.k8s.io/v1
+<span class="k">kind</span>: HTTPRoute
+<span class="k">metadata</span>:
+  <span class="k">name</span>: shop-api
+  <span class="k">namespace</span>: shop
+<span class="k">spec</span>:
+  <span class="k">parentRefs</span>:          <span class="c"># 어느 Gateway에 붙을지</span>
+  - <span class="k">name</span>: shop-gw
+    <span class="k">namespace</span>: infra
+  <span class="k">hostnames</span>: [shop.example.com]
+  <span class="k">rules</span>:
+  - <span class="k">matches</span>:
+    - <span class="k">path</span>:
+        <span class="k">type</span>: PathPrefix   <span class="c"># Ingress의 Prefix</span>
+        <span class="k">value</span>: /api
+    <span class="k">backendRefs</span>:
+    - <span class="k">name</span>: api-v1
+      <span class="k">port</span>: 8080
+      <span class="k">weight</span>: 90         <span class="c"># 카나리 90:10</span>
+    - <span class="k">name</span>: api-v2
+      <span class="k">port</span>: 8080
+      <span class="k">weight</span>: 10</code></pre>
+  </div>
+
+  <div class="sub">
+    <h3 id="which-one">그래서 언제 무엇을 쓰나</h3>
+    <div class="dec">
+      <div class="row"><div class="q">새로 시작하거나, 카나리·헤더 라우팅이 필요하거나, 여러 팀이 입구 하나를 나눠 쓴다</div><div><div class="a">Gateway API</div><div class="eg">annotation 없이 표준 필드로 쓴다.</div></div></div>
+      <div class="row"><div class="q">기존 Ingress가 단순한 호스트·경로 라우팅으로 잘 돌고 있다</div><div><div class="a">당장은 Ingress 유지</div><div class="eg">Ingress API는 GA라 제거 계획이 없다.</div></div></div>
+      <div class="row"><div class="q"><code>ingress-nginx</code>를 쓰고 있다</div><div><div class="a">Gateway API로 이전 검토</div><div class="eg">지원이 끝났다. Gateway API에는 Ingress kind가 없어 한 번 변환해야 하며, <code>ingress2gateway</code> 도구로 기존 Ingress를 변환할 수 있다.</div></div></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2 id="commands">확인할 때 쓰는 명령</h2>
+<pre class="code"><code>kubectl get ingressclass               <span class="c"># 설치된 Controller(클래스)</span>
+kubectl get ingress -A                 <span class="c"># HOSTS · ADDRESS</span>
+kubectl describe ingress shop-ingress  <span class="c"># Rules · Backends · Events</span>
+
+<span class="c"># DNS 없이 테스트: Host 헤더를 직접 넣는다</span>
+curl -H "Host: shop.example.com" http://&lt;ADDRESS&gt;/api/users</code></pre>
+</section>
+
+<section class="summary">
+  <h2 id="summary">정리</h2>
+  <div class="hi">
+    <ul>
+      <li><b>Ingress</b>는 외부 HTTP(S) 요청을 호스트·경로로 나눠 Service에 보내는 <b>L7 라우팅 규칙</b>이다.</li>
+      <li>규칙(리소스)만으로는 동작하지 않는다. <b>Controller</b>가 있어야 트래픽이 흐른다.</li>
+      <li>경로는 조각 단위 Prefix, 가장 긴 path 우선. 새로 시작한다면 <b>Gateway API</b>도 함께 검토한다.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="refs">
+  <h2 id="refs">참고</h2>
+  <ul>
+    <li><a href="https://kubernetes.io/docs/concepts/services-networking/ingress/">Kubernetes 문서: Ingress</a></li>
+    <li><a href="https://kubernetes.io/docs/concepts/services-networking/ingress-controllers/">Kubernetes 문서: Ingress Controllers</a></li>
+    <li><a href="https://kubernetes.io/docs/concepts/services-networking/service/">Kubernetes 문서: Service</a></li>
+    <li><a href="https://kubernetes.io/blog/2025/11/11/ingress-nginx-retirement/">Ingress NGINX Retirement: What You Need to Know (Kubernetes 블로그, 2025-11-11)</a></li>
+    <li><a href="https://gateway-api.sigs.k8s.io/">Kubernetes Gateway API</a></li>
+    <li><a href="https://github.com/kubernetes-sigs/ingress2gateway">kubernetes-sigs/ingress2gateway</a></li>
+    <li><a href="/ingress-nginx-지원-종료-이후-gateway-api로의-마이그레이션-전략/">Ingress NGINX 지원 종료 이후, Gateway API로의 마이그레이션 전략</a> (이 블로그)</li>
+  </ul>
+</section>
+
+<script>
+{
+  const RULES=[
+    {host:'shop.example.com',type:'Prefix',path:'/api',svc:'api-svc',port:8080,key:'api'},
+    {host:'shop.example.com',type:'Prefix',path:'/',svc:'web-svc',port:80,key:'web'},
+    {host:'admin.example.com',type:'Prefix',path:'/',svc:'admin-svc',port:80,key:'admin'}
+  ];
+  const SVCS=[{key:'web',y:60,label:'shop.example.com /'},{key:'api',y:160,label:'shop.example.com /api'},{key:'admin',y:260,label:'admin.example.com /'}];
+  const PRESETS=[
+    ['shop.example.com','/',''],['shop.example.com','/products/42',''],['shop.example.com','/api/users',''],
+    ['shop.example.com','/apis','함정'],['shop.example.com','/API/users','함정'],
+    ['admin.example.com','/dashboard',''],['blog.example.com','/','규칙 없음']
+  ];
+  const $=s=>document.querySelector(s);
+  const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const seg=p=>p.split('/').filter(Boolean);
+  const norm=p=>{p=(p||'').trim().replace(/[?#].*$/,'');return p.charAt(0)==='/'?p:'/'+p;};
+
+  $('#svcs').innerHTML=SVCS.map(s=>{
+    const c=s.y+25,name=RULES.find(r=>r.key===s.key).svc;
+    return `<rect id="n-${s.key}" x="545" y="${s.y}" width="140" height="50" rx="8" class="node"/>
+      <text x="615" y="${s.y+21}" class="t1" text-anchor="middle">${name}</text>
+      <text x="615" y="${s.y+39}" class="t3" text-anchor="middle">${s.label}</text>
+      <path d="M685 ${c} H703" class="edge"/>
+      <rect id="p-${s.key}" x="705" y="${c-20}" width="98" height="40" rx="6" class="podgrp"/>
+      <rect x="712" y="${c-12}" width="40" height="24" rx="4" class="pod"/><text x="732" y="${c+4}" class="t3" text-anchor="middle">Pod</text>
+      <rect x="757" y="${c-12}" width="40" height="24" rx="4" class="pod"/><text x="777" y="${c+4}" class="t3" text-anchor="middle">Pod</text>`;
+  }).join('');
+
+  const match=(r,p)=>{
+    if(r.type==='Exact')return r.path===p;
+    const a=seg(r.path),b=seg(p);
+    return a.length<=b.length&&a.every((x,i)=>x===b[i]);
+  };
+  const whyNot=(r,p)=>{
+    if(r.type==='Exact')return '정확히 같지 않다';
+    const a=seg(r.path),b=seg(p);
+    for(let i=0;i<a.length;i++){
+      if(i>=b.length)return '요청 경로가 규칙보다 짧다';
+      if(a[i]!==b[i]){
+        if(a[i].toLowerCase()===b[i].toLowerCase())return `<code>${esc(b[i])}</code> ≠ <code>${esc(a[i])}</code>, 대소문자를 구분한다`;
+        if(b[i].startsWith(a[i]))return `글자로는 <code>${esc(a[i])}</code>로 시작하지만 조각은 <code>${esc(b[i])}</code>라 다르다`;
+        return `조각 <code>${esc(b[i])}</code> ≠ <code>${esc(a[i])}</code>`;
+      }
+    }
+    return '';
+  };
+
+  const chips=$('#chips');
+  chips.innerHTML=PRESETS.map((p,i)=>`<button type="button" class="chip" data-i="${i}" title="https://${p[0]}${esc(p[1])}">${p[0].split('.')[0]}${esc(p[1])}${p[2]?`<i>${p[2]}</i>`:''}</button>`).join('');
+  chips.addEventListener('click',e=>{
+    const b=e.target.closest('.chip');if(!b)return;
+    const p=PRESETS[+b.dataset.i];$('#host').value=p[0];$('#path').value=p[1];run();
+  });
+  const setOn=(id,on)=>{const el=document.getElementById(id);if(el)el.classList.toggle('on',on);};
+
+  function run(){
+    const host=$('#host').value,path=norm($('#path').value);
+    const rows=RULES.map(r=>({r,same:r.host===host,ok:r.host===host&&match(r,path)}));
+    const cands=rows.filter(x=>x.ok).sort((x,y)=>(y.r.path.length-x.r.path.length)||(x.r.type===y.r.type?0:x.r.type==='Exact'?-1:1));
+    const win=cands[0]||null;
+
+    $('#result').innerHTML=win
+      ?`<div class="big ok">→ ${win.r.svc}:${win.r.port}</div><div class="muted small">${win.r.svc} 뒤의 Pod로 전달된다</div>`
+      :`<div class="big err">→ 404</div><div class="muted small">일치하는 규칙이 없다</div>`;
+
+    const hostRows=rows.filter(x=>x.same),steps=[];
+    if(!hostRows.length){
+      steps.push(`<b>호스트 확인</b>: <code>${esc(host)}</code>을 다루는 규칙이 없다.`);
+      steps.push('<b>결과</b>: <code>defaultBackend</code>도 없으므로 Controller의 기본 응답(보통 404)이 나간다.');
+    }else{
+      steps.push(`<b>호스트 확인</b>: <code>${esc(host)}</code> 규칙 ${hostRows.length}개가 후보다.`);
+      const parts=seg(path);
+      const li=hostRows.map(x=>{
+        const head=`<code>${x.r.path}</code> (${x.r.type}) → `;
+        return x.ok
+          ?`<li>${head}<span class="ok">일치</span>${x.r.path==='/'?', <code>/</code>는 모든 경로의 앞부분':''}</li>`
+          :`<li>${head}<span class="no">불일치</span>, ${whyNot(x.r,path)}</li>`;
+      }).join('');
+      steps.push(`<b>경로 비교</b>: <code>${esc(path)}</code>를 <code>/</code>로 나누면 [${parts.length?parts.map(esc).join(', '):'빈 목록'}]<ul>${li}</ul>`);
+      steps.push(win
+        ?(cands.length>1?`<b>우선순위</b>: 일치한 ${cands.length}개 중 가장 긴 <code>${win.r.path}</code>가 이긴다.`:'<b>선택</b>: 일치한 규칙이 하나뿐이라 그대로 간다.')
+        :'<b>결과</b>: 맞는 경로가 없어 기본 응답(보통 404)이 나간다.');
+    }
+    $('#why').innerHTML=steps.map(s=>`<li>${s}</li>`).join('');
+
+    $('#rules').innerHTML=rows.map(x=>{
+      let st,cls='';
+      if(!x.same){st='다른 호스트';cls='dim';}
+      else if(x===win){st='<span class="ok">✓ 선택</span>';cls='pick';}
+      else if(x.ok){st='일치했지만 더 짧아 밀림';}
+      else{st='<span class="no">✗ 경로 불일치</span>';}
+      return `<tr class="${cls}"><td class="mono" data-l="host">${x.r.host}</td><td class="mono" data-l="pathType">${x.r.type}</td><td class="mono" data-l="path">${x.r.path}</td><td class="mono" data-l="backend">${x.r.svc}:${x.r.port}</td><td data-l="결과">${st}</td></tr>`;
+    }).join('');
+
+    ['e-cl','e-lc','n-client','n-lb','n-ctrl'].forEach(id=>setOn(id,true));
+    SVCS.forEach(s=>{const on=!!win&&win.r.key===s.key;['e-','n-','p-'].forEach(p=>setOn(p+s.key,on));});
+    $('#n404').classList.toggle('show',!win);
+    let url='https://'+host+path;
+    if(url.length>40)url=url.slice(0,39)+'…';
+    $('#reqUrl').textContent=url;
+    document.querySelectorAll('.chip').forEach(c=>{const p=PRESETS[+c.dataset.i];c.classList.toggle('active',p[0]===host&&p[1]===path);});
+  }
+  $('#host').addEventListener('change',run);
+  $('#path').addEventListener('input',run);
+  run();
+}
+</script>
+<script>
+{
+  const UC={
+    cip:{env:null,on:['u-api','u-pg','u-rd','u-e-pg','u-e-rd'],cap:'postgres와 redis는 api Pod만 부른다. 밖으로 열 필요가 없으니 ClusterIP다. web과 api도 Service 자체는 ClusterIP이고, 밖에서 오는 요청은 Ingress Controller가 대신 받아 넘긴다.'},
+    ing:{env:null,on:['u-br','u-e1','u-ctrl','u-web','u-api','u-e-br','u-e-e1','u-e-web','u-e-api'],cap:'브라우저의 HTTPS 요청은 입구 하나로 들어와 Ingress 규칙에 따라 /는 web, /api는 api로 나뉜다. web과 api를 각각 밖으로 열 필요가 없다.'},
+    lb:{env:'cloud',on:['u-iot','u-e2','u-mq','u-e-iot','u-e-e2'],cap:'MQTT는 HTTP가 아니어서 Ingress로 받을 수 없다. 브로커의 Service를 LoadBalancer로 만들어 외부 LB #2로 바로 받는다. Ingress Controller 자신도 LoadBalancer Service다.'},
+    np:{env:'prem',on:['u-e1','u-e2','u-ctrl','u-mq','u-e-e1','u-e-e2'],cap:'LB 구현체가 없는 온프레미스라면 LoadBalancer 대신 NodePort로 각 노드에 포트(30443, 31883)를 열고, 외부 L4 장비가 그 포트를 바라보게 한다. 나머지 구조는 그대로다.'}
+  };
+  const ENV={
+    cloud:{e1:['외부 LB #1','IP 1개'],e2:['외부 LB #2','IP 1개'],tag:'Service: LoadBalancer',s:['외부 입구 2개','Service 6개 중 밖으로 열린 건','Ingress Controller와 MQTT 브로커뿐']},
+    prem:{e1:['외부 L4 장비','노드IP:30443'],e2:['외부 L4 장비','노드IP:31883'],tag:'Service: NodePort',s:['노드 포트 2개','LB 대신 각 노드의 포트를 연다','30443 → Controller, 31883 → 브로커']}
+  };
+  let env='cloud',cur='ing';
+  const g=id=>document.getElementById(id);
+  const draw=()=>{
+    const e=ENV[env];
+    g('u-e1a').textContent=e.e1[0];g('u-e1b').textContent=e.e1[1];
+    g('u-e2a').textContent=e.e2[0];g('u-e2b').textContent=e.e2[1];
+    g('u-ctag').textContent=e.tag;g('u-mtag').textContent=e.tag;
+    g('u-s1').textContent=e.s[0];g('u-s2').textContent=e.s[1];g('u-s3').textContent=e.s[2];
+    g('ucSvg').querySelectorAll('.on').forEach(el=>el.classList.remove('on'));
+    UC[cur].on.forEach(id=>g(id).classList.add('on'));
+    g('ucCap').textContent=UC[cur].cap;
+    [['envCloud','cloud'],['envPrem','prem']].forEach(([id,v])=>{g(id).classList.toggle('on',env===v);g(id).setAttribute('aria-pressed',env===v);});
+    document.querySelectorAll('.uc').forEach(b=>{const on=b.dataset.k===cur;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);});
+  };
+  g('ucs').addEventListener('click',ev=>{const b=ev.target.closest('.uc');if(!b)return;cur=b.dataset.k;if(UC[cur].env)env=UC[cur].env;draw();});
+  g('envCloud').addEventListener('click',()=>{env='cloud';if(cur==='np')cur='ing';draw();});
+  g('envPrem').addEventListener('click',()=>{env='prem';if(cur==='lb')cur='np';draw();});
+  draw();
+}
+</script>
+
+</body>
+</html>
