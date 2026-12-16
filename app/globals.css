@@ -637,8 +637,8 @@ pre[class*="language-"] {
 
 /* ----- 넓게 읽기 (글 페이지 목차 접기) -----
    lib/reading-mode.ts 가 <html data-reading="wide"> 를 단다. 목차가 옆에 나오는 xl(1280px) 이상에서만
-   목차를 접고 본문 칸(1200px)을 다 쓴다. 문단 계열은 --reading-prose-width 로 가운데에 묶고,
-   표·코드·그림·임베드는 칸 끝까지 넓힌다. blog.html 안쪽 문단은 blog-html-embed.tsx 가 같은 폭으로 묶는다. */
+   목차를 접고 본문 칸(1200px)을 다 쓴다. 문단 계열은 --reading-prose-width 로 폭만 묶고
+   왼쪽 끝은 평소와 같게 둔다(접어도 글의 시작선이 옮겨 가지 않게). 표·코드·그림·임베드는 칸 끝까지 넓힌다. blog.html 안쪽 문단은 blog-html-embed.tsx 가 같은 폭으로 묶는다. */
 :root {
   --reading-prose-width: 900px;
 }
@@ -661,11 +661,9 @@ pre[class*="language-"] {
     max-width: none;
   }
 
-  /* 문단·제목·목록·인용·접기 블록: 900px 가운데 */
+  /* 문단·제목·목록·인용·접기 블록: 900px, 왼쪽 맞춤 (가로 여백은 평소 규칙 그대로) */
   html[data-reading='wide'] .article-layout--toc .prose > * {
     max-width: var(--reading-prose-width);
-    margin-left: auto;
-    margin-right: auto;
   }
 
   /* 그림·임베드: 칸 끝까지 */

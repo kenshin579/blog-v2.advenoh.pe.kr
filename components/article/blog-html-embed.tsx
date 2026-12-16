@@ -128,9 +128,9 @@ const READING_STYLE_ID = 'blog-html-parent-reading';
 
 /**
  * 넓게 읽기에서 iframe 은 칸 끝(1200px)까지 넓어진다. 그림·표는 그 폭을 쓰고,
- * 문단 계열만 바깥 본문과 같은 폭(--reading-prose-width)으로 가운데에 묶는다.
+ * 문단 계열만 바깥 본문과 같은 폭(--reading-prose-width)으로 묶는다. 바깥 본문처럼 왼쪽에 맞추고 가로 여백은 blog.html 규칙을 그대로 둔다.
  * blog.html 은 body > section > 문단 구조로 쓰므로 그 깊이까지만 잡는다.
- * (격자·카드 안의 p 에 auto 여백을 주면 flex/grid 배치가 깨진다)
+ * (격자·카드 안의 p 는 카드 폭을 따라야 하므로 건드리지 않는다)
  */
 function injectReadingStyle(doc: Document) {
   if (doc.getElementById(READING_STYLE_ID)) return;
@@ -142,8 +142,6 @@ function injectReadingStyle(doc: Document) {
     `:root[data-reading="wide"] body > section > ${text},`,
     ':root[data-reading="wide"] body > section > .eyebrow {',
     '  max-width: var(--reading-prose-width, 900px);',
-    '  margin-left: auto;',
-    '  margin-right: auto;',
     '}',
   ].join('\n');
   // blog.html 자체 스타일 뒤에 둬서 같은 우선순위면 이쪽이 이기게 한다

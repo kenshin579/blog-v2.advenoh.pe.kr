@@ -117,7 +117,7 @@ npm run copy:assets         # 글 폴더의 이미지·슬라이드를 public/ �
 - Tailwind CSS + shadcn/ui ("new-york" 스타일, `components.json`)
 - `next-themes`로 라이트/다크 모드
 - 반응형 디자인 (모바일 우선). 헤더 데스크톱 분기점은 `lg`(1024px)
-- **넓게 읽기**: 글 페이지 목차 카드의 접기 버튼을 누르면 목차가 접히고 본문 칸이 1200px까지 넓어진다(`xl` 이상, 목차가 있는 글만). 문단 계열은 900px(`--reading-prose-width`) 가운데, 표·코드·그림·임베드는 칸 끝까지 쓴다. 상태는 `<html data-reading="wide">` 하나이고 localStorage(`reading-mode`)에 저장된다. 저장값은 `app/layout.tsx` `<head>` 인라인 스크립트가 첫 페인트 전에 달고, 폭 규칙은 `globals.css`의 "넓게 읽기" 절에 있다 (`lib/reading-mode.ts`, `components/article/reading-mode.tsx`)
+- **넓게 읽기**: 글 페이지 목차 카드의 접기 버튼을 누르면 목차가 접히고 본문 칸이 1200px까지 넓어진다(`xl` 이상, 목차가 있는 글만). 문단 계열은 900px(`--reading-prose-width`)로 폭만 묶고 왼쪽 끝은 평소 자리에 둔다(접어도 글의 시작선이 그대로다). 표·코드·그림·임베드는 칸 끝까지 쓴다. 상태는 `<html data-reading="wide">` 하나이고 localStorage(`reading-mode`)에 저장된다. 저장값은 `app/layout.tsx` `<head>` 인라인 스크립트가 첫 페인트 전에 달고, 폭 규칙은 `globals.css`의 "넓게 읽기" 절에 있다 (`lib/reading-mode.ts`, `components/article/reading-mode.tsx`)
 
 ## Content Management
 
@@ -195,7 +195,7 @@ Markdown content...
 `blog.html` 작성 규칙:
 - 제목·날짜·태그는 블로그 히어로 카드가 보여주므로 `blog.html`에 다시 넣지 않는다. 자체 목차 nav도 넣지 않는다
 - 본문 칼럼 폭(약 720px)에 맞춰 설계한다. 모바일에서는 iframe 폭이 화면 폭에 맞춰 줄어든다
-- **넓게 읽기에서는 iframe이 1200px까지 넓어진다.** 부모가 iframe에 `data-reading="wide"`와 문단 폭을 넘기고 스타일을 주입해, `body > section >` 바로 아래의 `p`·`h2`·`h3`·`h4`·`ul`·`ol`·`dl`·`blockquote`·`.eyebrow`만 900px 가운데로 묶는다. 그 밖의 그림·표·격자는 iframe 폭을 따라 넓어지므로 폭이 늘어도 깨지지 않게 유동 폭으로 만들고, 문단은 `section` 바로 아래에 둔다
+- **넓게 읽기에서는 iframe이 1200px까지 넓어진다.** 부모가 iframe에 `data-reading="wide"`와 문단 폭을 넘기고 스타일을 주입해, `body > section >` 바로 아래의 `p`·`h2`·`h3`·`h4`·`ul`·`ol`·`dl`·`blockquote`·`.eyebrow`만 900px로 묶는다(왼쪽 맞춤). 그 밖의 그림·표·격자는 iframe 폭을 따라 넓어지므로 폭이 늘어도 깨지지 않게 유동 폭으로 만들고, 문단은 `section` 바로 아래에 둔다
 - 테마 토큰은 `:root`(라이트)와 `:root[data-theme=dark]`(다크)에 정의하고, `html[data-framed]`일 때 배경을 투명하게 둔다
 - **`html`/`body`에 `height:100%`나 `vh` 단위를 쓰지 않는다.** 높이 자동 맞춤이 `<html>` 박스 높이를 읽는다
 - 표본: `contents/ai/superpowers에서-pstack으로-옮기기/`
