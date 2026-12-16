@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloudflare 도입과 홈랩 이전</title>
+<style>
+/* blog-v2 Bento 테마용 blog.html 뼈대. embed-blog-html 스킬이 복사해서 쓴다.
+   - 블로그 글 본문 칼럼(약 720px)에 iframe 으로 들어간다. 제목·날짜·태그는 블로그 히어로 카드가 보여준다
+   - id 가 붙은 h2/h3 만 블로그 목차에 오른다. 자체 목차 nav 는 두지 않는다
+   - 임베드되면 html[data-framed] 가 붙는다. 배경을 투명하게 둬서 글 배경이 비치게 한다
+   - html/body 에 height:100% 나 vh 단위를 쓰지 않는다 (높이 자동 맞춤이 <html> 박스 높이를 읽는다)
+   - 글꼴은 블로그가 --font-sans / --font-mono 로 넘겨준다. :root 에서 이 두 변수를 직접 정의하지 않는다 */
+
+/* ---------- 테마 토큰 (app/globals.css 의 --bento-* 값과 같다) ---------- */
+:root{
+  color-scheme:light;
+  --bg:#F2EFEA;--card:#FFFFFF;--ink:#0F0F0F;--dim:#6B6B6B;
+  --line:rgb(15 15 15/.10);--line-soft:rgb(15 15 15/.06);
+  --accent:#16A968;--accent-ink:#0B7A48;--accent-soft:#CDEFDD;
+  --butter:#F5E6A8;--rose:#F5D5CB;--sage:#D9E4D4;--lavender:#E0D5F0;
+  --code-bg:#0F0F0F;--code-ink:#E8E6E1;--inline-code:rgb(15 15 15/.06);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme=light]){
+    color-scheme:dark;
+    --bg:#161512;--card:#1F1D1A;--ink:#F4F1EA;--dim:#8C857A;
+    --line:rgb(244 241 234/.12);--line-soft:rgb(244 241 234/.07);
+    --accent:#16A968;--accent-ink:#5BD39A;--accent-soft:#164C31;
+    --butter:#4A4220;--rose:#4A2F2F;--sage:#3A4A3A;--lavender:#3A3050;
+    --code-bg:#0B0B0B;--code-ink:#E8E6E1;--inline-code:rgb(255 255 255/.10);
+  }
+}
+:root[data-theme=dark]{
+  color-scheme:dark;
+  --bg:#161512;--card:#1F1D1A;--ink:#F4F1EA;--dim:#8C857A;
+  --line:rgb(244 241 234/.12);--line-soft:rgb(244 241 234/.07);
+  --accent:#16A968;--accent-ink:#5BD39A;--accent-soft:#164C31;
+  --butter:#4A4220;--rose:#4A2F2F;--sage:#3A4A3A;--lavender:#3A3050;
+  --code-bg:#0B0B0B;--code-ink:#E8E6E1;--inline-code:rgb(255 255 255/.10);
+}
+
+/* ---------- 기본 (블로그 .prose-bento 와 같은 타이포그래피) ---------- */
+*{box-sizing:border-box;min-width:0}
+html{background:var(--bg)}
+html[data-framed]{background:transparent}
+body{
+  margin:0 auto;max-width:760px;padding:32px 16px 48px;
+  color:var(--ink);
+  font:17px/1.75 var(--font-sans,"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif);
+  -webkit-font-smoothing:antialiased;overflow-x:clip;
+}
+[data-framed] body{max-width:none;padding:0}
+
+h2,h3{margin:0;color:var(--ink)}
+h2{font-size:1.875rem;font-weight:900;letter-spacing:-.035em;line-height:1.25;margin:0 0 .75rem;text-wrap:balance}
+h3{font-size:1.125rem;font-weight:800;letter-spacing:-.02em;line-height:1.35;margin-bottom:6px}
+p{margin:0 0 1.25rem}
+b,strong{font-weight:700}
+a{color:var(--accent-ink);text-underline-offset:2px;text-decoration-thickness:1px}
+a:hover{text-decoration-thickness:2px}
+ul,ol{padding-left:1.5rem;margin:0 0 1.25rem}
+li{margin-bottom:.5rem}
+li::marker{color:var(--dim)}
+code{font-family:var(--font-mono,"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace);font-size:.875em;padding:.125em .375em;border-radius:4px;background:var(--inline-code);overflow-wrap:anywhere}
+pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 var(--font-mono,"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace)}
+pre code{padding:0;background:none;font-size:inherit}
+
+section+section{margin-top:3rem}
+.intro{color:var(--dim)}
+
+/* ---------- 자주 쓰는 블록 ---------- */
+/* 흰 카드 (블로그 bento-card) */
+.card{background:var(--card);border-radius:20px;padding:20px}
+/* 요점 상자 */
+.note{padding:14px 16px;background:var(--accent-soft);border-radius:14px;font-size:15px;line-height:1.65}
+/* 주의 상자 */
+.warn{padding:20px 22px;border-radius:20px;background:var(--rose)}
+/* 강조 상자 (블로그 인용구 색) */
+.hi{padding:20px 22px;border-radius:20px;background:var(--butter)}
+/* 코드·명령 블록 (블로그 코드블록과 같은 어두운 카드) */
+.code{padding:16px 18px;border-radius:20px;background:var(--code-bg);color:var(--code-ink)}
+/* 2칸 격자 */
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+/* 알약 버튼 (선택형 토글) */
+.pill{font:inherit;font-size:14px;font-weight:600;min-height:40px;padding:6px 16px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.pill:hover{border-color:var(--ink)}
+.pill[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--card)}
+.pill:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+
+/* 표 (블로그 GFM 표) */
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;margin-top:16px;font-size:15px;line-height:1.6}
+thead{border-bottom:2px solid var(--line)}
+th,td{text-align:left;vertical-align:top;padding:10px 10px 10px 0}
+th{font-weight:700;font-size:13px;color:var(--dim)}
+tbody tr{border-bottom:1px solid var(--line-soft)}
+
+.refs{font-size:14px;color:var(--dim)}
+.refs h2{font-size:1.25rem}
+
+/* ---------- 원본 컴포넌트 (cloudflare-homelab.html 에서 옮겨 토큰으로 바꿨다) ---------- */
+body{word-break:keep-all;overflow-wrap:break-word}
+.lead{font-size:18px}
+.small{font-size:14px;color:var(--dim);line-height:1.65}
+.src{font-size:13.5px;color:var(--dim);line-height:1.65;margin-top:14px}
+.sug{display:inline-block;font-size:12px;font-weight:700;padding:1px 9px;margin-left:6px;border-radius:999px;background:var(--lavender);color:var(--ink);vertical-align:3px;letter-spacing:0}
+.h3s{font-size:1.25rem;margin:2.25rem 0 .5rem}
+
+/* 핵심 수치 */
+.figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:8px 0 0}
+.figs div{background:var(--card);border-radius:20px;padding:16px 18px}
+.figs b{display:block;font-size:2rem;font-weight:900;line-height:1.1;letter-spacing:-.03em;white-space:nowrap}
+.figs span{display:block;margin-top:6px;font-size:14px;line-height:1.55;color:var(--dim)}
+
+/* 차선도 (스크립트가 그린다) */
+.fig{position:relative;min-height:300px;margin-top:28px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font-family:var(--font-sans,"Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo",system-ui,sans-serif)}
+.legend{display:grid;align-items:start;gap:8px 24px;margin:16px 0 0;padding:0;list-style:none;font-size:14.5px;line-height:1.6}
+.legend li{margin:0;padding:2px 0 2px 14px;border-left:3px solid var(--line)}
+.legend li.w{background:var(--butter);border-left:0;border-radius:14px;padding:10px 14px}
+@media (min-width:601px){.legend{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* 구조 그림 */
+figure.dia{margin:16px 0 12px}
+figure.dia .scroll{margin:0}
+figure.dia figcaption{font-size:14px;color:var(--dim);line-height:1.6;margin-top:8px}
+.dg{display:block;width:100%;min-width:640px;height:auto}
+.dg .b{fill:var(--card);stroke:var(--line);stroke-width:1}
+.dg .p{fill:var(--sage)}
+.dg .i{fill:var(--bg)}
+.dg .y{fill:var(--butter)}
+.dg .k{fill:var(--ink)}
+.dg .d{fill:none;stroke:var(--dim);stroke-width:1.5;stroke-dasharray:6 5}
+.dg .ln{stroke:var(--ink);stroke-width:1.6;fill:none}
+.dg .l2{stroke:var(--ink);stroke-width:2.5;fill:none}
+.dg .ah{fill:var(--ink)}
+.dg .t{font-size:14px;font-weight:700;fill:var(--ink)}
+.dg .s{font-size:12px;fill:var(--dim)}
+.dg .c{font-size:12.5px;fill:var(--ink)}
+.dg .w{font-size:12.5px;font-weight:700;fill:var(--ink)}
+.dg .ty{fill:var(--ink)}
+.dg .tk{fill:var(--card);font-weight:700}
+
+/* 표 */
+.scroll{margin:14px 0}
+table{font-size:14.5px}
+.sm{margin:4px 0 12px;font-size:15.5px}
+.sm li{margin-bottom:8px}
+
+/* 기능 지도 */
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+.cat{margin-top:24px}
+.cat h3{font-size:1rem;margin-bottom:10px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.cards .card{border-radius:16px;padding:14px 16px}
+.cards h4{margin:0 0 6px;font-size:16px;font-weight:800;letter-spacing:-.01em;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
+.cards p{margin:0;font-size:14.5px;line-height:1.6}
+.tag{font-size:12px;font-weight:700;padding:1px 9px;border-radius:999px;white-space:nowrap;background:var(--line-soft);color:var(--dim)}
+.tag.k{background:var(--ink);color:var(--card)}
+.tag.w{background:var(--butter);color:var(--ink)}
+.tag.a{background:var(--sage);color:var(--ink)}
+.free{font-size:13px;color:var(--dim);font-weight:500;white-space:nowrap}
+
+/* 얻는 것 · 도입 판단 카드 */
+.cols{display:grid;gap:12px;margin:8px 0}
+@media (min-width:601px){.cols{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.cols>div{background:var(--card);border-radius:20px;padding:18px 20px}
+.cols>div p{font-size:15.5px;line-height:1.7;margin:0}
+.fitc ul{margin:8px 0 0;padding-left:18px;font-size:15.5px}
+.fitc li{margin-bottom:8px}
+
+/* 크롤링 대비 유입 비율 */
+.bars{display:grid;grid-template-columns:max-content minmax(0,1fr) max-content;gap:10px 14px;align-items:center;margin:16px 0 10px;background:var(--card);border-radius:20px;padding:18px 20px}
+.bars .nm{font-weight:600;font-size:15px}
+.bars .tr{height:22px;background:var(--bg);border-radius:6px;position:relative;overflow:hidden}
+.bars .tr i{position:absolute;left:0;top:0;bottom:0;background:var(--ink);border-radius:6px}
+.bars .vl{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:700;font-size:15px}
+.axis{position:relative;height:20px;font-size:12.5px;color:var(--dim)}
+.axis span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.axis span:first-child{transform:none}
+.axis span:last-child{transform:translateX(-100%)}
+
+/* 막는 수단 사다리 */
+.ladder{list-style:none;margin:16px 0;padding:0}
+.ladder li{display:grid;grid-template-columns:72px minmax(0,1fr);gap:4px 18px;padding:16px 0;margin:0;border-top:1px solid var(--line)}
+.ladder .lv{font-size:13px;color:var(--dim);padding-top:3px}
+.ladder .lv i{display:block;height:6px;background:var(--ink);border-radius:3px;margin-top:6px}
+.ladder li.w{background:var(--butter);border-top-color:transparent;border-radius:16px;padding:16px 14px}
+.ladder li.w .lv{color:var(--ink)}
+.ladder li.w+li{border-top-color:transparent}
+.ladder p{margin:0;font-size:15px}
+.callout{margin:18px 0;font-size:15.5px}
+.callout p:last-child{margin-bottom:0}
+.case{margin:18px 0}
+.case p{font-size:15px}
+.case p:last-child{margin-bottom:0}
+.steps2{margin:14px 0}
+.steps2 li{margin-bottom:12px;padding-left:4px}
+.steps2 li b{display:block}
+pre.code{margin:14px 0;white-space:pre;overflow-x:auto;overflow-wrap:normal;font-size:13.5px}
+
+/* 이전 순서 */
+.track{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;margin:18px 0 6px}
+.track span{font-size:13px;text-align:center;padding:6px 0;border-radius:999px;border:1.5px dashed var(--line);color:var(--dim);white-space:nowrap}
+.track .ok{background:var(--accent-soft);border:1.5px solid transparent;color:var(--accent-ink);font-weight:700}
+.track .ok::after{content:" ✓"}
+.track .go{background:var(--butter);border:1.5px solid transparent;color:var(--ink);font-weight:700}
+.ms{list-style:none;margin:10px 0 18px;padding:0}
+.ms>li{display:grid;grid-template-columns:132px minmax(0,1fr);gap:4px 20px;padding:18px 0;margin:0;border-top:1px solid var(--line)}
+.ms .mk b{display:block;font-size:1.5rem;font-weight:900;line-height:1.1;letter-spacing:-.02em}
+.st{display:inline-block;margin-top:8px;font-size:12.5px;font-weight:600;padding:1px 9px;border-radius:999px;background:var(--line-soft);color:var(--dim);white-space:nowrap}
+.st.ok{background:var(--accent-soft);color:var(--accent-ink)}
+.st.go{background:var(--butter);color:var(--ink);font-weight:700}
+.ms p{font-size:15px;margin-bottom:10px}
+.ms p.ml{font-size:14px;color:var(--dim);margin-bottom:4px}
+.ml b{color:var(--ink);margin-right:8px}
+.ms .sm{font-size:15px}
+
+/* 용어 · 참고 */
+dl.gl{display:grid;gap:0 28px;margin:12px 0}
+@media (min-width:601px){dl.gl{grid-template-columns:repeat(2,minmax(0,1fr))}}
+dl.gl div{padding:10px 0;border-bottom:1px solid var(--line-soft)}
+dl.gl dt{font-weight:700}
+dl.gl dd{margin:2px 0 0;font-size:14.5px;line-height:1.6;color:var(--dim)}
+.reflist{font-size:14px;padding-left:1.2em;margin-top:8px}
+@media (min-width:601px){.reflist{columns:2;column-gap:32px}}
+.reflist li{break-inside:avoid;margin-bottom:6px;overflow-wrap:anywhere}
+
+@media (max-width:600px){
+  h2{font-size:1.5rem}
+  .grid2{grid-template-columns:minmax(0,1fr)}
+  .figs b{font-size:1.625rem}
+  table{font-size:13.5px}
+  th,td{padding:8px 6px 8px 0}
+  .stack thead{display:none}
+  .stack tr{display:grid;padding-block:10px}
+  .stack td{display:block;position:relative;padding:3px 0 3px 7.5em}
+  .stack td::before{content:attr(data-l);position:absolute;left:0;top:3px;width:7em;color:var(--dim)}
+  .stack td:first-child{padding-left:0;font-weight:700}
+  .stack td:first-child::before{display:none}
+  .ladder li{grid-template-columns:52px minmax(0,1fr);gap:4px 12px}
+  .ms>li{grid-template-columns:minmax(0,1fr)}
+  .track{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+</style>
+</head>
+<body>
+
+<section>
+<p class="lead">Cloudflare는 집 서버 앞에 세우는 관문이다. 공유기 포트를 닫은 채로 사이트를 열고(Tunnel), 관리 화면 앞에 로그인을 한 겹 두고(Access), 이름을 밝히고 오는 AI 크롤러는 무료 플랜 설정만으로 막을 수 있다.</p>
+<p>다만 브라우저로 위장한 크롤러까지 다 걸러 주지는 않는다(<a href="#ai">AI 크롤러</a>). 무료 플랜의 100MB 업로드, 125초 응답 대기 한도는 지금 운영 중인 앱과 바로 부딪혀서, 이 홈랩은 옮기기 전에 API부터 고치기로 했다.</p>
+<p class="small">집에 서버를 두고 여러 웹앱을 돌리는 개발자가 Cloudflare를 붙일 때 참고하도록 실제 홈랩을 사례로 정리했다. 지금은 Mac mini 한 대의 kind 클러스터, 목표는 Mac mini 두 대의 k3s이고, 진입은 둘 다 NGINX Gateway Fabric이다. Cloudflare 기능과 한도는 2026-12-06에 공식 문서로 확인했고, 진행 상황은 2026-12-16 기준이다. 기능 이름과 한도가 자주 바뀌니 적용 전에는 참고 링크를 다시 열어 본다.</p>
+<div class="figs">
+<div><b>0개</b><span>열어 둘 공유기 포트. Tunnel은 집에서 바깥으로만 연결한다</span></div>
+<div><b>50명</b><span>Zero Trust(Access) 무료 사용자 수</span></div>
+<div><b>100MB</b><span>Free·Pro 요청 본문 한도. 넘으면 413</span></div>
+<div><b>125초</b><span>원본 응답 대기 한도. 넘으면 524, Enterprise만 변경</span></div>
+</div>
+<div class="fig" id="lane" role="img" aria-label="요청 종류별로 Cloudflare 엣지의 DDoS, WAF, 봇·AI 정책, Access 단계 중 어디서 멈추는지 보여 주는 차선도"></div>
+<ul class="legend">
+<li><b>일반 방문자, 검색 엔진 봇</b>은 그대로 통과한다. 검색 봇은 Cloudflare가 신원을 확인한 검증된 봇(Verified bot)이다.</li>
+<li><b>이름 밝힌 AI 크롤러</b>(GPTBot, ClaudeBot 등)는 AI 크롤러 정책을 Block으로 두면 엣지에서 멈춘다.</li>
+<li><b>브라우저로 위장한 크롤러</b>는 일반 Chrome처럼 행세하고 IP를 바꾸면 일부만 잡힌다(점선).</li>
+<li><b>알려진 취약점 공격</b>은 무료 관리형 규칙(Free Managed Ruleset)이, <b>대량 트래픽</b>은 전 플랜 무제한 DDoS 방어가 막는다.</li>
+<li><b>로그인 전 관리 화면 요청</b>은 Access 인증 전까지 집 서버에 닿지 않는다.</li>
+<li class="w"><b>내 자동화 스크립트</b>(스킬·루틴의 API 호출)는 Bot Fight Mode를 켜면 챌린지를 받는다. 규칙으로 예외를 둘 수 없다(! 표시).</li>
+</ul>
+</section>
+
+<section>
+<h2 id="arch">입구는 공유기에서 Cloudflare 터널로, 서버는 한 대에서 두 대로 바뀐다</h2>
+<p>지금은 방문자가 집 공인 IP로 들어와 공유기 포트포워딩을 거쳐 Mac mini 한 대에 닿는다. 바뀐 뒤에는 집 안의 <code>cloudflared</code>가 Cloudflare로 먼저 연결을 열어 두고(아웃바운드, 포트 7844), 방문자 요청은 그 연결을 타고 들어온다. cloudflared는 터널마다 데이터센터 2곳에 연결 4개를 유지한다. 서버는 운영을 맡는 mini-m5와 개발 겸 보조인 mini-m1 두 대로 나눈다.</p>
+
+<h3 id="now" class="h3s">지금: 이전을 시작하기 전 (2026-12-05 조회)</h3>
+<figure class="dia">
+<div class="scroll"><svg class="dg" viewBox="0 0 880 300" role="img" aria-label="지금 구조: 방문자 요청이 Netlify DNS와 공유기 DDNS 주소를 거쳐 공유기 포트포워딩으로 mini-m1의 kind 클러스터 한 곳에 들어온다">
+<defs><marker id="ar1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+<rect class="b" x="8" y="40" width="104" height="64" rx="6"/>
+<text class="t" x="60" y="68" text-anchor="middle">방문자</text>
+<text class="s" x="60" y="87" text-anchor="middle">브라우저 · 스크립트</text>
+<rect class="b" x="136" y="40" width="124" height="64" rx="6"/>
+<text class="t" x="198" y="68" text-anchor="middle">Netlify DNS</text>
+<text class="s" x="198" y="87" text-anchor="middle">NS1 네임서버</text>
+<rect class="y" x="284" y="40" width="150" height="64" rx="6"/>
+<text class="t ty" x="359" y="68" text-anchor="middle">공유기 DDNS 주소</text>
+<text class="s ty" x="359" y="87" text-anchor="middle">서브도메인 CNAME 대상</text>
+<rect class="y" x="458" y="40" width="120" height="64" rx="6"/>
+<text class="t ty" x="518" y="68" text-anchor="middle">공유기</text>
+<text class="s ty" x="518" y="87" text-anchor="middle">80·443 포트포워딩</text>
+<line class="ln" x1="112" y1="72" x2="134" y2="72" marker-end="url(#ar1)"/>
+<line class="ln" x1="260" y1="72" x2="282" y2="72" marker-end="url(#ar1)"/>
+<line class="ln" x1="434" y1="72" x2="456" y2="72" marker-end="url(#ar1)"/>
+<line class="ln" x1="578" y1="72" x2="600" y2="72" marker-end="url(#ar1)"/>
+<text class="w" x="359" y="124" text-anchor="middle">집 공인 IP가 그대로 보임</text>
+<text class="w" x="518" y="124" text-anchor="middle">입구는 한 대뿐</text>
+<rect class="b" x="602" y="12" width="270" height="276" rx="8"/>
+<text class="t" x="618" y="35">mini-m1 · M1 16GB</text>
+<text class="s" x="618" y="53">개발과 운영을 한 대에서</text>
+<rect class="i" x="616" y="64" width="242" height="212" rx="6"/>
+<text class="t" x="630" y="85">Docker Desktop VM</text>
+<text class="s" x="630" y="102">8 CPU · 11.7GiB · kind 3노드</text>
+<rect class="b" x="628" y="114" width="218" height="44" rx="5"/>
+<text class="c" x="640" y="132" font-weight="700">control-plane</text>
+<text class="s" x="640" y="149">Gateway(NGF) hostPort 80 · 443</text>
+<rect class="b" x="628" y="166" width="105" height="34" rx="5"/>
+<text class="c" x="680" y="188" text-anchor="middle" font-weight="700">worker</text>
+<rect class="b" x="741" y="166" width="105" height="34" rx="5"/>
+<text class="c" x="793" y="188" text-anchor="middle" font-weight="700">worker2</text>
+<text class="s" x="630" y="226">앱 be/fe + 배치 · MySQL · Redis</text>
+<text class="s" x="630" y="244">MinIO · ChromaDB · OpenSearch</text>
+<text class="s" x="630" y="262">Prometheus · Grafana · ArgoCD</text>
+<rect class="b" x="128" y="180" width="140" height="64" rx="6"/>
+<text class="t" x="198" y="207" text-anchor="middle">Netlify 호스팅</text>
+<text class="s" x="198" y="226" text-anchor="middle">블로그 · 정적 사이트 8개</text>
+<line class="ln" x1="198" y1="104" x2="198" y2="178" marker-end="url(#ar1)"/>
+<text class="s" x="206" y="146">블로그 레코드</text>
+<rect class="b" x="458" y="180" width="120" height="64" rx="6"/>
+<text class="t" x="518" y="207" text-anchor="middle">Synology NAS</text>
+<text class="s" x="518" y="226" text-anchor="middle">NFS 백업 2.1/3.5T</text>
+<line class="d" x1="602" y1="212" x2="580" y2="212" marker-end="url(#ar1)"/>
+<text class="s" x="518" y="264" text-anchor="middle">매일 03:00~03:45 백업</text>
+</svg></div>
+<figcaption>서브도메인 요청은 모두 집 공유기를 거쳐 mini-m1 한 대로 들어온다. 블로그와 정적 사이트만 Netlify로 간다. 노란 칸이 바꾸려는 곳이다.</figcaption>
+</figure>
+<div class="scroll"><table>
+<thead><tr><th>항목</th><th>지금</th></tr></thead>
+<tbody>
+<tr><td><b>장비</b></td><td>mini-m1 (Apple M1, 16GB). Docker Desktop VM에 8 CPU · 11.7GiB를 준다</td></tr>
+<tr><td><b>클러스터</b></td><td>kind 3노드(control-plane + worker 2), Kubernetes v1.32.11, 198일째 가동</td></tr>
+<tr><td><b>메모리</b></td><td>노드 실사용 합계 약 7.5GiB. 파드 requests 7.9GiB (app 5.3 · logging 1.1 · monitoring 0.7 · gateway 0.3 · 기타)</td></tr>
+<tr><td><b>외부 진입</b></td><td>서브도메인 → 공유기 DDNS 주소 CNAME → 공유기 80·443 포트포워딩 → kind hostPort → NGINX Gateway Fabric → HTTPRoute</td></tr>
+<tr><td><b>인증서</b></td><td>cert-manager + Let's Encrypt HTTP-01. 인증서 1장에 호스트 16개</td></tr>
+<tr><td><b>DNS</b></td><td>Netlify DNS(NS1). 블로그와 정적 사이트 8개는 Netlify가 호스팅</td></tr>
+<tr><td><b>공개 호스트</b></td><td>앱 8개(inspire-me, moneyflow, ai-chatbot, studywithai, summora, crisis-radar, lightstick, nextscene), apptoolkit, minio, 관리 화면 4개(argocd, grafana, opensearch, minio-console)</td></tr>
+<tr><td><b>저장소</b></td><td>local-path PV 7개 + NFS 백업 PV 2개. 약 46GB, 대부분 MinIO</td></tr>
+<tr><td><b>kind 전용 설정</b></td><td>MySQL NodePort, hostPort 80·443, Terraform kind provider</td></tr>
+</tbody></table></div>
+<h3 id="pain" class="h3s">지금 구조에서 아쉬운 점</h3>
+<ul class="sm">
+<li><b>자원이 모자란다.</b> 개발과 운영이 메모리 16GB짜리 맥 한 대, 같은 Docker VM을 나눠 쓴다. Docker 이미지를 빌드할 때마다 파드가 자주 내려갔고, argocd-server는 166번 재시작된 기록이 있다.</li>
+<li><b>장비를 늘릴 수 없다.</b> kind는 노드를 Docker 컨테이너로 만들어 한 Docker 호스트에 띄운다. 지금 3노드도 모두 mini-m1의 Docker VM 안에 있어서, 맥을 한 대 더 들여도 이 클러스터에 노드로 붙일 수 없다. 공유기도 포트 하나를 내부 IP 하나로만 보내서, 노드가 늘어도 입구는 한 대고 호스트별로 나눠 보낼 수 없다. 장비 여러 대로 꾸리려면 <a href="#k3s">k3s</a> 같은 배포판으로 바꿔야 한다.</li>
+<li><b>원치 않는 요청을 거르려면 직접 만들어야 한다.</b> 직접 만든 사이트에 해외 방문자가 갑자기 늘었는데 머무는 시간이 거의 없다. AI 크롤러로 추정하지만 아직 확인하지 못했다. 지금은 모든 요청이 그대로 앱까지 와서, 봇 차단 · 요청 수 제한 · WAF 같은 규칙을 모두 직접 개발하고 운영해야 하는데 쉽지 않다. Cloudflare로 할 수 있는 일은 <a href="#ai">AI 크롤러</a> 절에 정리했다.</li>
+<li><b>공격을 집 회선이 그대로 받는다.</b> DNS를 조회하면 집 공인 IP가 나온다(IP가 바뀌면 공유기 DDNS에 기댄다). 공격을 거를 수 있는 곳이 집 안(공유기와 게이트웨이)뿐이라, DDoS 트래픽은 집 회선을 다 채운 뒤에야 걸러진다. 회선이 막히면 집 서버의 서비스가 모두 같이 멈춘다. argocd · grafana · opensearch · minio-console 같은 관리 화면도 인터넷에 열려 있고, 각자 로그인 화면 하나가 막고 있다.</li>
+</ul>
+
+<h3 id="target" class="h3s">목표: Cloudflare 뒤, Mac mini 두 대의 k3s</h3>
+<figure class="dia">
+<div class="scroll"><svg class="dg" viewBox="0 0 880 360" role="img" aria-label="목표 구조: 블로그와 정적 사이트는 Cloudflare 엣지의 Workers가 바로 응답하고, 엣지 아래 집 LAN에 mini-m5 k3s server와 mini-m1 k3s agent가 있고, 각 노드의 cloudflared가 바깥으로만 연결한다">
+<defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+<rect class="b" x="8" y="28" width="104" height="64" rx="6"/>
+<text class="t" x="60" y="56" text-anchor="middle">방문자</text>
+<text class="s" x="60" y="75" text-anchor="middle">브라우저 · 스크립트</text>
+<line class="ln" x1="112" y1="60" x2="134" y2="60" marker-end="url(#ar2)"/>
+<rect class="p" x="136" y="8" width="736" height="104" rx="8"/>
+<text class="t" x="152" y="32">Cloudflare 엣지 (무료 플랜)</text>
+<rect class="b" x="152" y="46" width="52" height="28" rx="14"/><text class="c" x="178" y="64" text-anchor="middle">DNS</text>
+<rect class="b" x="212" y="46" width="104" height="28" rx="14"/><text class="c" x="264" y="64" text-anchor="middle">Access 로그인</text>
+<rect class="b" x="324" y="46" width="92" height="28" rx="14"/><text class="c" x="370" y="64" text-anchor="middle">WAF · DDoS</text>
+<rect class="b" x="424" y="46" width="50" height="28" rx="14"/><text class="c" x="449" y="64" text-anchor="middle">캐시</text>
+<rect class="b" x="482" y="46" width="86" height="28" rx="14"/><text class="c" x="525" y="64" text-anchor="middle">엣지 인증서</text>
+<rect class="k" x="576" y="46" width="94" height="28" rx="14"/><text class="c tk" x="623" y="64" text-anchor="middle">Tunnel 입구</text>
+<rect class="b" x="678" y="46" width="146" height="28" rx="14"/><text class="c" x="751" y="64" text-anchor="middle">Workers · 정적 사이트</text>
+<text class="s" x="152" y="99">블로그 · 정적 사이트 8개는 집까지 오지 않고 Workers가 엣지에서 바로 응답한다 (M1b)</text>
+<rect class="d" x="136" y="140" width="736" height="212" rx="8"/>
+<text class="t" x="152" y="163">집 LAN · 공유기 포트포워딩 없음</text>
+<rect class="b" x="152" y="176" width="350" height="164" rx="8"/>
+<text class="t" x="168" y="198">mini-m5 · 주 서버</text>
+<text class="s" x="168" y="216">Lima VM (Ubuntu) · k3s server</text>
+<rect class="i" x="168" y="228" width="154" height="24" rx="5"/><text class="c" x="245" y="245" text-anchor="middle">Gateway (NGF)</text>
+<rect class="i" x="168" y="258" width="154" height="24" rx="5"/><text class="c" x="245" y="275" text-anchor="middle">ArgoCD · Sealed Secrets</text>
+<rect class="i" x="168" y="288" width="154" height="24" rx="5"/><text class="c" x="245" y="305" text-anchor="middle">앱 be/fe · 배치</text>
+<rect class="k" x="330" y="228" width="162" height="24" rx="5"/><text class="c tk" x="411" y="245" text-anchor="middle">cloudflared ①</text>
+<rect class="i" x="330" y="258" width="162" height="24" rx="5"/><text class="c" x="411" y="275" text-anchor="middle">MySQL · Redis · MinIO</text>
+<rect class="i" x="330" y="288" width="162" height="24" rx="5"/><text class="c" x="411" y="305" text-anchor="middle">OpenSearch · Prometheus</text>
+<text class="s" x="168" y="331">상태를 가진 서비스는 이 노드에 고정</text>
+<rect class="b" x="514" y="176" width="210" height="164" rx="8"/>
+<text class="t" x="530" y="198">mini-m1 · 개발 + 보조</text>
+<text class="s" x="530" y="216">Lima VM · k3s agent</text>
+<rect class="k" x="530" y="228" width="178" height="24" rx="5"/><text class="c tk" x="619" y="245" text-anchor="middle">cloudflared ②</text>
+<rect class="i" x="530" y="258" width="178" height="24" rx="5"/><text class="c" x="619" y="275" text-anchor="middle">앱 복제본 (stateless)</text>
+<rect class="d" x="530" y="296" width="178" height="30" rx="5"/><text class="s" x="619" y="315" text-anchor="middle">Docker Desktop (개발 전용)</text>
+<rect class="b" x="736" y="176" width="124" height="164" rx="8"/>
+<text class="t" x="752" y="198">Synology NAS</text>
+<text class="s" x="752" y="216">NFS 백업</text>
+<line class="l2" x1="446" y1="228" x2="446" y2="116" marker-end="url(#ar2)"/>
+<line class="l2" x1="690" y1="228" x2="690" y2="116" marker-end="url(#ar2)"/>
+<text class="w" x="464" y="133">밖으로 나가는 연결만</text>
+</svg></div>
+<figcaption>들어오는 포트가 없다. 두 노드의 cloudflared가 각자 Cloudflare로 연결을 열어 두고, 요청은 살아 있는 쪽으로 들어온다. 두 VM은 브리지 네트워크로 공유기에서 LAN IP를 받아 서로 붙는다.</figcaption>
+</figure>
+
+<h3 id="diff" class="h3s">무엇이 달라지나</h3>
+<div class="scroll"><table class="stack">
+<thead><tr><th>지금</th><th>바뀐 뒤</th><th>쓰는 기능</th></tr></thead>
+<tbody>
+<tr><td data-l="지금">공유기 80·443 개방, 집 IP 공개</td><td data-l="바뀐 뒤">포트를 전부 닫는다. 클러스터 안 cloudflared가 Cloudflare 쪽으로 나가는 연결을 열고, 요청은 그 연결로 들어온다. DNS에는 Cloudflare IP만 남는다. 단 과거 DNS 기록에는 집 IP가 남아 있을 수 있다</td><td data-l="쓰는 기능">Tunnel</td></tr>
+<tr><td data-l="지금">입구가 한 대</td><td data-l="바뀐 뒤">노드마다 cloudflared를 하나씩 두면 한 대가 꺼져도 다른 쪽으로 들어온다. 2노드 구성의 이득이 여기서 생긴다</td><td data-l="쓰는 기능">Tunnel 복제본</td></tr>
+<tr><td data-l="지금">관리 화면 4개 공개</td><td data-l="바뀐 뒤">앞단에서 이메일 일회용 코드로 본인만 통과시킨다. 로그인 유지 1주, 각 화면의 로그인은 그대로 둔다</td><td data-l="쓰는 기능">Access</td></tr>
+<tr><td data-l="지금">HTTP-01 발급과 self-check 우회 rewrite</td><td data-l="바뀐 뒤">방문자가 보는 인증서는 Cloudflare가 90일 주기로 자동 발급한다. 클러스터 안 인증서는 cert-manager DNS-01(Cloudflare API 토큰)로 받는다. 12/13에 바꿨다</td><td data-l="쓰는 기능">Universal SSL, DNS-01</td></tr>
+<tr><td data-l="지금">정적 파일도 집 회선으로</td><td data-l="바뀐 뒤"><code>/_next/static/*</code>, MinIO 이미지 같은 파일은 엣지에서 캐시한다</td><td data-l="쓰는 기능">Cache Rules</td></tr>
+<tr><td data-l="지금">Netlify 관리 화면에서 손으로 설정</td><td data-l="바뀐 뒤">설정을 YAML로 한다. Cloudflare API를 쓰는 external-dns가 charts 저장소의 HTTPRoute·DNSEndpoint YAML을 보고 DNS 레코드를 만들고, 터널 경로는 cloudflared ConfigMap에 둔다. 바꾼 내역은 PR로 남고 ArgoCD가 배포한다. Access 설정도 API로 한다</td><td data-l="쓰는 기능">Cloudflare API, external-dns, ArgoCD</td></tr>
+</tbody></table></div>
+<p class="src">출처: <a href="https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/">Cloudflare Tunnel</a> · <a href="https://developers.cloudflare.com/tunnel/concepts/routing/">Tunnel 라우팅</a> · <a href="https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/deployment-guides/kubernetes/">Kubernetes 배포 가이드 (7844)</a> · <a href="https://developers.cloudflare.com/ssl/reference/certificate-validity-periods/">인증서 유효 기간</a> · <a href="https://developers.cloudflare.com/dns/manage-dns-records/troubleshooting/exposed-ip-address/">원본 IP 노출</a></p>
+</section>
+
+<section>
+<h2 id="map">기능은 스무 개가 넘지만, 지금 당장 쓸 것은 열두 개다</h2>
+<p>Cloudflare 기능은 크게 앞단 네트워크, 보안·봇, Zero Trust, 개발자 플랫폼으로 나뉜다. 아래 표시는 지금 charts 환경 기준이다. <b>핵심</b>은 도입하면 바로 켤 것, <b>주의</b>는 켜면 내 자동화가 깨질 수 있는 것, <b>자동</b>은 따로 할 일이 없는 것이다.</p>
+<div class="chips" role="group" aria-label="기능 필터">
+<button type="button" class="pill" id="f-all" data-f="all" aria-pressed="true">전체</button>
+<button type="button" class="pill" id="f-k" data-f="k" aria-pressed="false">핵심만</button>
+<button type="button" class="pill" id="f-w" data-f="w" aria-pressed="false">주의·자동</button>
+</div>
+<div id="cats"></div>
+<p class="src">출처: <a href="https://www.cloudflare.com/plans/">플랜 페이지</a> · <a href="https://developers.cloudflare.com/dns/proxy-status/">Proxy status</a> · <a href="https://developers.cloudflare.com/cache/concepts/default-cache-behavior/">기본 캐시 동작</a> · <a href="https://developers.cloudflare.com/waf/custom-rules/">WAF 커스텀 규칙</a> · <a href="https://developers.cloudflare.com/waf/rate-limiting-rules/">Rate limiting</a> · <a href="https://developers.cloudflare.com/ai-crawl-control/">AI Crawl Control</a> · <a href="https://developers.cloudflare.com/cloudflare-one/account-limits/">Zero Trust 계정 한도</a> · <a href="https://developers.cloudflare.com/workers/platform/pricing/">Workers 요금</a> · <a href="https://developers.cloudflare.com/r2/pricing/">R2 요금</a> · <a href="https://www.cloudflare.com/tld-policies/">Registrar TLD 목록</a></p>
+</section>
+
+<section>
+<h2 id="gain">가장 큰 이득은 집을 숨기는 것이고, 옮길 때는 앱 하나씩 넘기고 되돌릴 수 있다</h2>
+<div class="cols c3">
+<div><h3>집 IP를 숨기고 포트를 닫는다</h3><p>M2 전에는 앱 호스트가 공유기 DDNS 주소를 CNAME으로 가리켜서 DNS만 조회해도 집 공인 IP가 나왔다. Tunnel로 옮기면 DNS에는 Cloudflare IP만 남고 공유기 포트포워딩을 닫을 수 있다. 공인 IP가 바뀌어도 상관없으니 DDNS도 필요 없어진다.</p></div>
+<div><h3>앱 하나씩 넘기고, 같은 방법으로 되돌린다</h3><p>프록시 레코드는 방문자에게 늘 Cloudflare IP를 준다. 레코드가 가리키는 터널을 A(kind)에서 B(k3s)로 바꿔도 방문자가 받는 DNS 답은 Cloudflare IP 그대로라, 방문자 쪽 DNS 캐시가 풀리기를 기다릴 필요가 없다(추론). 공유기 포워딩 대상을 바꾸면 모든 앱이 한꺼번에 넘어가는 것과 다르다. 이 홈랩이 Cloudflare를 k3s보다 먼저 붙이는 이유다.</p></div>
+<div><h3>관리 화면 앞에 로그인을 한 겹 둔다</h3><p>M2 전에는 argocd, grafana, opensearch, minio-console이 공개 호스트로 열려 있었다. 각자 로그인은 있지만 로그인 페이지까지는 누구나 닿았다. Access는 원본 앞에서 먼저 인증하고 50명까지 무료다. 이 홈랩은 이메일 일회용 코드, 허용 이메일 1개, 로그인 유지 1주로 정했다.</p></div>
+<div><h3>AI 크롤러를 보고, 고르고, 막는다</h3><p>지금 NGINX 로그에는 IP만 있고 국가나 ASN, 크롤러 이름이 없다. Security Analytics는 트래픽을 국가·ASN·IP로 걸러 31일치를 보여 주고, AI Crawl Control은 크롤러별 요청 수와 robots.txt 위반을 보여 준다. 막연한 느낌을 숫자로 확인할 수 있다.</p></div>
+<div><h3>공격 트래픽은 엣지에서 끝난다</h3><p>L3~L7 DDoS 방어가 전 플랜에서 사용량 제한 없이 켜져 있고, 무료 관리형 규칙이 널리 악용되는 취약점 공격을 막는다. 막힌 요청은 집 회선과 서버 자원을 쓰지 않는다.</p></div>
+<div><h3>0원에서 시작한다</h3><p>위 기능은 전부 Free 플랜에 들어 있다. 다만 업로드 한도와 응답 대기 한도는 Pro($20/월, 연간 결제)로 올려도 그대로다. 유료 전환은 봇 규칙 예외처럼 필요한 기능이 생길 때 본다.</p></div>
+</div>
+<p class="src">출처: <a href="https://developers.cloudflare.com/dns/proxy-status/">Proxy status</a> · <a href="https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/">Access 자체 호스팅 앱</a> · <a href="https://www.cloudflare.com/plans/zero-trust-services/">Zero Trust 플랜</a> · <a href="https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/">One-time PIN</a> · <a href="https://developers.cloudflare.com/waf/analytics/security-analytics/">Security Analytics</a> · <a href="https://developers.cloudflare.com/ddos-protection/">DDoS 방어</a> · <a href="https://developers.cloudflare.com/waf/managed-rules/">관리형 규칙</a></p>
+</section>
+
+<section>
+<h2 id="ai">이름을 밝히는 AI 크롤러는 거의 알아서 막힌다. 숨는 크롤러는 일부만 잡힌다</h2>
+<p class="lead">"Cloudflare를 붙이면 AI 크롤링도 알아서 막아 주지 않을까"는 반은 맞다. 자기 이름(User-Agent)을 밝히고 오는 크롤러는 설정 몇 개로 엣지에서 막힌다. 일반 브라우저처럼 위장하고 IP를 바꿔 가며 오는 크롤러는 무료 플랜에서 일부만 잡힌다.</p>
+
+<h3 id="ratio" class="h3s">AI 크롤러는 긁어 간 양에 비해 돌려주는 방문자가 아주 적다</h3>
+<p class="small">크롤링 요청 수 ÷ 그 회사 서비스에서 넘어온 방문 수. 2025년 7월 Cloudflare Radar 집계, 로그 눈금.</p>
+<div class="bars" id="bars"></div>
+<p class="small">같은 글에 따르면 지난 12개월 AI 크롤링의 목적은 학습 80%, 검색 18%, 사용자 요청 처리 2%였다. 2025년 전체로는 AI 봇이 HTML 요청의 4.2%를 차지했다(Googlebot 혼자 4.5%).</p>
+
+<h3 id="ladder" class="h3s">막는 수단은 "부탁"에서 "강제"까지 여러 단계다</h3>
+<ol class="ladder">
+<li><div class="lv">부탁<i style="width:15%"></i></div><div><h3>robots.txt와 Content Signals</h3><p>Managed robots.txt를 켜면 Cloudflare가 robots.txt 앞에 <code>Content-signal: search=yes, ai-train=no</code> 같은 선언과 GPTBot·ClaudeBot·CCBot 등의 <code>Disallow: /</code>를 붙여 준다. 무료. 지킬지는 크롤러 마음이다.</p></div></li>
+<li><div class="lv">엣지 차단<i style="width:45%"></i></div><div><h3>AI 크롤러·에이전트 정책</h3><p>2026년 7월부터 예전 "Block AI bots" 토글이 Search, Agent, Training 세 가지 행동별 정책으로 바뀌었다. 각각 Block, Block on pages with ads, Allow를 고르고, Training에는 robots.txt로 거절하는 Disallow도 있다. 검증된 봇과 그와 일치하는 미검증 봇에 적용된다. 무료. 새 도메인의 기본값은 셋 다 Allow다.</p></div></li>
+<li><div class="lv">관찰·선별<i style="width:45%"></i></div><div><h3>AI Crawl Control</h3><p>크롤러별 요청 수, robots.txt 위반, 전송량을 보여 주고 크롤러마다 허용·차단을 고른다. 무료 플랜은 최근 24시간만 보이고 User-Agent 문자열로만 식별한다. 차단하면 WAF 커스텀 규칙 하나가 생기므로 무료 5개 중 1개를 쓴다. 유입(referral) 통계와 403·402 응답 지정은 유료.</p></div></li>
+<li><div class="lv">미끼<i style="width:30%"></i></div><div><h3>AI Labyrinth</h3><p>페이지에 보이지 않는 nofollow 링크를 넣고, 그 링크를 따라오는 크롤러를 AI가 만든 미끼 페이지로 보낸다. 무료, 직접 켜야 한다. 요청을 막거나 챌린지를 거는 기능은 아니다.</p></div></li>
+<li><div class="lv">조건 차단<i style="width:65%"></i></div><div><h3>WAF 커스텀 규칙</h3><p>이름을 숨겨도 국가(<code>ip.src.country</code>), 호스트, 경로 조건으로 거를 수 있다. 무료는 규칙 5개, 정규식 불가, Log 액션 없음. Block, Managed Challenge, Skip 등을 건다. 비 Enterprise 플랜의 국가 차단은 이 규칙으로 하라고 문서가 권한다.</p></div></li>
+<li><div class="lv">속도 제한<i style="width:55%"></i></div><div><h3>Rate limiting</h3><p>무료는 규칙 1개, IP 기준 10초 창, 조건은 경로와 검증 봇 여부만 쓸 수 있다. 한 IP에서 몰아치는 수집을 늦추는 정도다.</p></div></li>
+<li class="w"><div class="lv">자동 차단<i style="width:75%"></i></div><div><h3>Bot Fight Mode</h3><p>클라우드 호스팅에서 오는 단순한 봇과 헤드리스 브라우저에 계산량이 큰 챌린지를 건다. 무료. 도메인 전체에 걸리고, WAF 커스텀 규칙의 Skip으로 예외를 둘 수 없다. 문서도 API·모바일 앱 트래픽에 챌린지를 걸 수 있다고 적고 있다. 내 스킬·루틴이 API를 부르는 환경에서는 끄고 시작하는 편이 안전하다.</p></div></li>
+<li><div class="lv">유료<i style="width:95%"></i></div><div><h3>Super Bot Fight Mode, Bot Management</h3><p>Pro는 "확실한 자동화" 트래픽을, Business는 "자동화 가능성 높음"까지 골라 막고 Skip 규칙으로 예외를 둘 수 있다. Enterprise Bot Management는 요청마다 1~99 봇 점수와 JA3/JA4 지문을 규칙에 쓴다.</p></div></li>
+</ol>
+
+<div class="hi callout"><p><b>Training을 Block으로 두면 Googlebot도 막힌다.</b> Googlebot, Bingbot, Applebot처럼 학습과 검색을 겸하는 크롤러에도 Training 정책이 적용된다. 검색 노출은 지키고 학습만 거절하려면 Disallow를 고른다. Disallow는 robots.txt로 거절하고, Bot Preference Sync가 켜져 있으면 학습 전용 크롤러는 엣지에서도 막는다.</p></div>
+
+<div class="card case">
+<h3>사례: 이름을 숨기는 크롤러 (2025년 8월)</h3>
+<p>Cloudflare는 Perplexity가 자기 크롤러(PerplexityBot, Perplexity-User)로 하루 2천만~2천5백만 건을 요청하고, 막히면 macOS용 Chrome으로 위장한 User-Agent로 하루 3백만~6백만 건을 더 보냈다고 발표했다. 공개된 IP 대역 밖의 IP를 쓰고 IP와 ASN을 바꿔 가며, robots.txt를 무시하거나 아예 읽지 않았다고 했다. Cloudflare는 Perplexity를 검증된 봇 목록에서 빼고 관리형 규칙에 탐지 로직을 추가했다.</p>
+<p>Perplexity는 해당 트래픽이 외부 서비스(BrowserBase) 것이라며 반박했다. 어느 쪽이든 이 사례가 보여 주는 점은 같다. robots.txt와 User-Agent 기반 차단은 상대가 정직할 때만 통한다. 무료 플랜의 AI Crawl Control도 User-Agent로 식별하니 이런 트래픽은 놓친다.</p>
+</div>
+
+<h3 class="h3s">처음 켤 설정<span class="sug">제안</span></h3>
+<ol class="steps2">
+<li><b>먼저 며칠 본다.</b> Security Analytics에서 국가·ASN별 요청을, AI Crawl Control에서 크롤러별 요청을 확인한다. 무료는 Log 액션이 없으니, 규칙을 켜기 전에 같은 조건으로 걸러 보고 영향을 가늠한다.</li>
+<li><b>AI 정책은 Training부터.</b> 검색 노출이 필요 없는 앱이면 Training을 Block, 필요하면 Disallow. Agent(사람 대신 실시간으로 읽는 에이전트)는 처음엔 Allow로 두고 관찰한다. Cloudflare도 Personal Agent는 Allow를 권한다.</li>
+<li><b>국가 조건 규칙 하나.</b> 해외 요청에 Managed Challenge를 걸되, 검증된 봇과 API 경로, 자동화가 부르는 호스트는 뺀다. 챌린지는 HTML로 응답하므로 API 클라이언트는 통과하지 못한다.</li>
+<li><b>Bot Fight Mode는 끈 채로 시작.</b> apptoolkit·summora·studywithai API를 클라우드 루틴이 부르는 한, 예외를 둘 수 없는 기능은 켜지 않는다.</li>
+<li><b>Browser Integrity Check도 확인.</b> 기본으로 켜져 있고, User-Agent가 없거나 흔치 않은 요청에 챌린지를 건다. 스크립트가 걸리면 API 호스트에 Skip(제품 <code>bic</code>) 규칙을 둔다.</li>
+</ol>
+<pre class="code"><code># 국가 조건 Managed Challenge 예시 (Security → WAF → Custom rules)
+(ip.src.country ne "KR"
+ and not cf.client.bot
+ and not starts_with(http.request.uri.path, "/api")
+ and http.host ne "apptoolkit.advenoh.pe.kr")</code></pre>
+<p class="small"><code>starts_with</code> 함수와 <code>ip.src.country</code> 필드는 문서에서 확인했다. <code>cf.client.bot</code>(검증된 봇 여부)이 무료 플랜 커스텀 규칙에서 보이는지는 문서에 명시가 없어서, 대시보드 표현식 편집기에서 확인한 뒤 쓴다.</p>
+<p>공개 API가 목록을 통째로 내주는 구조라면 엣지 방어와 별개로 앱 쪽에서 페이지 크기 제한이나 인증을 두는 것이 근본 대책이다. Cloudflare는 문 앞을 지키고, 문 안에서 무엇을 얼마나 내줄지는 여전히 앱이 정한다.<span class="sug">제안</span></p>
+<p class="src">출처: <a href="https://developers.cloudflare.com/bots/additional-configurations/block-ai-bots/">AI Crawler and Agent access policies</a> · <a href="https://blog.cloudflare.com/accountable-mixed-use-ai-crawlers/">혼합 목적 크롤러</a> · <a href="https://developers.cloudflare.com/ai-crawl-control/get-started/">AI Crawl Control 시작하기</a> · <a href="https://developers.cloudflare.com/ai-crawl-control/features/manage-ai-crawlers/">크롤러 관리</a> · <a href="https://developers.cloudflare.com/bots/additional-configurations/ai-labyrinth/">AI Labyrinth</a> · <a href="https://developers.cloudflare.com/bots/additional-configurations/managed-robots-txt/">Managed robots.txt</a> · <a href="https://developers.cloudflare.com/bots/get-started/bot-fight-mode/">Bot Fight Mode</a> · <a href="https://developers.cloudflare.com/bots/get-started/super-bot-fight-mode/">Super Bot Fight Mode</a> · <a href="https://developers.cloudflare.com/waf/tools/browser-integrity-check/">Browser Integrity Check</a> · <a href="https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/">챌린지 페이지</a> · <a href="https://blog.cloudflare.com/perplexity-is-using-stealth-undeclared-crawlers-to-evade-website-no-crawl-directives/">Perplexity 보고서</a> · <a href="https://techcrunch.com/2025/08/05/some-people-are-defending-perplexity-after-cloudflare-named-and-shamed-it/">TechCrunch 반론 정리</a> · <a href="https://blog.cloudflare.com/crawlers-click-ai-bots-training/">크롤링 대비 유입 비율</a> · <a href="https://blog.cloudflare.com/radar-2025-year-in-review/">Radar 2025 연간 리뷰</a></p>
+</section>
+
+<section>
+<h2 id="fit">집에서 HTTP 웹앱을 돌린다면 잘 맞고, 큰 파일·긴 요청·HTTP 밖 프로토콜이 많다면 따져 본다</h2>
+<div class="cols">
+<div class="fitc"><h3>잘 맞는 경우</h3><ul>
+<li>공인 IP가 바뀌거나 공유기 포트를 열기 곤란하다</li>
+<li>웹앱·REST API처럼 HTTP(S)와 WebSocket 트래픽이다</li>
+<li>관리 화면을 인터넷에 두되 앞에 로그인을 한 겹 더 두고 싶다</li>
+<li>트래픽이 작아 무료 플랜 기능으로 충분하다</li>
+</ul></div>
+<div class="fitc"><h3>따져 볼 경우</h3><ul>
+<li>100MB 넘는 업로드나 125초 넘는 동기 요청이 있다. 업로드는 Business에서 200MB, 응답 대기는 Enterprise에서만 바꿀 수 있다</li>
+<li>동영상·대용량 파일을 많이 내보낸다. CDN 약관이 R2·Stream 같은 서비스 없이 이런 용도로 쓰는 걸 제한할 수 있다고 적고 있다</li>
+<li>HTTP(S)가 아닌 프로토콜을 공개해야 한다. 프록시는 기본적으로 80·443·8080·8443 같은 정해진 HTTP·HTTPS 포트만 받는다</li>
+<li>요청 내용을 제3자가 보면 안 되는 데이터다. WAF와 캐시가 동작하려면 엣지에서 TLS를 풀고 요청을 본다</li>
+</ul></div>
+</div>
+<h3 id="pricing" class="h3s">플랜: Free로 시작한다. 업로드·타임아웃 문제는 Pro로도 풀리지 않는다</h3>
+<div class="scroll"><table>
+<thead><tr><th>항목</th><th>Free</th><th>Pro</th><th>Business</th></tr></thead>
+<tbody id="plan"></tbody></table></div>
+<p class="small">Zero Trust는 별도 플랜이다. Free는 50명까지 0원, 로그 보관 24시간. 그 이상은 사용자당 월 $7. Enterprise는 계약 가격이며 응답 대기 한도를 최대 6000초까지, 업로드 한도를 최대 5GB까지 올릴 수 있다.</p>
+<p class="src">출처: <a href="https://developers.cloudflare.com/support/troubleshooting/http-status-codes/4xx-client-error/error-413/">413 (업로드 한도)</a> · <a href="https://developers.cloudflare.com/fundamentals/reference/connection-limits/">Connection limits</a> · <a href="https://www.cloudflare.com/service-specific-terms-application-services/">서비스별 약관</a> · <a href="https://developers.cloudflare.com/fundamentals/reference/network-ports/">프록시 지원 포트</a> · <a href="https://www.cloudflare.com/plans/">플랜 페이지</a> · <a href="https://developers.cloudflare.com/waf/custom-rules/">커스텀 규칙 한도</a> · <a href="https://developers.cloudflare.com/waf/rate-limiting-rules/">Rate limiting 한도</a> · <a href="https://developers.cloudflare.com/cache/how-to/cache-rules/">Cache Rules</a> · <a href="https://developers.cloudflare.com/rules/page-rules/">Page Rules</a> · <a href="https://developers.cloudflare.com/health-checks/">Health Checks</a> · <a href="https://developers.cloudflare.com/dns/zone-setups/partial-setup/">Partial setup</a></p>
+</section>
+
+<section>
+<h2 id="k3s">k3s는 Mac mini 두 대의 Lima VM에서 돌고, 노드마다 cloudflared가 하나씩 선다</h2>
+<p>k3s는 리눅스용이라 macOS에서 바로 돌지 않는다. 두 맥 모두 Lima VM(Ubuntu) 안에 k3s를 올리고, 운영은 mini-m5, 개발 겸 보조는 mini-m1이 맡는다. 아래 표는 이 홈랩의 설계 결정이다.<span class="sug">제안</span></p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>결정</th><th>고른 것</th><th>이유</th></tr></thead>
+<tbody>
+<tr><td data-l="결정">k3s를 어디서</td><td data-l="고른 것">두 맥 모두 Lima VM(Ubuntu LTS) 안에서</td><td data-l="이유">k3s는 리눅스용이다</td></tr>
+<tr><td data-l="결정">VM 네트워크</td><td data-l="고른 것">Lima bridged(socket_vmnet), 공유기에서 IP 고정</td><td data-l="이유">두 VM이 서로 6443/tcp(API 서버), 8472/udp(Flannel VXLAN), 10250/tcp(kubelet)로 붙어야 한다</td></tr>
+<tr><td data-l="결정">노드 역할</td><td data-l="고른 것">mini-m5 = server, mini-m1 = agent</td><td data-l="이유">내장 etcd는 server 과반이 살아 있어야 동작한다. server 2대면 과반이 2대라 한 대만 꺼져도 멈추므로 HA는 홀수, 3대부터다. 자주 재부팅하는 개발 머신에는 컨트롤 플레인을 두지 않는다</td></tr>
+<tr><td data-l="결정">상태 저장 서비스</td><td data-l="고른 것">mini-m5에 고정</td><td data-l="이유">local-path 볼륨은 만든 노드에 묶인다</td></tr>
+<tr><td data-l="결정">mini-m1의 몫</td><td data-l="고른 것">cloudflared ②, stateless 복제본</td><td data-l="이유">개발할 때 부하가 출렁인다</td></tr>
+<tr><td data-l="결정">진입</td><td data-l="고른 것">Tunnel → Gateway(NGF). k3s의 Traefik·ServiceLB는 끈다</td><td data-l="이유">지금 HTTPRoute를 그대로 쓴다</td></tr>
+<tr><td data-l="결정">인증서</td><td data-l="고른 것">cert-manager DNS-01(Cloudflare)</td><td data-l="이유">80 포트 없이 발급된다. 지금 kind에서 먼저 바꿨다(12/13)</td></tr>
+<tr><td data-l="결정">GitOps</td><td data-l="고른 것">charts 저장소 하나, bootstrap 목록만 클러스터별로</td><td data-l="이유">두 클러스터에서 같은 배치·알림이 동시에 돌지 않게 앱은 옮기는 날 목록으로 옮긴다</td></tr>
+<tr><td data-l="결정">Sealed Secrets</td><td data-l="고른 것">보관해 둔 같은 개인키를 새 클러스터에 먼저 넣는다</td><td data-l="이유">저장소의 암호문을 다시 봉인하지 않고 쓴다</td></tr>
+<tr><td data-l="결정">메모리</td><td data-l="고른 것">mini-m5 VM에 16GB · CPU 10개</td><td data-l="이유">지금 실사용 7.5GiB, requests 7.9GiB</td></tr>
+</tbody></table></div>
+<h3 id="compare" class="h3s">다른 조합과 비교</h3>
+<p>맥에서 Kubernetes를 띄우는 방법은 여럿이지만, 맥 두 대를 한 클러스터로 묶으려면 맥마다 리눅스 VM을 띄우고 VM이 공유기에서 LAN IP를 받아 서로 붙어야 한다. 아래 표는 지금 쓰는 kind와, 이렇게 묶을 수 있고 Lima 공식 템플릿이 있는 두 조합만 담았다. Docker Desktop·OrbStack·Colima에 들어 있는 Kubernetes는 공식 문서에 다른 맥의 노드를 붙이는 방법이 없어서 뺐다.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>조합</th><th>맥 두 대로 묶기</th><th>좋은 점</th><th>걸리는 점</th></tr></thead>
+<tbody>
+<tr><td data-l="조합">kind (지금)</td><td data-l="맥 두 대로">안 된다. 노드가 한 Docker 호스트 안의 컨테이너다</td><td data-l="좋은 점">Docker만 있으면 노드 여러 개를 띄운다</td><td data-l="걸리는 점">개발용 Docker와 같은 VM의 메모리를 나눠 쓴다</td></tr>
+<tr><td data-l="조합"><b>Lima + k3s</b> (고른 것)</td><td data-l="맥 두 대로">된다. VM이 브리지(socket_vmnet)로 LAN IP를 받고, agent VM에 server 주소와 토큰을 넘겨 붙인다</td><td data-l="좋은 점">최소 사양이 server 2코어·2GB, agent 1코어·512MB다. Lima에 공식 k3s 템플릿이 있다</td><td data-l="걸리는 점">socket_vmnet을 쓰려면 sudoers 설정이 필요하다. Lima 공식 예시는 한 맥 안의 VM끼리 잇는 것이라, 맥 두 대 구성은 문서를 조합한 것이다</td></tr>
+<tr><td data-l="조합">Lima + kubeadm</td><td data-l="맥 두 대로">된다. 붙이는 방식은 k3s와 같고 <code>kubeadm join</code>을 쓴다</td><td data-l="좋은 점">업스트림 Kubernetes 그대로다. Lima에 공식 k8s 템플릿이 있다</td><td data-l="걸리는 점">머신마다 RAM 2GB 이상, 컨트롤 플레인은 CPU 2개 이상이 필요하다. 노드마다 hostname·MAC·product_uuid가 달라야 해서 VM을 복제할 때 주의한다</td></tr>
+</tbody></table></div>
+<p>어느 조합이든 컨트롤 플레인 HA는 3대부터다(k3s·kubeadm 모두). 맥 두 대로는 무엇을 골라도 컨트롤 플레인 1대와 워커 1대가 된다. 워커 최소 메모리는 k3s 512MB, kubeadm 2GB다. 이 홈랩은 k3s를 골랐다.</p>
+<p class="src">출처: <a href="https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/deployment-guides/kubernetes/">Kubernetes 배포 가이드</a> · <a href="https://docs.k3s.io/installation/requirements">k3s 요구 사항</a> · <a href="https://docs.k3s.io/datastore/ha-embedded">k3s 내장 etcd HA</a> · <a href="https://docs.k3s.io/installation/packaged-components">k3s 기본 구성 요소</a> · <a href="https://lima-vm.io/docs/config/network/vmnet/">Lima vmnet 네트워크</a> · <a href="https://cert-manager.io/docs/configuration/acme/dns01/cloudflare/">cert-manager Cloudflare DNS-01</a> · <a href="https://docs.docker.com/desktop/features/kubernetes/">Docker Desktop Kubernetes</a> · <a href="https://docs.orbstack.dev/kubernetes/">OrbStack Kubernetes</a> · <a href="https://github.com/abiosoft/colima/blob/main/docs/FAQ.md">Colima FAQ</a> · <a href="https://github.com/lima-vm/lima/tree/master/templates">Lima 템플릿 (k3s·k8s)</a> · <a href="https://lima-vm.io/docs/config/network/managed/macos/">Lima socket_vmnet</a> · <a href="https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/install-kubeadm/">kubeadm 설치 요구 사항</a></p>
+</section>
+
+<section>
+<h2 id="order">Cloudflare를 먼저 붙이고, k3s 이전은 레코드를 바꾸는 일로 만든다</h2>
+<p>마일스톤은 여덟 개다. M0부터 M2까지 끝났고 M3는 계획 중이다. 영향은 쓰기가 멈추는 시간 기준이고, 상태는 2026-12-16 기준이다.</p>
+<div class="track" role="img" aria-label="진행 상황: M0, M1, M1b, M2 완료, M3 계획 중, M4부터 M6까지 예정"><span class="ok">M0</span><span class="ok">M1</span><span class="ok">M1b</span><span class="ok">M2</span><span class="go">M3</span><span>M4</span><span>M5</span><span>M6</span></div>
+<ol class="ms">
+<li><div class="mk"><b>M0</b><span class="st ok">완료 · 12/12</span></div><div><h3>안전망 확인</h3><p>무엇이 잘못돼도 데이터와 설정을 되살릴 수 있는지 확인했다. MySQL·ChromaDB·MinIO·Grafana 백업이 매일 NAS에 쌓이는지 보고(MySQL 덤프는 끝줄 <code>Dump completed</code>까지), Netlify DNS 레코드를 내보내 두고, 클러스터를 다시 세울 때 필요한 키와 설정 사본, 공유기 포트포워딩 목록을 정리했다. 보관 기한, 집 밖 사본, 복원 연습은 지금대로 두기로 했다.</p><p class="ml"><b>영향</b>없음</p></div></li>
+<li><div class="mk"><b>M1</b><span class="st ok">완료 · 12/14</span></div><div><h3>DNS를 Cloudflare로</h3><p>방문자 길은 그대로 두고 네임서버만 바꿨다. 레코드 28개를 전부 DNS only로 옮겼고, 레코드는 클러스터의 external-dns가 HTTPRoute 호스트와 DNSEndpoint YAML을 보고 만든다. Free 플랜은 네임서버를 통째로 바꾸는 Full setup만 되고, <code>pe.kr</code>은 Public Suffix List에 있어 그 아래 도메인을 zone으로 추가할 수 있다. 등록처에 DNSSEC가 켜져 있다면 바꾸기 전에 끈다.</p><p>네임서버를 바꾼 다음 날 아침에도 KT 리졸버 일부는 옛 Netlify 답을 줬다. <code>.kr</code> 위임 TTL이 86400초(하루)라서, 옛 Netlify zone은 모든 리졸버가 넘어온 것을 확인한 뒤에 지웠다.</p><p class="ml"><b>영향</b>거의 없음. 전파되는 동안 옛 네임서버와 새 네임서버가 같은 답을 준다</p><p class="ml"><b>되돌리기</b>옛 zone을 지우기 전까지는 등록처에서 네임서버를 원래대로</p></div></li>
+<li><div class="mk"><b>M1b</b><span class="st ok">전환 완료 · 12/14</span></div><div><h3>블로그·정적 사이트 8개를 Workers로</h3><p>Netlify에서 돌던 사이트 8개를 Workers 정적 자산으로 옮겨 호스팅과 DNS를 한 계정에 모았다. Cloudflare는 새 프로젝트에 Pages 대신 Workers 정적 자산을 권한다. 저장소마다 <code>netlify.toml</code>의 헤더·리다이렉트를 <code>_headers</code>·<code>_redirects</code>로 옮기고 <code>wrangler.jsonc</code>를 넣은 뒤, <code>*.workers.dev</code> 테스트 주소에서 먼저 확인하고 도메인을 붙였다. Netlify 사이트는 1~2주 지켜본 뒤 지운다.</p><p class="ml"><b>영향</b>사이트마다 레코드를 바꾸는 동안 옛 사이트와 새 사이트가 섞여 보일 수 있지만 내용이 같다</p><p class="ml"><b>되돌리기</b>레코드를 다시 Netlify 사이트 주소로</p></div></li>
+<li><div class="mk"><b>M2</b><span class="st ok">완료 · 12/15</span></div><div><h3>지금 kind 앞에 Tunnel</h3><p>모든 공개 호스트가 터널로 들어오게 하고 공유기 포트를 닫았다. 이 단계만 끝나도 Cloudflare 이득 대부분을 얻는다. 인증서 DNS-01 전환과 cloudflared 배포는 12/13에 끝냈고, 나머지는 다음 순서로 진행했다.</p>
+<ul class="sm">
+<li>사전 작업: apptoolkit 오디오 API를 비동기 작업으로 바꾸고 64kbps 모노로 변환, 이 API를 부르는 스킬도 함께 수정</li>
+<li>파일럿: 테스트 호스트 → nextscene 순으로 프록시를 켜고, 국내 지연과 처리 데이터센터를 집 회선·모바일 망에서 잰다</li>
+<li>Zero Trust 조직(Free)을 만들고 관리 화면 4개에 Access. 2026년 6월부터 새 조직의 기본 로그인은 계정 멤버만 쓰는 Cloudflare IdP라서 이메일 일회용 코드는 직접 추가한다</li>
+<li>나머지 호스트 전환 → 공유기 80·443 포워딩 닫기 → DDNS CNAME 정리, apptoolkit용 CoreDNS rewrite 제거</li>
+</ul>
+<p class="ml"><b>영향</b>앱별 수 초(계획)</p><p class="ml"><b>되돌리기</b>포워딩을 닫기 전까지는 호스트 레코드를 공유기 DDNS CNAME(회색 구름)으로 돌린다</p></div></li>
+<li><div class="mk"><b>M3</b><span class="st go">계획 중</span></div><div><h3>mini-m5에 k3s 구축</h3><p>운영 트래픽 없이 새 클러스터에서 인프라 전체가 Healthy인 상태를 만든다. Lima VM(bridged, 16GB · CPU 10개) 위에 k3s server를 <code>--disable traefik --disable servicelb</code>로 설치하고, Sealed Secrets 개인키를 먼저 복원한 뒤 인프라를 sync한다. bootstrap은 클러스터별로 나누고, 새 터널(B)을 만들어 테스트 호스트로 확인한다. NAS의 최신 덤프를 새 MySQL에 넣어 보는 것이 첫 복원 연습이 된다.</p><p class="ml"><b>영향</b>없음</p></div></li>
+<li><div class="mk"><b>M4</b><span class="st">예정 · 토요일 오전</span></div><div><h3>한 번에 이전 (백업으로 복원)</h3><p>상태를 가진 서비스를 백업으로 옮기고, 레코드를 터널 A에서 B로 바꾼다. 날짜는 M3 리허설이 끝난 뒤 정한다.</p><p class="ml"><b>영향</b>전체 1~2시간 중단</p><p class="ml"><b>되돌리기</b>호스트를 터널 A로 돌리고 구 클러스터의 앱을 다시 켠다</p></div></li>
+<li><div class="mk"><b>M5</b><span class="st">예정</span></div><div><h3>mini-m1을 agent로 합류</h3><p>kind를 멈추고(삭제는 나중에) Docker Desktop 메모리를 개발용으로 줄인 뒤, mini-m1에 Lima VM과 k3s agent를 올린다. cloudflared ②와 stateless 복제본을 옮기고, m1 VM을 꺼도 사이트가 열리는지 연습한다.</p><p class="ml"><b>영향</b>없음</p></div></li>
+<li><div class="mk"><b>M6</b><span class="st">선택</span></div><div><h3>Cloudflare 더 쓰기</h3><p>Cache Rules(<code>/_next/static/*</code>, MinIO 이미지), 관리형 규칙과 rate limit(예: ai-chatbot 질문 API)을 켠다. AI 크롤러 정책과 국가 조건 규칙도 Security Analytics와 AI Crawl Control로 며칠 지켜본 뒤 여기서 켠다.<span class="sug">제안</span></p></div></li>
+</ol>
+
+<p class="src">출처: <a href="https://developers.cloudflare.com/fundamentals/manage-domains/add-site/">도메인 추가</a> · <a href="https://developers.cloudflare.com/dns/zone-setups/">Zone 설정 방식</a> · <a href="https://developers.cloudflare.com/dns/manage-dns-records/reference/ttl/">DNS 레코드 TTL</a> · <a href="https://developers.cloudflare.com/workers/static-assets/">Workers 정적 자산</a> · <a href="https://developers.cloudflare.com/changelog/post/2026-06-18-cloudflare-idp-default/">Cloudflare IdP 기본값 변경</a> · <a href="https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/">One-time PIN</a></p>
+</section>
+
+<section>
+<h2 id="terms">용어 정리</h2>
+<dl class="gl" id="gl"></dl>
+</section>
+
+<section class="refs">
+<h2 id="refs">참고</h2>
+<p class="small">Cloudflare 문서는 2026-12-06에, 홈랩 이전 사례로 더한 링크는 2026-12-14에 열어 확인했다. 예전 블로그 글에는 응답 대기 한도가 100초로 적힌 경우가 많은데 지금 문서 값은 125초다.</p>
+<ul class="reflist">
+<li><a href="https://developers.cloudflare.com/fundamentals/reference/connection-limits/">Connection limits (125초, 524)</a></li>
+<li><a href="https://developers.cloudflare.com/support/troubleshooting/http-status-codes/4xx-client-error/error-413/">413: 플랜별 업로드 한도</a></li>
+<li><a href="https://developers.cloudflare.com/dns/proxy-status/">Proxied와 DNS-only</a></li>
+<li><a href="https://developers.cloudflare.com/ssl/origin-configuration/ssl-modes/">SSL/TLS 암호화 모드</a></li>
+<li><a href="https://developers.cloudflare.com/ssl/origin-configuration/origin-ca/">Origin CA 인증서</a></li>
+<li><a href="https://developers.cloudflare.com/ssl/edge-certificates/universal-ssl/limitations/">Universal SSL 한계</a></li>
+<li><a href="https://developers.cloudflare.com/cache/concepts/default-cache-behavior/">기본 캐시 동작</a></li>
+<li><a href="https://www.cloudflare.com/service-specific-terms-application-services/">서비스별 약관 (CDN 대용량 파일)</a></li>
+<li><a href="https://blog.cloudflare.com/updated-tos/">Goodbye, section 2.8 (2023)</a></li>
+<li><a href="https://developers.cloudflare.com/ddos-protection/">DDoS 방어</a></li>
+<li><a href="https://developers.cloudflare.com/waf/custom-rules/">WAF 커스텀 규칙</a></li>
+<li><a href="https://developers.cloudflare.com/waf/rate-limiting-rules/">Rate limiting 규칙</a></li>
+<li><a href="https://developers.cloudflare.com/waf/managed-rules/">관리형 규칙</a></li>
+<li><a href="https://developers.cloudflare.com/bots/additional-configurations/block-ai-bots/">AI Crawler and Agent access policies</a></li>
+<li><a href="https://developers.cloudflare.com/ai-crawl-control/">AI Crawl Control</a></li>
+<li><a href="https://developers.cloudflare.com/bots/additional-configurations/ai-labyrinth/">AI Labyrinth</a></li>
+<li><a href="https://developers.cloudflare.com/bots/additional-configurations/managed-robots-txt/">Managed robots.txt</a></li>
+<li><a href="https://blog.cloudflare.com/content-signals-policy/">Content Signals Policy</a></li>
+<li><a href="https://developers.cloudflare.com/ai-crawl-control/features/pay-per-crawl/what-is-pay-per-crawl/">Pay per crawl (비공개 베타)</a></li>
+<li><a href="https://developers.cloudflare.com/bots/get-started/bot-fight-mode/">Bot Fight Mode</a></li>
+<li><a href="https://developers.cloudflare.com/bots/concepts/bot/verified-bots/">Verified bots</a></li>
+<li><a href="https://developers.cloudflare.com/bots/reference/bot-verification/web-bot-auth/">Web Bot Auth</a></li>
+<li><a href="https://developers.cloudflare.com/turnstile/plans/">Turnstile 플랜</a></li>
+<li><a href="https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/">Cloudflare Tunnel</a></li>
+<li><a href="https://developers.cloudflare.com/cloudflare-one/faq/cloudflare-tunnels-faq/">Tunnel FAQ</a></li>
+<li><a href="https://developers.cloudflare.com/cloudflare-one/access-controls/policies/app-paths/">Access 앱 경로</a></li>
+<li><a href="https://developers.cloudflare.com/cloudflare-one/access-controls/access-settings/session-management/">Access 세션 관리</a></li>
+<li><a href="https://developers.cloudflare.com/support/troubleshooting/restoring-visitor-ips/restoring-original-visitor-ips/">방문자 IP 복원</a></li>
+<li><a href="https://answers.netlify.com/t/support-guide-why-not-proxy-to-netlify/8869">Netlify: 프록시하지 말아야 하는 이유</a></li>
+<li><a href="https://docs.netlify.com/manage/domains/configure-domains/configure-external-dns/">Netlify 외부 DNS 설정</a></li>
+<li><a href="https://github.com/cloudflare/origin-ca-issuer">origin-ca-issuer (cert-manager용)</a></li>
+<li><a href="https://github.com/kubernetes-sigs/external-dns/blob/master/docs/tutorials/cloudflare.md">external-dns Cloudflare 튜토리얼</a></li>
+<li><a href="https://docs.nginx.com/nginx-gateway-fabric/reference/api/">NGF API 레퍼런스 (rewriteClientIP)</a></li>
+<li><a href="https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-5xx-errors/">Cloudflare 5xx 오류 모음</a></li>
+<li><a href="https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1033/">1033: Tunnel 오류</a></li>
+<li><a href="https://developers.cloudflare.com/tunnel/troubleshooting/https-origins/">Tunnel HTTPS 원본 문제 해결 (리다이렉트 루프)</a></li>
+<li><a href="https://developers.cloudflare.com/fundamentals/concepts/cloudflare-ip-addresses/">Cloudflare IP 주소 (그 밖의 IP 차단 권장)</a></li>
+<li><a href="https://developers.cloudflare.com/rules/configuration-rules/response-body-inspection/">응답 본문 검사와 스트리밍</a></li>
+<li><a href="https://developers.cloudflare.com/fundamentals/reference/http-headers/">Cloudflare HTTP 헤더</a></li>
+<li><a href="https://developers.cloudflare.com/cache/concepts/cache-responses/">캐시 응답 상태 (cf-cache-status)</a></li>
+<li><a href="https://developers.cloudflare.com/fundamentals/reference/network-ports/">프록시 지원 포트</a></li>
+<li><a href="https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/detect-response/">챌린지 응답 감지 (cf-mitigated)</a></li>
+<li><a href="https://developers.cloudflare.com/network/websockets/">WebSocket</a></li>
+<li><a href="https://developers.cloudflare.com/r2/api/s3/presigned-urls/">R2 presigned URL</a></li>
+<li><a href="https://developers.cloudflare.com/speed/troubleshooting/slow-website/">느린 사이트 문제 해결 (/cdn-cgi/trace)</a></li>
+<li><a href="https://blog.cloudflare.com/cloudflares-commitment-to-free/">Cloudflare's commitment to free (무료 트래픽 처리 위치)</a></li>
+<li><a href="https://developers.cloudflare.com/dns/manage-dns-records/reference/ttl/">DNS 레코드 TTL (프록시 레코드 300초)</a></li>
+<li><a href="https://developers.cloudflare.com/tunnel/features/locally-managed-tunnels/">로컬 관리형 터널</a></li>
+<li><a href="https://developers.cloudflare.com/workers/static-assets/">Workers 정적 자산</a></li>
+<li><a href="https://github.com/cert-manager/cert-manager/releases/tag/v1.16.4">cert-manager v1.16.4 (Cloudflare API 변경 대응)</a></li>
+<li><a href="https://docs.k3s.io/installation/requirements">k3s 요구 사항 (노드 간 포트)</a></li>
+<li><a href="https://docs.k3s.io/datastore/ha-embedded">k3s 내장 etcd HA (server 홀수)</a></li>
+<li><a href="https://lima-vm.io/docs/config/network/vmnet/">Lima vmnet 네트워크 (bridged)</a></li>
+</ul>
+</section>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+
+/* 차선도 */
+const lanes=[
+ {t:'일반 방문자',end:'pass'},
+ {t:'검색 엔진 봇',end:'pass'},
+ {t:'이름 밝힌 AI 크롤러',stop:2},
+ {t:'브라우저로 위장한 크롤러',end:'part'},
+ {t:'알려진 취약점 공격',stop:1},
+ {t:'대량 트래픽 공격',stop:0},
+ {t:'로그인 전 관리 화면 요청',stop:3},
+ {t:'내 자동화 스크립트',end:'pass',warn:2}
+];
+const gates=['DDoS','WAF','봇·AI','Access'];
+const fig=$('#lane');
+const drawLane=()=>{
+ const W=fig.clientWidth;
+ if(!W)return;
+ const nar=W<680;
+ const labW=nar?0:Math.min(220,W*.27);
+ const rowH=nar?54:42,top=nar?60:64;
+ const H=top+lanes.length*rowH+8;
+ if(fig.dataset.h!=String(H)){fig.style.height=H+'px';fig.dataset.h=String(H);}
+ const endW=nar?64:122,tunW=nar?42:78;
+ const x0=nar?0:labW+16,x1=W-endW-tunW,ex=W-endW;
+ const gw=(x1-x0)/4,gx=i=>x0+gw*(i+.5);
+ let s='<defs><pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="7" stroke="var(--line)" stroke-width="2"/></pattern></defs>';
+ s+=`<rect x="${x0}" y="0" width="${x1-x0}" height="${H}" fill="var(--sage)"/>`;
+ s+=`<rect x="${x1}" y="0" width="${tunW}" height="${H}" fill="url(#hatch)"/>`;
+ s+=`<rect x="${ex+1}" y="1" width="${endW-2}" height="${H-2}" fill="var(--card)" stroke="var(--line)" stroke-width="1"/>`;
+ s+=`<text x="${x0+10}" y="22" font-size="14" font-weight="700" fill="var(--ink)">Cloudflare 엣지</text>`;
+ s+=`<text x="${ex+10}" y="22" font-size="14" font-weight="700" fill="var(--ink)">${nar?'집':'Mac mini'}</text>`;
+ s+=`<text x="${ex+10}" y="46" font-size="13" fill="var(--dim)">${nar?'kind':'kind · 앱'}</text>`;
+ s+=`<text x="${x1+tunW/2}" y="46" font-size="13" fill="var(--dim)" text-anchor="middle">${nar?'터널':'Tunnel'}</text>`;
+ gates.forEach((g,i)=>{
+  s+=`<line x1="${gx(i)}" y1="56" x2="${gx(i)}" y2="${H}" stroke="var(--bg)" stroke-width="2"/>`;
+  s+=`<text x="${gx(i)}" y="46" font-size="13" fill="var(--dim)" text-anchor="middle">${g}</text>`;
+ });
+ lanes.forEach((r,i)=>{
+  const yc=top+i*rowH+(nar?36:rowH/2);
+  const ink='var(--ink)';
+  if(r.warn!=null){
+   const bh=nar?46:30;
+   s+=`<rect x="0" y="${yc-(nar?32:15)}" width="${ex}" height="${bh}" fill="var(--butter)"/>`;
+  }
+  if(nar)s+=`<text x="4" y="${yc-12}" font-size="13" fill="${ink}">${r.t}</text>`;
+  else s+=`<text x="0" y="${yc+5}" font-size="14" fill="${ink}">${r.t}</text>`;
+  const xs=nar?4:labW+4;
+  const xe=r.stop!=null?gx(r.stop):ex+(nar?18:22);
+  s+=`<circle cx="${xs}" cy="${yc}" r="3" fill="${ink}"/>`;
+  s+=`<line x1="${xs}" y1="${yc}" x2="${xe}" y2="${yc}" stroke="${ink}" stroke-width="2.5"${r.end=='part'?' stroke-dasharray="7 5"':''}/>`;
+  if(r.stop!=null){
+   const x=gx(r.stop),d=7;
+   s+=`<path d="M${x-d} ${yc-d}L${x+d} ${yc+d}M${x+d} ${yc-d}L${x-d} ${yc+d}" stroke="${ink}" stroke-width="3.5" stroke-linecap="round"/>`;
+  }else if(r.end=='part'){
+   s+=`<circle cx="${xe}" cy="${yc}" r="6" fill="var(--bg)" stroke="${ink}" stroke-width="2"/>`;
+   if(!nar)s+=`<text x="${xe+12}" y="${yc+5}" font-size="13" fill="var(--dim)">일부 통과</text>`;
+  }else{
+   s+=`<circle cx="${xe}" cy="${yc}" r="5.5" fill="var(--ink)"/>`;
+  }
+  if(r.warn!=null){
+   const x=gx(r.warn);
+   s+=`<circle cx="${x}" cy="${yc}" r="9" fill="var(--ink)"/><text x="${x}" y="${yc+5}" font-size="14" font-weight="700" fill="var(--butter)" text-anchor="middle">!</text>`;
+  }
+ });
+ fig.innerHTML=`<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">${s}</svg>`;
+};
+const laneRO=new ResizeObserver(drawLane);
+laneRO.observe(fig);
+
+/* 기능 지도 */
+const cats=[
+ ['앞단 네트워크',[
+  ['DNS','무료','k','권한 DNS. 레코드마다 Proxied(주황 구름)와 DNS-only(회색 구름)를 고른다. 보안·캐시 기능은 Proxied 레코드에만 걸린다.'],
+  ['SSL/TLS','무료','k','Universal SSL이 apex와 1단계 하위 도메인 인증서를 90일 주기로 자동 발급한다. 원본 구간은 Full (strict)로 둔다. Flexible은 원본 구간이 평문이다.'],
+  ['DDoS 방어','무료','a','L3~L7 DDoS 방어가 전 플랜에서 사용량 제한 없이 켜져 있다.',1],
+  ['CDN·캐시','무료','k','css·js·이미지 같은 확장자만 기본 캐시한다. HTML·JSON은 기본으로 캐시하지 않는다. 파일당 최대 512MB, Cache Rules 10개.'],
+  ['Rules','무료','o','Redirect·Transform·Origin·Configuration Rules를 각 10개까지 쓴다. Page Rules는 3개이고 레거시 기능이다.']
+ ]],
+ ['보안·봇',[
+  ['WAF 커스텀 규칙','무료 5개','k','국가·호스트·경로·User-Agent로 조건을 만들어 Block, Managed Challenge, Skip 등을 건다. 무료는 정규식과 Log 액션이 없다.'],
+  ['AI 크롤러·에이전트 정책','무료','k','Search·Agent·Training 행동별로 Block, Allow, Disallow를 고른다. 검증된 봇과 그와 일치하는 미검증 봇에 적용된다.'],
+  ['AI Crawl Control','무료(제한)','k','AI 크롤러별 요청 수와 robots.txt 위반을 보여 주고 크롤러마다 허용·차단한다. 무료는 최근 24시간, User-Agent 기준.'],
+  ['Security Analytics','무료(제한)','k','전체 트래픽을 국가·ASN·IP로 걸러 본다. 31일 보관. 표시 항목은 플랜마다 다르고 무료 Security Events는 샘플 로그만.'],
+  ['Free Managed Ruleset','무료','a','널리 악용되는 고위험 취약점 공격을 막는 관리형 규칙. 전체 Cloudflare Managed Ruleset과 OWASP 규칙은 Pro부터.'],
+  ['Bot Fight Mode','무료','w','클라우드에서 오는 단순한 봇과 헤드리스 브라우저에 챌린지를 건다. 규칙으로 예외를 둘 수 없어 API 자동화가 막힐 수 있다.'],
+  ['Rate limiting','무료 1개','o','IP 기준 10초 창 하나. 조건은 경로와 검증 봇 여부만 쓸 수 있다.'],
+  ['AI Labyrinth','무료','o','보이지 않는 nofollow 링크를 넣어, 따라오는 크롤러를 AI가 만든 미끼 페이지로 보낸다. 차단 기능은 아니다.'],
+  ['Managed robots.txt','무료','o','robots.txt 앞에 Content Signals 선언과 주요 AI 크롤러 Disallow를 붙여 준다. 지킬지는 크롤러 마음이다.'],
+  ['Turnstile','무료','o','CAPTCHA를 대신하는 위젯. 가입·로그인 폼에 붙인다. Cloudflare 프록시 없이도 쓴다.']
+ ]],
+ ['Zero Trust',[
+  ['Tunnel','무료','k','집 안의 cloudflared가 바깥으로 연결해 사이트를 공개한다. 포트포워딩과 공인 IP가 필요 없다. 계정당 터널 1,000개.'],
+  ['Access','50명 무료','k','앱 앞에 로그인을 둔다. 이메일 OTP·GitHub·패스키, 스크립트용 서비스 토큰을 지원한다. 정책이 없으면 전부 거부한다.']
+ ]],
+ ['개발자 플랫폼',[
+  ['Workers','무료','k','엣지에서 도는 서버리스 코드. 하루 10만 요청, 호출당 CPU 10ms. 이 홈랩은 블로그·정적 사이트 8개를 Workers 정적 자산으로 옮겼다.'],
+  ['R2','무료','o','S3 호환 오브젝트 스토리지. 매월 10GB 무료, 데이터를 내보내는(egress) 요금이 없다.'],
+  ['Pages','무료','k','정적 사이트 호스팅. 월 500빌드. 새 프로젝트에는 Workers 정적 자산을 권한다.'],
+  ['KV·D1','무료','o','키-값 저장소(하루 읽기 10만)와 SQLite 기반 DB(하루 행 읽기 500만, 5GB)의 무료 한도.']
+ ]],
+ ['기타',[
+  ['Web Analytics','무료','o','쿠키나 localStorage를 쓰지 않는 방문 통계. 프록시 없이 스크립트만 넣어도 된다.'],
+  ['Email Routing','무료','o','도메인 메일 주소로 온 메일을 기존 메일함으로 전달한다.'],
+  ['Notifications','무료','o','이메일·웹훅 알림. 터널 상태, HTTP DDoS, Universal SSL 알림. Health Checks는 Pro부터.'],
+  ['Registrar','해당 없음','n','.kr은 지원 TLD 목록에 없다. 도메인은 지금 등록처에 두고 네임서버만 바꾼다.']
+ ]]
+];
+const tagTxt={k:'핵심',w:'주의',a:'자동',o:'선택',n:'해당 없음'};
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let filt='all';
+const drawCats=()=>{
+ $('#cats').innerHTML=cats.map(([c,items])=>{
+  const list=items.filter(it=>filt=='all'||(filt=='k'&&(it[2]=='k'||it[4]))||(filt=='w'&&(it[2]=='w'||it[2]=='a')));
+  if(!list.length)return '';
+  return `<div class="cat"><h3>${esc(c)}</h3><div class="cards">${list.map(([n,f,t,d])=>`<div class="card"><h4>${esc(n)} <span class="free">${esc(f)}</span> <span class="tag ${t=='k'?'k':t=='w'?'w':t=='a'?'a':''}">${tagTxt[t]}</span></h4><p>${esc(d)}</p></div>`).join('')}</div></div>`;
+ }).join('');
+};
+document.querySelectorAll('.chips button').forEach(b=>b.addEventListener('click',()=>{
+ filt=b.dataset.f;
+ document.querySelectorAll('.chips button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
+ drawCats();
+}));
+drawCats();
+
+/* 크롤링 대비 유입 비율 */
+const ratio=[['Anthropic',38065],['OpenAI',1091],['Perplexity',195],['Google',5.4]];
+const pct=v=>Math.max(1.5,Math.log10(v)/5*100);
+$('#bars').innerHTML=ratio.map(([n,v])=>`<span class="nm">${n}</span><span class="tr"><i style="width:${pct(v)}%"></i></span><span class="vl">${v.toLocaleString('ko-KR')} : 1</span>`).join('')+
+ `<span></span><div class="axis">${['1','10','100','1천','1만','10만'].map((t,i)=>`<span style="left:${i*20}%">${t}</span>`).join('')}</div><span></span>`;
+
+/* 플랜 */
+const plan=[
+ ['월 요금','$0','$20 연간 / $25 월간','$200 연간 / $250 월간'],
+ ['업로드 한도','100MB','100MB','200MB'],
+ ['응답 대기 한도','125초','125초','125초'],
+ ['WAF 커스텀 규칙','5개, 정규식 X','20개, 정규식 X','100개, 정규식 O'],
+ ['Rate limiting 규칙','1개, 10초 창','2개, 최대 1분','5개, 최대 10분'],
+ ['관리형 규칙','Free Managed Ruleset','+ Managed·OWASP','+ Managed·OWASP'],
+ ['봇 방어','Bot Fight Mode (예외 불가)','Super BFM: 확실한 자동화','+ 자동화 가능성 높음'],
+ ['AI Crawl Control','24시간, UA 기준','+ 유입 통계, 403·402 응답','+ 유입 통계, 403·402 응답'],
+ ['Cache Rules','10개','25개','50개'],
+ ['Page Rules (레거시)','3개','20개','50개'],
+ ['Snippets','없음','25개','50개'],
+ ['Health Checks','없음','10개','50개'],
+ ['CNAME(부분) 설정','불가','불가','가능'],
+ ['Universal SSL 인증서','ECDSA','RSA + ECDSA','RSA + ECDSA']
+];
+$('#plan').innerHTML=plan.map(r=>`<tr>${r.map((c,i)=>i?`<td>${c}</td>`:`<td><b>${c}</b></td>`).join('')}</tr>`).join('');
+
+/* 용어 */
+const gl=[
+ ['엣지(Edge)','방문자 가까이 있는 Cloudflare 데이터센터. TLS, 보안 규칙, 캐시가 여기서 처리된다.'],
+ ['원본(Origin)','실제 앱이 도는 서버. 여기서는 집 클러스터다(지금 mini-m1의 kind, 목표 mini-m5·mini-m1의 k3s).'],
+ ['Proxied / DNS-only','주황 구름 / 회색 구름. Proxied는 Cloudflare IP로 응답하고 기능이 적용된다. DNS-only는 실제 IP를 그대로 알려 준다.'],
+ ['Full (strict)','Cloudflare에서 원본까지도 HTTPS로 연결하고 원본 인증서까지 검증하는 모드.'],
+ ['Universal SSL','무료 엣지 인증서. apex와 1단계 하위 도메인, 90일 자동 갱신.'],
+ ['Origin CA','Cloudflare만 신뢰하는 원본용 인증서. 최대 15년, 만료 알림이 없다.'],
+ ['cloudflared','Tunnel 커넥터 프로그램. 원본 쪽에서 돌며 Cloudflare로 연결을 연다.'],
+ ['로컬 관리형 터널','터널 경로를 cloudflared 설정 파일에 두는 방식. 이 홈랩은 경로를 저장소에서 관리하려고 ConfigMap에 둔다. 대시보드에서 관리하는 원격 관리형과 짝을 이룬다.'],
+ ['Published application','터널에 등록한 공개 호스트 이름과 내부 서비스 URL의 짝.'],
+ ['Access','Zero Trust의 앱 인증 기능. 정책이 없으면 기본으로 거부한다.'],
+ ['서비스 토큰','스크립트·서버용 Access 자격 증명. 두 헤더로 보낸다.'],
+ ['Managed Challenge','Cloudflare가 비대화형 검사와 클릭 검사 중 골라 거는 챌린지. API 클라이언트는 통과하지 못한다.'],
+ ['검증된 봇','신원을 밝히고 robots.txt를 지키는 것으로 Cloudflare가 확인한 봇. Googlebot 등.'],
+ ['Web Bot Auth','봇이 요청에 서명(RFC 9421)해 신원을 증명하는 방식. 검증된 봇이 되는 경로 중 하나.'],
+ ['413 / 524 / 522','요청 본문 초과 / 원본 응답 125초 초과 / 원본 연결 실패.'],
+ ['CF-Connecting-IP','Cloudflare가 원본에 붙여 보내는 방문자 실제 IP 헤더.'],
+ ['ASN','IP 대역을 운영하는 네트워크(통신사, 클라우드 회사) 번호. 클라우드에서 오는 크롤러를 가려낼 때 쓴다.'],
+ ['Ray ID (Cf-Ray)','요청마다 붙는 식별자. 끝의 세 글자가 처리한 데이터센터다. 원본 로그에 남기면 Cloudflare 이벤트와 대조할 수 있다.'],
+ ['cf-cache-status','응답이 캐시에서 왔는지 알려 주는 헤더. HIT, MISS, EXPIRED, BYPASS, DYNAMIC 등.'],
+ ['DNS-01','도메인 소유를 DNS TXT 레코드로 증명하고 인증서를 받는 방식. 80 포트가 닫혀 있어도 되고, 와일드카드 인증서는 이 방식으로만 받는다.'],
+ ['external-dns','HTTPRoute 같은 클러스터 리소스를 보고 DNS 레코드를 만들어 주는 컨트롤러. 여기서는 Cloudflare 레코드를 만든다.'],
+ ['Lima','macOS에서 리눅스 VM을 띄우는 도구. k3s를 Mac mini에서 돌리려고 쓴다.'],
+ ['Workers 정적 자산','Workers에 정적 파일을 올려 엣지에서 바로 응답하게 하는 방식. Pages 대신 새 프로젝트에 권장된다.'],
+ ['Pre-clearance','Turnstile을 통과한 브라우저에 cf_clearance 쿠키를 주어, 이후 API 호출이 챌린지에 걸리지 않게 하는 방식.']
+];
+$('#gl').innerHTML=gl.map(([t,d])=>`<div><dt>${t}</dt><dd>${d}</dd></div>`).join('');
+}
+</script>
+
+</body>
+</html>
