@@ -273,7 +273,7 @@ dl.gl dd{margin:2px 0 0;font-size:14.5px;line-height:1.6;color:var(--dim)}
 <h2 id="arch">입구는 공유기에서 Cloudflare 터널로, 서버는 한 대에서 두 대로 바뀐다</h2>
 <p>지금은 방문자가 집 공인 IP로 들어와 공유기 포트포워딩을 거쳐 Mac mini 한 대에 닿는다. 바뀐 뒤에는 집 안의 <code>cloudflared</code>가 Cloudflare로 먼저 연결을 열어 두고(아웃바운드, 포트 7844), 방문자 요청은 그 연결을 타고 들어온다. cloudflared는 터널마다 데이터센터 2곳에 연결 4개를 유지한다. 서버는 운영을 맡는 mini-m5와 개발 겸 보조인 mini-m1 두 대로 나눈다.</p>
 
-<h3 id="now" class="h3s">지금: 이전을 시작하기 전 (2026-12-05 조회)</h3>
+<h3 id="now" class="h3s">지금: 이전을 시작하기 전</h3>
 <figure class="dia">
 <div class="scroll"><svg class="dg" viewBox="0 0 880 300" role="img" aria-label="지금 구조: 방문자 요청이 Netlify DNS와 공유기 DDNS 주소를 거쳐 공유기 포트포워딩으로 mini-m1의 kind 클러스터 한 곳에 들어온다">
 <defs><marker id="ar1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
