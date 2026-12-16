@@ -638,7 +638,8 @@ pre[class*="language-"] {
 /* ----- 넓게 읽기 (글 페이지 목차 접기) -----
    lib/reading-mode.ts 가 <html data-reading="wide"> 를 단다. 목차가 옆에 나오는 xl(1280px) 이상에서만
    목차를 접고 본문 칸(1200px)을 다 쓴다. 문단 계열은 --reading-prose-width 로 폭만 묶고
-   왼쪽 끝은 평소와 같게 둔다(접어도 글의 시작선이 옮겨 가지 않게). 표·코드·그림·임베드는 칸 끝까지 넓힌다. blog.html 안쪽 문단은 blog-html-embed.tsx 가 같은 폭으로 묶는다. */
+   왼쪽 끝은 평소와 같게 둔다(접어도 글의 시작선이 옮겨 가지 않게). 표·코드·그림·슬라이드는 칸 끝까지 넓힌다.
+   blog.html 임베드는 문단과 같은 폭에 머문다. 안쪽 문단이 카드·하위 절에 감싸여 있어 1200px 로 넓히면 줄이 너무 길어진다. */
 :root {
   --reading-prose-width: 900px;
 }
@@ -666,8 +667,8 @@ pre[class*="language-"] {
     max-width: var(--reading-prose-width);
   }
 
-  /* 그림·임베드: 칸 끝까지 */
-  html[data-reading='wide'] .article-layout--toc .prose > :is(.mermaid-diagram, .slides-embed, .blog-html-embed, figure, img, p:has(> img:only-child)) {
+  /* 그림·슬라이드: 칸 끝까지 (blog.html 임베드는 위 규칙대로 문단 폭) */
+  html[data-reading='wide'] .article-layout--toc .prose > :is(.mermaid-diagram, .slides-embed, figure, img, p:has(> img:only-child)) {
     max-width: none;
   }
 

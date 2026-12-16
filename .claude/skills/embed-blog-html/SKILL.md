@@ -109,7 +109,7 @@ cp .claude/skills/embed-blog-html/assets/blog-html-template.html \
 
 **레이아웃**
 - 본문 칼럼 폭 **약 720px** 기준으로 설계한다. 원본이 1200px 넓이였다면 4칸 격자는 2칸으로 줄인다
-- 블로그의 넓게 읽기(목차 접기)에서는 iframe이 1200px까지 넓어진다. 이때 `body > section >` 바로 아래 문단 계열(`p`·`h2`·`h3`·`h4`·`ul`·`ol`·`dl`·`blockquote`·`.eyebrow`)만 900px로 묶이고(왼쪽 맞춤) 그림·표·격자는 넓어진 폭을 따라간다. 문단은 `section` 바로 아래에 두고, 그림·격자는 고정 px 폭 대신 유동 폭으로 만든다
+- 블로그의 넓게 읽기(목차 접기)에서는 iframe이 900px까지 넓어진다(바깥 문단과 같은 폭). 그림·격자는 고정 px 폭 대신 유동 폭으로 만들어 720px과 900px 어느 쪽에서도 깨지지 않게 한다. 문단에 `margin:0 auto` 같은 가운데 여백을 주지 않는다 (바깥 본문처럼 왼쪽에 맞춘다)
 - 모바일 분기점은 `max-width:600px` 하나로 충분하다 (iframe 폭 기준이다)
 - `html`/`body`에 `height:100%`, `min-height:100vh`, `vh` 단위를 쓰지 않는다. `position:fixed`·`sticky`도 iframe 안에서는 의미가 없으니 지운다
 - 세로 flex 목록에서 `flex:1 1 0`에 `min-height`를 같이 주면 항목이 내용보다 작아져 겹친다. 세로 배치로 바꾸는 미디어 쿼리에서는 `flex:none`을 준다
@@ -189,12 +189,43 @@ chrome-devtools MCP로 `http://localhost:3124/{URL 인코딩한 글폴더}/`를 
 }
 ```
 
+넓게 읽기도 본다. `resize_page`로 창을 1440×900으로 넓히고 아래를 실행한다. 목차 카드의 접기 버튼을 눌러 넓게 읽기로 바꾼 뒤 잰다.
+
+```js
+async () => {
+  if (document.documentElement.dataset.reading !== 'wide')
+    document.querySelector('.article-layout__aside button[aria-label]')?.click();  // 목차 접기
+  await new Promise(r => setTimeout(r, 800));
+  const f = document.querySelector('.blog-html-embed__frame');
+  const d = f.contentDocument;
+  const css = el => d.defaultView.getComputedStyle(el);
+  const px = v => parseFloat(v) || 0;
+  const name = el => el.tagName.toLowerCase() + [...el.classList].map(c => '.' + c).join('');
+  return {
+    wide: document.documentElement.dataset.reading === 'wide',               // true 여야 한다
+    frameW: Math.round(f.getBoundingClientRect().width),                     // 900 이어야 한다
+    overflowX: d.documentElement.scrollWidth - d.documentElement.clientWidth, // 0 이어야 한다
+    // 720px 언저리에 멈춘 블록: 고정 px 폭 후보. 화면으로 보고 의도한 폭인지 판단한다
+    stuck: [...d.querySelectorAll('body > section > *')]
+      .filter(el => { const w = el.getBoundingClientRect().width; return w > 0 && w <= 760; })
+      .map(el => `${name(el)} w=${Math.round(el.getBoundingClientRect().width)}`),
+    // 가운데로 몰린 문단(margin:0 auto): 비어 있어야 한다
+    centered: [...d.querySelectorAll('body > section > :is(p,h2,h3,ul,ol)')]
+      .filter(el => { const cs = css(el); return px(cs.marginLeft) > 0 && Math.abs(px(cs.marginLeft) - px(cs.marginRight)) < 1; })
+      .map(name),
+  };
+}
+```
+
+다 보면 오른쪽 가장자리의 "목차" 탭을 눌러 목차를 다시 편다. 상태가 localStorage에 남아 다음 확인에도 넓게 읽기로 열린다.
+
 화면으로 볼 것:
 
 - [ ] iframe 영역 배경이 글 배경과 같다 (사각형으로 튀면 `color-scheme` 문제다)
 - [ ] 사이드바 목차 항목을 누르면 그 제목으로 가고, 스크롤하면 현재 위치가 따라온다
 - [ ] 헤더의 테마 버튼을 누르면 iframe도 라이트/다크가 바뀐다
 - [ ] 모바일 390px(`emulate viewport 390x844x2,mobile,touch`)에서 겹치거나 가로로 넘치는 곳이 없다
+- [ ] 1440px에서 목차를 접으면 iframe이 900px로 넓어지고, 그림·격자가 깨지거나 720px에 멈춘 채 오른쪽이 비는 곳이 없다
 - [ ] 인터랙티브 컴포넌트(탭, 토글, 복사 버튼)가 동작한다
 - [ ] `/{글폴더}/blog/`를 단독으로 열면 "← 글 보기" 링크가 보이고 배경이 칠해져 있다
 
@@ -236,4 +267,6 @@ PR은 `gh pr create` + HEREDOC으로 만든다. 리뷰어는 지정하지 않는
 | 목차에 절이 안 뜸 | `id`가 `section`에 있고 `h2`에 없음 | `h2`에 `id`를 단다 |
 | 모바일에서 항목이 겹침 | 세로 flex에서 `flex:1 1 0` + `min-height` | 미디어 쿼리에서 `flex:none` |
 | 원본 상단에 제목이 두 번 | 원본 `<h1>`·날짜 줄을 남김 | 지운다 (히어로 카드가 보여준다) |
+| 넓게 읽기에서 그림·격자가 720px에 멈추고 오른쪽이 빔 | `width:720px` 같은 고정 px 폭 | `width:100%`로 바꾸고 필요하면 `max-width`를 준다. SVG는 `viewBox`를 두고 `width:100%;height:auto` |
+| 넓게 읽기에서 문단만 가운데로 몰림 | 문단에 `margin:0 auto` | 가로 여백을 지운다. 바깥 본문처럼 왼쪽에 맞춘다 |
 | 한 글만 반말이라 블로그에서 튐 | 원본 문체를 그대로 둠 | 설명 문장을 "~다"체로 바꾼다. 예시 대화만 원래 말투로 둔다 |
