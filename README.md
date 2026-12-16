@@ -3,7 +3,7 @@
 
 # Frank's IT Blog - Table of Contents
 
-Updated 2026-12-14
+Updated 2026-12-16
 
 현재 [블로그](https://blog.advenoh.pe.kr)에 작성된 내용입니다.
 
@@ -64,6 +64,7 @@ Updated 2026-12-14
 * [ArgoCD Resource Hooks (PreSync, PostSync, SyncWaves)에 대해서 알아보자](https://blog.advenoh.pe.kr/argocd-resource-hooks에-대해서-알아보자/)
 * [ArgoCD에서 여러 Application을 GitOps로 관리하기: App of Apps vs ApplicationSet](https://blog.advenoh.pe.kr/argocd-여러-application-gitops-관리/)
 * [Building an API Server with EC2 on AWS](https://blog.advenoh.pe.kr/aws에서-ec2로-api-서버-구축하기/)
+* [Cloudflare 도입과 홈랩 이전](https://blog.advenoh.pe.kr/cloudflare-도입과-홈랩-이전/)
 * [Copying Docker Images to Another Docker Registry - Skopeo](https://blog.advenoh.pe.kr/도커-이미지-다른-도커-registry로-복사하기-skopeo/)
 * [Deploying a Node.js + MongoDB App to Heroku](https://blog.advenoh.pe.kr/heroku에-node-js-mongodb-app-배포하기/)
 * [Easily Build a Local Kubernetes Cluster with Minikube on macOS](https://blog.advenoh.pe.kr/맥에서-minikube로-로컬-kubernetes-클러스터-쉽게-구축하기/)
