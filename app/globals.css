@@ -635,6 +635,68 @@ pre[class*="language-"] {
   @apply mt-2 inline-block text-sm font-medium no-underline;
 }
 
+/* ----- 넓게 읽기 (글 페이지 목차 접기) -----
+   lib/reading-mode.ts 가 <html data-reading="wide"> 를 단다. 목차가 옆에 나오는 xl(1280px) 이상에서만
+   목차를 접고 본문 칸(1200px)을 다 쓴다. 문단 계열은 --reading-prose-width 로 가운데에 묶고,
+   표·코드·그림·임베드는 칸 끝까지 넓힌다. blog.html 안쪽 문단은 blog-html-embed.tsx 가 같은 폭으로 묶는다. */
+:root {
+  --reading-prose-width: 900px;
+}
+
+.reading-edge-tab,
+.reading-progress-bar {
+  display: none;
+}
+
+@media (min-width: 1280px) {
+  html[data-reading='wide'] .article-layout--toc .article-layout__grid {
+    display: block;
+  }
+
+  html[data-reading='wide'] .article-layout--toc .article-layout__aside {
+    display: none;
+  }
+
+  html[data-reading='wide'] .article-layout--toc .article-layout__body {
+    max-width: none;
+  }
+
+  /* 문단·제목·목록·인용·접기 블록: 900px 가운데 */
+  html[data-reading='wide'] .article-layout--toc .prose > * {
+    max-width: var(--reading-prose-width);
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  /* 그림·임베드: 칸 끝까지 */
+  html[data-reading='wide'] .article-layout--toc .prose > :is(.mermaid-diagram, .slides-embed, .blog-html-embed, figure, img, p:has(> img:only-child)) {
+    max-width: none;
+  }
+
+  html[data-reading='wide'] .article-layout--toc .prose > p:has(> img:only-child) {
+    text-align: center;
+  }
+
+  /* 표·코드: 내용만큼 넓어지되 문단 폭보다 좁아지지 않는다 (짧은 표가 1200px 로 늘어지지 않게) */
+  html[data-reading='wide'] .article-layout--toc .prose > :is(table, pre) {
+    width: auto;
+    min-width: var(--reading-prose-width);
+    max-width: 100%;
+  }
+
+  html[data-reading='wide'] .article-layout--toc .prose > pre {
+    width: fit-content;
+  }
+
+  html[data-reading='wide'] .reading-edge-tab {
+    display: flex;
+  }
+
+  html[data-reading='wide'] .reading-progress-bar {
+    display: block;
+  }
+}
+
 /* ----- Bento utilities ----- */
 .bento-card {
   border-radius: 24px;

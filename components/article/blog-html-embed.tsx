@@ -59,6 +59,19 @@ function attach(embed: HTMLElement, iframe: HTMLIFrameElement, theme: string | u
 
   if (theme === 'light' || theme === 'dark') root.setAttribute('data-theme', theme);
   copyFonts(doc);
+  injectReadingStyle(doc);
+
+  // 넓게 읽기: 부모의 <html data-reading> 과 문단 폭을 iframe 에 그대로 넘긴다
+  const syncReading = () => {
+    const parentRoot = document.documentElement;
+    if (parentRoot.dataset.reading === 'wide') root.setAttribute('data-reading', 'wide');
+    else root.removeAttribute('data-reading');
+    const proseWidth = getComputedStyle(parentRoot).getPropertyValue('--reading-prose-width').trim();
+    if (proseWidth) root.style.setProperty('--reading-prose-width', proseWidth);
+  };
+  syncReading();
+  const readingObserver = new MutationObserver(syncReading);
+  readingObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-reading'] });
 
   const anchors = Array.from(
     embed.querySelectorAll<HTMLElement>('.blog-html-embed__anchors > [id]')
@@ -106,8 +119,35 @@ function attach(embed: HTMLElement, iframe: HTMLIFrameElement, theme: string | u
 
   return () => {
     ro.disconnect();
+    readingObserver.disconnect();
     doc.removeEventListener('click', onClick);
   };
+}
+
+const READING_STYLE_ID = 'blog-html-parent-reading';
+
+/**
+ * 넓게 읽기에서 iframe 은 칸 끝(1200px)까지 넓어진다. 그림·표는 그 폭을 쓰고,
+ * 문단 계열만 바깥 본문과 같은 폭(--reading-prose-width)으로 가운데에 묶는다.
+ * blog.html 은 body > section > 문단 구조로 쓰므로 그 깊이까지만 잡는다.
+ * (격자·카드 안의 p 에 auto 여백을 주면 flex/grid 배치가 깨진다)
+ */
+function injectReadingStyle(doc: Document) {
+  if (doc.getElementById(READING_STYLE_ID)) return;
+  const text = ':is(p, h2, h3, h4, ul, ol, dl, blockquote)';
+  const style = doc.createElement('style');
+  style.id = READING_STYLE_ID;
+  style.textContent = [
+    `:root[data-reading="wide"] body > ${text},`,
+    `:root[data-reading="wide"] body > section > ${text},`,
+    ':root[data-reading="wide"] body > section > .eyebrow {',
+    '  max-width: var(--reading-prose-width, 900px);',
+    '  margin-left: auto;',
+    '  margin-right: auto;',
+    '}',
+  ].join('\n');
+  // blog.html 자체 스타일 뒤에 둬서 같은 우선순위면 이쪽이 이기게 한다
+  doc.head.appendChild(style);
 }
 
 const FONT_STYLE_ID = 'blog-html-parent-fonts';

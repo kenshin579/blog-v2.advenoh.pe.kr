@@ -6,6 +6,7 @@ import { LangRedirect } from '@/components/lang-redirect';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { ChatButton } from '@/components/chat/ChatButton';
+import { READING_MODE_INIT_SCRIPT } from '@/lib/reading-mode';
 import localFont from 'next/font/local';
 import { Instrument_Serif, JetBrains_Mono } from 'next/font/google';
 
@@ -62,6 +63,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="ko" suppressHydrationWarning className={`${pretendard.variable} ${instrumentSerif.variable} ${jetbrainsMono.variable}`}>
+      <head>
+        {/* 넓게 읽기 저장값을 첫 페인트 전에 <html data-reading> 으로 단다 (lib/reading-mode.ts) */}
+        <script dangerouslySetInnerHTML={{ __html: READING_MODE_INIT_SCRIPT }} />
+      </head>
       {/* JSON-LD WebSite Schema */}
       <Script
         id="website-schema"

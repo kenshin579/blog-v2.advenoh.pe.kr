@@ -1,15 +1,17 @@
 'use client';
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, type ReactNode } from 'react';
 import { TOCItem } from '@/lib/markdown';
 
 interface TableOfContentsProps {
   items: TOCItem[];
   /** When true, renders as collapsible <details> (for mobile). Default false = sidebar list */
   collapsible?: boolean;
+  /** 사이드바 카드 머리 오른쪽에 둘 버튼 (넓게 읽기 접기 버튼) */
+  headerAction?: ReactNode;
 }
 
-export function TableOfContents({ items, collapsible = false }: TableOfContentsProps) {
+export function TableOfContents({ items, collapsible = false, headerAction }: TableOfContentsProps) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const isClickScrollingRef = useRef(false);
   const clickTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -93,7 +95,10 @@ export function TableOfContents({ items, collapsible = false }: TableOfContentsP
 
   return (
     <div className="rounded-card-lg bg-bento-bg p-5">
-      <div className="mb-3 text-[10px] uppercase tracking-wider text-bento-dim">Contents</div>
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <div className="text-[10px] uppercase tracking-wider text-bento-dim">Contents</div>
+        {headerAction}
+      </div>
       {list}
     </div>
   );
