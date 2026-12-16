@@ -9,14 +9,12 @@ import {
   hasArticleVariant,
 } from '@/lib/articles';
 import { extractTOC, calculateReadingTime } from '@/lib/markdown';
-import { ArticleBody } from '@/components/article/article-body';
-import { TableOfContents } from '@/components/article/table-of-contents';
+import { ArticleLayout } from '@/components/article/article-layout';
 import { SeriesNavigation } from '@/components/article/series-navigation';
 import { HeroCard } from '@/components/article/hero-card';
 import { PrevNext } from '@/components/article/prev-next';
 import { RelatedCards } from '@/components/article/related-cards';
 import { RecordView } from '@/components/article/record-view';
-import { ReadingProgress } from '@/components/article/reading-progress';
 import { Breadcrumb } from '@/components/breadcrumb';
 import { seriesSlug, categorySlug } from '@/lib/url';
 // 수식 스타일. 글 페이지에서만 불러와 목록/홈에는 실리지 않게 한다.
@@ -162,29 +160,8 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
         />
       )}
 
-      {/* Body + sticky TOC (desktop) / collapsible TOC (mobile) */}
-      <section className="mx-auto mt-12 max-w-canvas px-6 md:px-10">
-        {toc.length > 0 && (
-          <div className="mb-6 md:hidden">
-            <TableOfContents items={toc} collapsible />
-          </div>
-        )}
-
-        <div className="md:grid md:grid-cols-[1fr_240px] md:gap-10">
-          <article className="prose-bento max-w-prose">
-            <ArticleBody html={article.html} lang="en" />
-          </article>
-
-          {toc.length > 0 && (
-            <aside className="hidden md:block">
-              <div className="sticky top-24 flex max-h-[calc(100vh-6rem)] flex-col gap-4 overflow-y-auto">
-                <TableOfContents items={toc} />
-                <ReadingProgress />
-              </div>
-            </aside>
-          )}
-        </div>
-      </section>
+      {/* 본문 + 목차 (xl 이상 오른쪽 sticky, 그 미만은 본문 위에서 접힘) + 넓게 읽기 */}
+      <ArticleLayout html={article.html} toc={toc} lang="en" />
 
       {/* Prev/Next (only when series article and has prev or next) */}
       {(prev || next) && (

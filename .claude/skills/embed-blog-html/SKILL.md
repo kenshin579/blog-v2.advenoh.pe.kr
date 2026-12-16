@@ -109,6 +109,7 @@ cp .claude/skills/embed-blog-html/assets/blog-html-template.html \
 
 **레이아웃**
 - 본문 칼럼 폭 **약 720px** 기준으로 설계한다. 원본이 1200px 넓이였다면 4칸 격자는 2칸으로 줄인다
+- 블로그의 넓게 읽기(목차 접기)에서는 iframe이 1200px까지 넓어진다. 이때 `body > section >` 바로 아래 문단 계열(`p`·`h2`·`h3`·`h4`·`ul`·`ol`·`dl`·`blockquote`·`.eyebrow`)만 900px 가운데로 묶이고 그림·표·격자는 넓어진 폭을 따라간다. 문단은 `section` 바로 아래에 두고, 그림·격자는 고정 px 폭 대신 유동 폭으로 만든다
 - 모바일 분기점은 `max-width:600px` 하나로 충분하다 (iframe 폭 기준이다)
 - `html`/`body`에 `height:100%`, `min-height:100vh`, `vh` 단위를 쓰지 않는다. `position:fixed`·`sticky`도 iframe 안에서는 의미가 없으니 지운다
 - 세로 flex 목록에서 `flex:1 1 0`에 `min-height`를 같이 주면 항목이 내용보다 작아져 겹친다. 세로 배치로 바꾸는 미디어 쿼리에서는 `flex:none`을 준다

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 
-export function ReadingProgress() {
+function useReadingProgress() {
   const [progress, setProgress] = useState(0);
 
   useEffect(() => {
@@ -18,6 +18,13 @@ export function ReadingProgress() {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
+  return progress;
+}
+
+/** 목차 아래 카드 */
+export function ReadingProgress() {
+  const progress = useReadingProgress();
+
   return (
     <div className="rounded-card-lg bg-bento-card p-5 shadow-sm dark:bg-white/5">
       <div className="flex items-center justify-between">
@@ -30,6 +37,17 @@ export function ReadingProgress() {
           style={{ width: `${progress}%` }}
         />
       </div>
+    </div>
+  );
+}
+
+/** 목차를 접었을 때 화면 맨 위에 붙는 얇은 막대 (globals.css 가 넓게 읽기에서만 보인다) */
+export function ReadingProgressBar() {
+  const progress = useReadingProgress();
+
+  return (
+    <div className="reading-progress-bar pointer-events-none fixed inset-x-0 top-0 z-[60] h-[3px]" aria-hidden>
+      <div className="h-full bg-bento-accent transition-[width] duration-150" style={{ width: `${progress}%` }} />
     </div>
   );
 }
