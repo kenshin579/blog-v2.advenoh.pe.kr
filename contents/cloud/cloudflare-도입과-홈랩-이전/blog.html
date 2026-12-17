@@ -400,7 +400,7 @@ dl.gl dd{margin:2px 0 0;font-size:14.5px;line-height:1.6;color:var(--dim)}
 <tr><td data-l="지금">관리 화면 4개 공개</td><td data-l="바뀐 뒤">앞단에서 이메일 일회용 코드로 본인만 통과시킨다. 로그인 유지 1주, 각 화면의 로그인은 그대로 둔다</td><td data-l="쓰는 기능">Access</td></tr>
 <tr><td data-l="지금">HTTP-01 발급과 self-check 우회 rewrite</td><td data-l="바뀐 뒤">방문자가 보는 인증서는 Cloudflare가 90일 주기로 자동 발급한다. 클러스터 안 인증서는 cert-manager DNS-01(Cloudflare API 토큰)로 받는다. 12/13에 바꿨다</td><td data-l="쓰는 기능">Universal SSL, DNS-01</td></tr>
 <tr><td data-l="지금">정적 파일도 집 회선으로</td><td data-l="바뀐 뒤"><code>/_next/static/*</code>, MinIO 이미지 같은 파일은 엣지에서 캐시한다</td><td data-l="쓰는 기능">Cache Rules</td></tr>
-<tr><td data-l="지금">Netlify 관리 화면에서 손으로 설정</td><td data-l="바뀐 뒤">설정을 YAML로 한다. Cloudflare API를 쓰는 external-dns가 charts 저장소의 HTTPRoute·DNSEndpoint YAML을 보고 DNS 레코드를 만들고, 터널 경로는 cloudflared ConfigMap에 둔다. 바꾼 내역은 PR로 남고 ArgoCD가 배포한다. Access 설정도 API로 한다</td><td data-l="쓰는 기능">Cloudflare API, external-dns, ArgoCD</td></tr>
+<tr><td data-l="지금">Netlify 관리 화면에서 손으로 설정</td><td data-l="바뀐 뒤">화면 대신 YAML이나 API(예: Access)로 설정한다. 바꾼 내역은 PR로 남는다. 무엇을 어느 쪽으로 할 수 있는지는 아래 <a href="#yaml-api">YAML·API 설정 절</a>에 모았다</td><td data-l="쓰는 기능">Cloudflare API, external-dns, ArgoCD</td></tr>
 </tbody></table></div>
 <p class="src">출처: <a href="https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/">Cloudflare Tunnel</a> · <a href="https://developers.cloudflare.com/tunnel/concepts/routing/">Tunnel 라우팅</a> · <a href="https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/deployment-guides/kubernetes/">Kubernetes 배포 가이드 (7844)</a> · <a href="https://developers.cloudflare.com/ssl/reference/certificate-validity-periods/">인증서 유효 기간</a> · <a href="https://developers.cloudflare.com/dns/manage-dns-records/troubleshooting/exposed-ip-address/">원본 IP 노출</a></p>
 </section>
@@ -415,6 +415,24 @@ dl.gl dd{margin:2px 0 0;font-size:14.5px;line-height:1.6;color:var(--dim)}
 </div>
 <div id="cats"></div>
 <p class="src">출처: <a href="https://www.cloudflare.com/plans/">플랜 페이지</a> · <a href="https://developers.cloudflare.com/dns/proxy-status/">Proxy status</a> · <a href="https://developers.cloudflare.com/cache/concepts/default-cache-behavior/">기본 캐시 동작</a> · <a href="https://developers.cloudflare.com/waf/custom-rules/">WAF 커스텀 규칙</a> · <a href="https://developers.cloudflare.com/waf/rate-limiting-rules/">Rate limiting</a> · <a href="https://developers.cloudflare.com/ai-crawl-control/">AI Crawl Control</a> · <a href="https://developers.cloudflare.com/cloudflare-one/account-limits/">Zero Trust 계정 한도</a> · <a href="https://developers.cloudflare.com/workers/platform/pricing/">Workers 요금</a> · <a href="https://developers.cloudflare.com/r2/pricing/">R2 요금</a> · <a href="https://www.cloudflare.com/tld-policies/">Registrar TLD 목록</a></p>
+</section>
+
+<section>
+<h2 id="yaml-api">DNS·터널은 YAML로, Access·WAF·캐시 규칙은 API로 설정할 수 있다</h2>
+<p>Cloudflare가 YAML을 직접 읽지는 않는다. YAML로 설정한다는 것은 클러스터 안의 도구가 YAML을 읽고 그대로 맞춰 준다는 뜻이다. external-dns와 cert-manager는 YAML을 보고 Cloudflare API를 부르고, cloudflared는 설정 파일의 경로 규칙을 직접 따른다. 그런 도구가 없는 설정은 API를 직접 부른다.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>설정</th><th>YAML (누가 읽나)</th><th>API</th><th>이 홈랩</th></tr></thead>
+<tbody>
+<tr><td data-l="설정">DNS 레코드·프록시 여부·TTL</td><td data-l="YAML">HTTPRoute 주석, DNSEndpoint (external-dns)</td><td data-l="API">DNS 레코드 API (<code>dns_records</code>)</td><td data-l="이 홈랩">YAML로 씀</td></tr>
+<tr><td data-l="설정">터널 경로</td><td data-l="YAML">cloudflared <code>config.yaml</code> (로컬 관리형, ConfigMap)</td><td data-l="API"><code>cfd_tunnel/{id}/<wbr>configurations</code> (원격 관리형)</td><td data-l="이 홈랩">YAML로 씀</td></tr>
+<tr><td data-l="설정">인증서 발급용 TXT 레코드</td><td data-l="YAML">ClusterIssuer (cert-manager DNS-01)</td><td data-l="API">DNS 레코드 API</td><td data-l="이 홈랩">YAML로 씀</td></tr>
+<tr><td data-l="설정">Access 앱·정책·서비스 토큰</td><td data-l="YAML">—</td><td data-l="API"><code>access/apps</code>, <code>access/policies</code></td><td data-l="이 홈랩">API로 씀</td></tr>
+<tr><td data-l="설정">WAF 커스텀 규칙·rate limiting</td><td data-l="YAML">—</td><td data-l="API">Rulesets API (<code>http_request_firewall_custom</code>, <code>http_ratelimit</code>)</td><td data-l="이 홈랩">M6에서</td></tr>
+<tr><td data-l="설정">Cache Rules·리다이렉트·Configuration Rules</td><td data-l="YAML">—</td><td data-l="API">Rulesets API (<code>http_request_cache_settings</code> 등)</td><td data-l="이 홈랩">M6에서 (Cache Rules)</td></tr>
+<tr><td data-l="설정">Bot Fight Mode·AI 크롤러 정책</td><td data-l="YAML">—</td><td data-l="API"><code>bot_management</code> (<code>fight_mode</code>, <code>ai_search</code>, <code>ai_training</code>, <code>ai_user</code>)</td><td data-l="이 홈랩">M6에서 (AI 크롤러 정책)</td></tr>
+</tbody></table></div>
+<p>Rulesets API는 규칙을 단계(phase)별 목록으로 관리하고, PUT 요청은 그 목록을 통째로 바꾼다. 그래서 규칙을 JSON 파일로 charts 저장소에 두고 Job이나 CI가 PUT으로 올리면 저장소의 파일이 곧 설정이 된다. HCL이 괜찮다면 Cloudflare 공식 Terraform 프로바이더로 같은 설정을 코드로 둘 수도 있다.<span class="sug">제안</span></p>
+<p class="src">출처: <a href="https://github.com/kubernetes-sigs/external-dns/blob/master/docs/tutorials/cloudflare.md">external-dns Cloudflare 튜토리얼</a> · <a href="https://developers.cloudflare.com/tunnel/features/locally-managed-tunnels/">로컬 관리형 터널</a> · <a href="https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel-api/">API로 원격 관리형 터널 만들기</a> · <a href="https://cert-manager.io/docs/configuration/acme/dns01/cloudflare/">cert-manager Cloudflare DNS-01</a> · <a href="https://developers.cloudflare.com/api/resources/zero_trust/subresources/access/subresources/applications/methods/create/">Access 앱 추가 API</a> · <a href="https://developers.cloudflare.com/api/resources/zero_trust/subresources/access/subresources/policies/methods/create/">Access 정책 추가 API</a> · <a href="https://developers.cloudflare.com/ruleset-engine/rulesets-api/update/">Rulesets API 업데이트 (PUT은 목록 전체 교체)</a> · <a href="https://developers.cloudflare.com/waf/custom-rules/create-api/">WAF 커스텀 규칙 API</a> · <a href="https://developers.cloudflare.com/waf/rate-limiting-rules/create-api/">Rate limiting 규칙 API</a> · <a href="https://developers.cloudflare.com/cache/how-to/cache-rules/create-api/">Cache Rules API</a> · <a href="https://developers.cloudflare.com/api/resources/bot_management/methods/update/">Bot Management 설정 API</a> · <a href="https://developers.cloudflare.com/terraform/">Cloudflare Terraform</a></p>
 </section>
 
 <section>
@@ -613,6 +631,15 @@ dl.gl dd{margin:2px 0 0;font-size:14.5px;line-height:1.6;color:var(--dim)}
 <li><a href="https://blog.cloudflare.com/cloudflares-commitment-to-free/">Cloudflare's commitment to free (무료 트래픽 처리 위치)</a></li>
 <li><a href="https://developers.cloudflare.com/dns/manage-dns-records/reference/ttl/">DNS 레코드 TTL (프록시 레코드 300초)</a></li>
 <li><a href="https://developers.cloudflare.com/tunnel/features/locally-managed-tunnels/">로컬 관리형 터널</a></li>
+<li><a href="https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel-api/">API로 원격 관리형 터널 만들기</a></li>
+<li><a href="https://developers.cloudflare.com/api/resources/zero_trust/subresources/access/subresources/applications/methods/create/">Access 앱 추가 API</a></li>
+<li><a href="https://developers.cloudflare.com/api/resources/zero_trust/subresources/access/subresources/policies/methods/create/">Access 정책 추가 API</a></li>
+<li><a href="https://developers.cloudflare.com/ruleset-engine/rulesets-api/update/">Rulesets API 업데이트</a></li>
+<li><a href="https://developers.cloudflare.com/waf/custom-rules/create-api/">WAF 커스텀 규칙 API</a></li>
+<li><a href="https://developers.cloudflare.com/waf/rate-limiting-rules/create-api/">Rate limiting 규칙 API</a></li>
+<li><a href="https://developers.cloudflare.com/cache/how-to/cache-rules/create-api/">Cache Rules API</a></li>
+<li><a href="https://developers.cloudflare.com/api/resources/bot_management/methods/update/">Bot Management 설정 API</a></li>
+<li><a href="https://developers.cloudflare.com/terraform/">Cloudflare Terraform</a></li>
 <li><a href="https://developers.cloudflare.com/workers/static-assets/">Workers 정적 자산</a></li>
 <li><a href="https://github.com/cert-manager/cert-manager/releases/tag/v1.16.4">cert-manager v1.16.4 (Cloudflare API 변경 대응)</a></li>
 <li><a href="https://docs.k3s.io/installation/requirements">k3s 요구 사항 (노드 간 포트)</a></li>
