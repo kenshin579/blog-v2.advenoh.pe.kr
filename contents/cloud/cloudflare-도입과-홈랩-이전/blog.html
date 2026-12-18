@@ -354,7 +354,7 @@ dl.gl dd{margin:2px 0 0;font-size:14.5px;line-height:1.6;color:var(--dim)}
 <tr><td><b>kind 전용 설정</b></td><td>MySQL NodePort, hostPort 80·443, Terraform kind provider</td></tr>
 </tbody></table></div>
 <details class="fold">
-<summary><h3 id="deploy">배포 흐름: skill → GitHub·Docker Hub → ArgoCD</h3><span class="fold-sub">지금 mini-m1에서 앱을 배포하는 방법 · 그림 4장</span></summary>
+<summary><h3 id="deploy">배포 흐름: skill → GitHub·Docker Hub → ArgoCD</h3><span class="fold-sub">지금 mini-m1에서 앱을 배포하는 방법 · 그림 2장</span></summary>
 <div class="fold-body">
 <p>지금 앱 배포는 mini-m1 한 대에서 끝난다. Claude Code skill이 태그를 달고 이미지를 올리고 charts를 고치면, 같은 맥의 kind 클러스터에 있는 ArgoCD가 charts 저장소의 release 브랜치를 읽어 반영한다. M4가 끝나면 ArgoCD와 앱이 mini-m5의 k3s로 옮겨 가고, 나머지 흐름은 그대로다.</p>
 
@@ -432,65 +432,6 @@ dl.gl dd{margin:2px 0 0;font-size:14.5px;line-height:1.6;color:var(--dim)}
 <li><b>확인</b> skill이 ArgoCD 상태를 확인하고, 이상하면 점검한다</li>
 </ol>
 
-<h4>charts는 main과 release 두 브랜치만 쓴다</h4>
-<p>main은 개발 브랜치다. 손으로 고친 차트든 skill이 올린 이미지 태그든 feature 브랜치에서 PR을 거쳐 main에 들어간다. ArgoCD ApplicationSet은 release 브랜치만 본다(auto-sync, prune 켬, selfHeal 끔). 그래서 main에 머지만 해서는 배포되지 않고, release를 main과 같은 커밋으로 옮기는 순간이 배포다.</p>
-<figure class="dia">
-<div class="scroll"><svg class="dg" viewBox="0 0 880 290" role="img" aria-label="charts 브랜치: feature 브랜치 PR이 main에 머지되고, release는 예전 커밋에 있다가 fast-forward로 main과 같은 커밋으로 옮겨진다. ArgoCD ApplicationSet은 release만 읽는다">
-<defs><marker id="ar4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
-<text class="s" x="16" y="64">feature/*</text>
-<text class="s" x="16" y="144">main</text>
-<text class="s" x="16" y="192">release</text>
-<line class="l2" x1="110" y1="140" x2="510" y2="140"/>
-<path class="ln" d="M150,140 C175,140 175,60 200,60 L220,60 C245,60 245,140 270,140"/>
-<path class="ln" d="M270,140 C295,140 295,60 320,60 L340,60 C365,60 365,140 390,140"/>
-<path class="ln" d="M390,140 C415,140 415,60 440,60 L460,60 C485,60 485,140 510,140"/>
-<circle class="k" cx="210" cy="60" r="5"/>
-<circle class="k" cx="330" cy="60" r="5"/>
-<circle class="k" cx="450" cy="60" r="5"/>
-<text class="w" x="210" y="26" text-anchor="middle">skill</text>
-<text class="s" x="210" y="42" text-anchor="middle">이미지 태그 PR</text>
-<text class="w" x="330" y="26" text-anchor="middle">직접</text>
-<text class="s" x="330" y="42" text-anchor="middle">차트 수정 PR</text>
-<text class="w" x="450" y="26" text-anchor="middle">skill</text>
-<text class="s" x="450" y="42" text-anchor="middle">이미지 태그 PR</text>
-<circle class="k" cx="150" cy="140" r="7"/>
-<circle class="k" cx="270" cy="140" r="7"/>
-<circle class="k" cx="390" cy="140" r="7"/>
-<circle class="k" cx="510" cy="140" r="7"/>
-<rect class="k" x="530" y="128" width="54" height="24" rx="12"/>
-<text class="w tk" x="557" y="145" text-anchor="middle">main</text>
-<line class="d" x1="270" y1="147" x2="270" y2="176"/>
-<line class="ln" x1="510" y1="147" x2="510" y2="176"/>
-<rect class="d" x="235" y="176" width="70" height="24" rx="12"/>
-<text class="s" x="270" y="193" text-anchor="middle">release</text>
-<text class="s" x="270" y="220" text-anchor="middle">반영 전</text>
-<rect class="y" x="475" y="176" width="70" height="24" rx="12"/>
-<text class="w ty" x="510" y="193" text-anchor="middle">release</text>
-<text class="s" x="510" y="220" text-anchor="middle">반영 후 · main과 같은 커밋</text>
-<line class="ln" x1="305" y1="188" x2="473" y2="188" marker-end="url(#ar4)"/>
-<text class="w" x="390" y="178" text-anchor="middle">⑤ fast-forward</text>
-<rect class="k" x="640" y="148" width="224" height="96" rx="6"/>
-<text class="w tk" x="656" y="174">ArgoCD ApplicationSet</text>
-<text class="s tk2" x="656" y="196">targetRevision: release</text>
-<text class="s tk2" x="656" y="215">auto-sync · prune · selfHeal 끔</text>
-<text class="s tk2" x="656" y="234">release가 바뀌면 sync</text>
-<line class="ln" x1="545" y1="188" x2="638" y2="188" marker-end="url(#ar4)"/>
-<text class="s" x="592" y="180" text-anchor="middle">읽는다</text>
-<text class="c" x="16" y="272">main에 머지하는 것만으로는 배포되지 않는다. release를 옮기는 순간이 배포다.</text>
-</svg></div>
-<figcaption>PR은 모두 main으로 간다. release는 main의 커밋을 따라 앞으로만 움직인다.</figcaption>
-</figure>
-<p>skill은 PR을 머지한 뒤 아래 명령으로 release를 main과 같은 커밋으로 맞춘다. <code>--ff-only</code>라서 release에만 있는 커밋이 생기면 덮어쓰지 않고 멈춘다. 첫 줄의 <code>git fetch</code>가 빠지면 PR 머지 전의 <code>origin/main</code>과 합쳐 "이미 최신"으로 끝나고 release에는 아무것도 반영되지 않는다.</p>
-<pre class="code"><code>git fetch origin
-git checkout release
-git pull origin release
-git merge origin/main --ff-only
-git push origin release
-git checkout main</code></pre>
-
-<h4>GitHub Actions 대신 skill로 배포한다</h4>
-<p>앱 저장소 대부분이 private라 GitHub Actions를 쓰면 무료 사용량을 넘는 만큼 돈이 들어서, 빌드부터 배포 확인까지 Claude Code skill로 한다. skill은 개인 Claude Code 플러그인(private 저장소)에 있어 링크는 걸지 않는다.</p>
-
 <h4>skill이 하는 일</h4>
 <p>배포는 <code>/k:deploy-app-argocd</code> 하나로 시작한다. 이 skill이 <code>/k:tag-push-chart</code>로 태그·이미지·차트 PR까지 만들고, 그 안에서 <code>/k:update-chart-docker</code>가 차트의 이미지 태그를 바꾼다. 앞 단계가 끝나야 다음 단계로 넘어간다.</p>
 <figure class="dia">
@@ -554,54 +495,11 @@ git checkout main</code></pre>
 <figcaption>노란 칸 네 곳에서 skill이 판단한다. 나머지는 정해진 명령을 그대로 돌린다. Step 2는 오른쪽에서 왼쪽으로 읽는다.</figcaption>
 </figure>
 <ul class="sm">
-<li><b>버전을 고르고 확인받는다.</b> 마지막 태그 뒤의 diff와 log를 읽고 변경 성격으로 major·minor·patch를 정한다. DB 스키마를 깨는 변경이나 API 응답 구조 변경은 major, 새 기능은 minor, 버그 수정·리팩터링은 patch다. 줄 수보다 성격을 본다. 실행 전에 앱별 버전과 근거 한 줄을 Plan으로 보여 주고 확인받는다.</li>
-<li><b>한 이미지를 쓰는 차트를 모두 고친다.</b> be 이미지는 API 서버 차트와 배치 CronJob 차트가 같이 쓴다. 한 곳만 올리면 CronJob이 옛 이미지로 돌아 새 서브커맨드가 <code>unknown subcommand</code>로 실패한다. 그래서 이미지를 쓰는 values.yaml을 모두 찾아 바꾸고, 옛 태그가 남았는지 다시 찾는다.</li>
-<li><b>release는 fast-forward로만 옮긴다.</b> 명령은 위 브랜치 그림 아래와 같다.</li>
-<li><b>Synced·Healthy에서 끝내지 않는다.</b> ArgoCD 앱을 refresh하면 auto-sync가 시작되고, sync 리비전이 방금 push한 release 커밋과 같아질 때까지 본다. 런북은 Synced·Healthy가 검증의 끝이 아니라며 실제 화면이나 API 응답까지 보라고 적어 둔다.</li>
+<li><b>버전을 고르고 확인받는다.</b> diff·log의 변경 성격으로 major·minor·patch를 정하고, 실행 전에 Plan으로 확인받는다.</li>
+<li><b>이미지를 쓰는 차트를 모두 고친다.</b> 한 곳만 올리면 CronJob이 옛 이미지로 돌아 실패한다.</li>
+<li><b>release는 fast-forward로만 옮긴다.</b> <code>git fetch</code> 뒤 <code>--ff-only</code>로 main과 같은 커밋에 맞춘다.</li>
+<li><b>Synced·Healthy에서 끝내지 않는다.</b> sync 리비전이 방금 push한 커밋과 같은지, 실제 응답까지 본다.</li>
 </ul>
-
-<h4>배포가 안 됐을 때</h4>
-<figure class="dia">
-<div class="scroll"><svg class="dg" viewBox="0 0 880 246" role="img" aria-label="실패 루프: 배포 뒤 확인에서 이상하면 homelab-doctor가 호스트, 런타임, 클러스터, 게이트웨이, 입구 다섯 층을 한 번에 확인하고 안쪽부터 읽어 원인 층을 찾는다. 런북대로 고친 뒤 다시 확인하고, 새 증상은 런북에 절로 남긴다">
-<defs><marker id="ar6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
-<rect class="b" x="10" y="96" width="130" height="68" rx="6"/>
-<text class="w" x="75" y="122" text-anchor="middle">배포 뒤 확인</text>
-<text class="s" x="75" y="140" text-anchor="middle">Synced·Healthy</text>
-<text class="s" x="75" y="156" text-anchor="middle">+ 실제 응답</text>
-<line class="ln" x1="140" y1="130" x2="194" y2="130" marker-end="url(#ar6)"/>
-<text class="s" x="167" y="120" text-anchor="middle">이상하면</text>
-<rect class="p" x="196" y="40" width="500" height="170" rx="8"/>
-<text class="t" x="212" y="66">/k:homelab-doctor</text>
-<text class="s" x="212" y="84">모든 층을 한 번에 빠르게 확인한다</text>
-<rect class="b" x="212" y="100" width="84" height="56" rx="5"/>
-<text class="w" x="254" y="124" text-anchor="middle">호스트</text>
-<text class="s" x="254" y="143" text-anchor="middle">macOS</text>
-<rect class="b" x="308" y="100" width="84" height="56" rx="5"/>
-<text class="w" x="350" y="124" text-anchor="middle">런타임</text>
-<text class="s" x="350" y="143" text-anchor="middle">Docker VM</text>
-<rect class="b" x="404" y="100" width="84" height="56" rx="5"/>
-<text class="w" x="446" y="124" text-anchor="middle">클러스터</text>
-<text class="s" x="446" y="143" text-anchor="middle">kind·ArgoCD</text>
-<rect class="b" x="500" y="100" width="84" height="56" rx="5"/>
-<text class="w" x="542" y="124" text-anchor="middle">게이트웨이</text>
-<text class="s" x="542" y="143" text-anchor="middle">NGF</text>
-<rect class="b" x="596" y="100" width="84" height="56" rx="5"/>
-<text class="w" x="638" y="124" text-anchor="middle">입구</text>
-<text class="s" x="638" y="143" text-anchor="middle">CF 터널</text>
-<line class="ln" x1="212" y1="172" x2="678" y2="172" marker-end="url(#ar6)"/>
-<text class="s" x="212" y="196">안쪽(호스트)부터 읽는다. 처음 이상한 층이 원인 후보다</text>
-<line class="ln" x1="696" y1="130" x2="738" y2="130" marker-end="url(#ar6)"/>
-<rect class="b" x="740" y="96" width="130" height="68" rx="6"/>
-<text class="w" x="805" y="122" text-anchor="middle">런북대로 고친다</text>
-<text class="s" x="805" y="140" text-anchor="middle">증상 색인 → 절</text>
-<text class="s" x="805" y="156" text-anchor="middle">결정 기록이 우선</text>
-<polyline class="ln" points="805,164 805,232 75,232 75,167" marker-end="url(#ar6)"/>
-<text class="s" x="440" y="224" text-anchor="middle">다시 확인한다. 새 증상은 런북에 절로 남긴다</text>
-</svg></div>
-<figcaption>안쪽 층이 아프면 바깥 층도 모두 아파 보인다. 그래서 다섯 층을 한꺼번에 보고 안쪽부터 읽는다.</figcaption>
-</figure>
-<p>점검은 <code>/k:homelab-doctor</code>가 맡는다.</p>
-<p class="src">출처: <a href="https://docs.github.com/en/billing/concepts/product-billing/github-actions">GitHub Actions 사용량 과금 (private 저장소 무료 사용량)</a></p>
 </div>
 </details>
 <h3 id="pain" class="h3s">지금 구조에서 아쉬운 점</h3>
