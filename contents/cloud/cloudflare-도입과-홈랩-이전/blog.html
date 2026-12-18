@@ -142,6 +142,22 @@ figure.dia figcaption{font-size:14px;color:var(--dim);line-height:1.6;margin-top
 .dg .w{font-size:12.5px;font-weight:700;fill:var(--ink)}
 .dg .ty{fill:var(--ink)}
 .dg .tk{fill:var(--card);font-weight:700}
+.dg .tk2{fill:var(--card);opacity:.8}
+
+/* 접힌 상자 (배포 흐름) */
+details.fold{margin:20px 0 4px;background:var(--card);border-radius:20px}
+details.fold>summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:22px minmax(0,1fr);gap:2px 10px;padding:16px 20px;border-radius:20px}
+details.fold>summary::-webkit-details-marker{display:none}
+details.fold>summary::before{content:"\203A";grid-row:1/3;font-size:28px;font-weight:700;line-height:24px;color:var(--ink);transition:transform .15s}
+details.fold[open]>summary::before{transform:rotate(90deg)}
+details.fold>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+details.fold>summary h3{margin:0;font-size:1.125rem}
+details.fold .fold-sub{grid-column:2;font-size:14px;color:var(--dim)}
+details.fold .fold-body{padding:0 20px 20px}
+details.fold h4{font-size:1.0625rem;font-weight:800;letter-spacing:-.02em;margin:2rem 0 .5rem}
+details.fold .fold-body>p,details.fold .sm{font-size:15.5px}
+details.fold pre.code{margin:10px 0 14px}
+@media (prefers-reduced-motion:reduce){details.fold>summary::before{transition:none}}
 
 /* 표 */
 .scroll{margin:14px 0}
@@ -337,6 +353,257 @@ dl.gl dd{margin:2px 0 0;font-size:14.5px;line-height:1.6;color:var(--dim)}
 <tr><td><b>저장소</b></td><td>local-path PV 7개 + NFS 백업 PV 2개. 약 46GB, 대부분 MinIO</td></tr>
 <tr><td><b>kind 전용 설정</b></td><td>MySQL NodePort, hostPort 80·443, Terraform kind provider</td></tr>
 </tbody></table></div>
+<details class="fold">
+<summary><h3 id="deploy">배포 흐름: skill → GitHub·Docker Hub → ArgoCD</h3><span class="fold-sub">지금 mini-m1에서 앱을 배포하는 방법 · 그림 4장</span></summary>
+<div class="fold-body">
+<p>지금 앱 배포는 mini-m1 한 대에서 끝난다. Claude Code skill이 태그를 달고 이미지를 올리고 charts를 고치면, 같은 맥의 kind 클러스터에 있는 ArgoCD가 charts 저장소의 release 브랜치를 읽어 반영한다. M4가 끝나면 ArgoCD와 앱이 mini-m5의 k3s로 옮겨 가고, 나머지 흐름은 그대로다.</p>
+
+<figure class="dia">
+<div class="scroll"><svg class="dg" viewBox="0 0 880 476" role="img" aria-label="배포 흐름: mini-m1의 Claude Code 배포 skill이 앱 저장소에 태그를 push하고, 이미지를 Docker Hub에 push하고, charts PR을 머지한 뒤 main을 release로 반영한다. 같은 맥의 kind 클러스터에 있는 ArgoCD가 release를 읽어 앱 파드를 바꾸고, skill이 상태와 응답을 확인한다">
+<defs><marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+<rect class="b" x="10" y="10" width="400" height="456" rx="8"/>
+<text class="t" x="26" y="36">mini-m1 · macOS</text>
+<text class="s" x="26" y="54">배포 skill과 클러스터가 같은 맥에서 돈다</text>
+<rect class="p" x="26" y="68" width="368" height="170" rx="6"/>
+<text class="t" x="42" y="92">Claude Code · 배포 skill</text>
+<text class="s" x="42" y="110">/k:deploy-app-argocd</text>
+<rect class="b" x="42" y="124" width="106" height="52" rx="5"/>
+<text class="w" x="95" y="146" text-anchor="middle">앱 저장소</text>
+<text class="s" x="95" y="165" text-anchor="middle">make tag</text>
+<rect class="b" x="156" y="124" width="108" height="52" rx="5"/>
+<text class="w" x="210" y="146" text-anchor="middle">Docker buildx</text>
+<text class="s" x="210" y="165" text-anchor="middle">linux/arm64</text>
+<rect class="b" x="272" y="124" width="106" height="52" rx="5"/>
+<text class="w" x="325" y="146" text-anchor="middle">charts</text>
+<text class="s" x="325" y="165" text-anchor="middle">values.yaml</text>
+<text class="c" x="42" y="202">① 전부 main으로 pull, 실행 전에 Plan 확인</text>
+<text class="c" x="42" y="224">이상하면 /k:homelab-doctor로 점검</text>
+<rect class="i" x="26" y="262" width="368" height="190" rx="6"/>
+<text class="t" x="42" y="286">Docker Desktop VM · kind</text>
+<text class="s" x="42" y="304">finance-cluster · 노드 3개</text>
+<rect class="b" x="42" y="318" width="160" height="60" rx="5"/>
+<text class="w" x="122" y="342" text-anchor="middle">앱 파드 (ns app)</text>
+<text class="s" x="122" y="362" text-anchor="middle">be · fe · CronJob</text>
+<rect class="k" x="226" y="318" width="152" height="60" rx="5"/>
+<text class="w tk" x="302" y="342" text-anchor="middle">ArgoCD</text>
+<text class="s tk2" x="302" y="362" text-anchor="middle">release 감시 · auto-sync</text>
+<line class="ln" x1="226" y1="348" x2="205" y2="348" marker-end="url(#ar3)"/>
+<text class="s" x="42" y="404">ArgoCD가 release의 차트로 파드를 바꾼다</text>
+<text class="s" x="42" y="424">새 파드는 이미지를 Docker Hub에서 받는다</text>
+<line class="d" x1="368" y1="238" x2="368" y2="316" marker-end="url(#ar3)"/>
+<text class="w" x="360" y="256" text-anchor="end">⑦ 상태·응답 확인</text>
+<rect class="b" x="520" y="10" width="350" height="110" rx="8"/>
+<text class="t" x="536" y="36">Docker Hub</text>
+<rect class="i" x="536" y="48" width="318" height="56" rx="5"/>
+<text class="w" x="695" y="71" text-anchor="middle">kenshin579/&lt;앱&gt;-be · &lt;앱&gt;-fe</text>
+<text class="s" x="695" y="91" text-anchor="middle">태그 X.Y.Z · X.Y · latest</text>
+<rect class="b" x="520" y="140" width="350" height="326" rx="8"/>
+<text class="t" x="536" y="166">GitHub</text>
+<rect class="i" x="536" y="180" width="318" height="56" rx="5"/>
+<text class="w" x="695" y="203" text-anchor="middle">앱 저장소 · main</text>
+<text class="s" x="695" y="223" text-anchor="middle">태그 vX.Y.Z + GitHub Release</text>
+<rect class="i" x="536" y="262" width="144" height="60" rx="5"/>
+<text class="w" x="608" y="286" text-anchor="middle">charts · main</text>
+<text class="s" x="608" y="306" text-anchor="middle">PR로만 머지</text>
+<rect class="y" x="710" y="262" width="144" height="60" rx="5"/>
+<text class="w ty" x="782" y="286" text-anchor="middle">charts · release</text>
+<text class="s ty" x="782" y="306" text-anchor="middle">ArgoCD가 보는 브랜치</text>
+<line class="ln" x1="680" y1="292" x2="708" y2="292" marker-end="url(#ar3)"/>
+<text class="c" x="536" y="350">⑤ main을 release로 (같은 커밋)</text>
+<text class="s" x="536" y="372">charts 변경은 feature/* → PR → main</text>
+<line class="ln" x1="394" y1="84" x2="534" y2="84" marker-end="url(#ar3)"/>
+<text class="w" x="462" y="76" text-anchor="middle">③ 이미지 push</text>
+<polyline class="ln" points="394,140 470,140 470,208 534,208" marker-end="url(#ar3)"/>
+<text class="w" x="416" y="132">② 태그 push</text>
+<polyline class="ln" points="394,214 444,214 444,292 534,292" marker-end="url(#ar3)"/>
+<text class="w" x="416" y="314">④ 차트 PR·머지</text>
+<polyline class="ln" points="782,322 782,444 360,444 360,380" marker-end="url(#ar3)"/>
+<text class="w" x="550" y="434">⑥ ArgoCD가 release를 읽어 sync</text>
+</svg></div>
+<figcaption>배포는 mini-m1에서 시작해 GitHub와 Docker Hub를 거쳐 같은 맥의 kind로 돌아온다. 노란 칸이 ArgoCD가 보는 유일한 브랜치다.</figcaption>
+</figure>
+<ol class="sm">
+<li><b>pull</b> 앱 저장소와 charts를 모두 main으로 받는다</li>
+<li><b>태그</b> <code>make tag</code>가 새 버전 태그를 push하고 GitHub Release를 만든다</li>
+<li><b>이미지</b> <code>make docker-push</code>가 buildx로 linux/arm64 이미지를 빌드해 Docker Hub에 올린다</li>
+<li><b>차트</b> values.yaml의 이미지 태그를 새 버전으로 바꾸는 charts PR을 만들고 머지한다</li>
+<li><b>release</b> charts의 main을 release로 반영한다</li>
+<li><b>sync</b> ArgoCD가 release를 읽어 파드를 바꾼다</li>
+<li><b>확인</b> skill이 ArgoCD 상태를 확인하고, 이상하면 점검한다</li>
+</ol>
+
+<h4>charts는 main과 release 두 브랜치만 쓴다</h4>
+<p>main은 개발 브랜치다. 손으로 고친 차트든 skill이 올린 이미지 태그든 feature 브랜치에서 PR을 거쳐 main에 들어간다. ArgoCD ApplicationSet은 release 브랜치만 본다(auto-sync, prune 켬, selfHeal 끔). 그래서 main에 머지만 해서는 배포되지 않고, release를 main과 같은 커밋으로 옮기는 순간이 배포다.</p>
+<figure class="dia">
+<div class="scroll"><svg class="dg" viewBox="0 0 880 290" role="img" aria-label="charts 브랜치: feature 브랜치 PR이 main에 머지되고, release는 예전 커밋에 있다가 fast-forward로 main과 같은 커밋으로 옮겨진다. ArgoCD ApplicationSet은 release만 읽는다">
+<defs><marker id="ar4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+<text class="s" x="16" y="64">feature/*</text>
+<text class="s" x="16" y="144">main</text>
+<text class="s" x="16" y="192">release</text>
+<line class="l2" x1="110" y1="140" x2="510" y2="140"/>
+<path class="ln" d="M150,140 C175,140 175,60 200,60 L220,60 C245,60 245,140 270,140"/>
+<path class="ln" d="M270,140 C295,140 295,60 320,60 L340,60 C365,60 365,140 390,140"/>
+<path class="ln" d="M390,140 C415,140 415,60 440,60 L460,60 C485,60 485,140 510,140"/>
+<circle class="k" cx="210" cy="60" r="5"/>
+<circle class="k" cx="330" cy="60" r="5"/>
+<circle class="k" cx="450" cy="60" r="5"/>
+<text class="w" x="210" y="26" text-anchor="middle">skill</text>
+<text class="s" x="210" y="42" text-anchor="middle">이미지 태그 PR</text>
+<text class="w" x="330" y="26" text-anchor="middle">직접</text>
+<text class="s" x="330" y="42" text-anchor="middle">차트 수정 PR</text>
+<text class="w" x="450" y="26" text-anchor="middle">skill</text>
+<text class="s" x="450" y="42" text-anchor="middle">이미지 태그 PR</text>
+<circle class="k" cx="150" cy="140" r="7"/>
+<circle class="k" cx="270" cy="140" r="7"/>
+<circle class="k" cx="390" cy="140" r="7"/>
+<circle class="k" cx="510" cy="140" r="7"/>
+<rect class="k" x="530" y="128" width="54" height="24" rx="12"/>
+<text class="w tk" x="557" y="145" text-anchor="middle">main</text>
+<line class="d" x1="270" y1="147" x2="270" y2="176"/>
+<line class="ln" x1="510" y1="147" x2="510" y2="176"/>
+<rect class="d" x="235" y="176" width="70" height="24" rx="12"/>
+<text class="s" x="270" y="193" text-anchor="middle">release</text>
+<text class="s" x="270" y="220" text-anchor="middle">반영 전</text>
+<rect class="y" x="475" y="176" width="70" height="24" rx="12"/>
+<text class="w ty" x="510" y="193" text-anchor="middle">release</text>
+<text class="s" x="510" y="220" text-anchor="middle">반영 후 · main과 같은 커밋</text>
+<line class="ln" x1="305" y1="188" x2="473" y2="188" marker-end="url(#ar4)"/>
+<text class="w" x="390" y="178" text-anchor="middle">⑤ fast-forward</text>
+<rect class="k" x="640" y="148" width="224" height="96" rx="6"/>
+<text class="w tk" x="656" y="174">ArgoCD ApplicationSet</text>
+<text class="s tk2" x="656" y="196">targetRevision: release</text>
+<text class="s tk2" x="656" y="215">auto-sync · prune · selfHeal 끔</text>
+<text class="s tk2" x="656" y="234">release가 바뀌면 sync</text>
+<line class="ln" x1="545" y1="188" x2="638" y2="188" marker-end="url(#ar4)"/>
+<text class="s" x="592" y="180" text-anchor="middle">읽는다</text>
+<text class="c" x="16" y="272">main에 머지하는 것만으로는 배포되지 않는다. release를 옮기는 순간이 배포다.</text>
+</svg></div>
+<figcaption>PR은 모두 main으로 간다. release는 main의 커밋을 따라 앞으로만 움직인다.</figcaption>
+</figure>
+<p>skill은 PR을 머지한 뒤 아래 명령으로 release를 main과 같은 커밋으로 맞춘다. <code>--ff-only</code>라서 release에만 있는 커밋이 생기면 덮어쓰지 않고 멈춘다. 첫 줄의 <code>git fetch</code>가 빠지면 PR 머지 전의 <code>origin/main</code>과 합쳐 "이미 최신"으로 끝나고 release에는 아무것도 반영되지 않는다.</p>
+<pre class="code"><code>git fetch origin
+git checkout release
+git pull origin release
+git merge origin/main --ff-only
+git push origin release
+git checkout main</code></pre>
+
+<h4>GitHub Actions 대신 skill로 배포한다</h4>
+<p>앱 저장소 대부분이 private라 GitHub Actions를 쓰면 무료 사용량을 넘는 만큼 돈이 들어서, 빌드부터 배포 확인까지 Claude Code skill로 한다. skill은 개인 Claude Code 플러그인(private 저장소)에 있어 링크는 걸지 않는다.</p>
+
+<h4>skill이 하는 일</h4>
+<p>배포는 <code>/k:deploy-app-argocd</code> 하나로 시작한다. 이 skill이 <code>/k:tag-push-chart</code>로 태그·이미지·차트 PR까지 만들고, 그 안에서 <code>/k:update-chart-docker</code>가 차트의 이미지 태그를 바꾼다. 앞 단계가 끝나야 다음 단계로 넘어간다.</p>
+<figure class="dia">
+<div class="scroll"><svg class="dg" viewBox="0 0 880 310" role="img" aria-label="skill 단계: Step 1에서 pull, 변경 확인, 버전 고르기와 Plan 확인, 태그와 이미지, 차트 갱신과 PR을 하고, Step 2에서 PR 머지, release 반영, sync, 확인을 한다. 이상하면 homelab-doctor로 점검한다">
+<defs><marker id="ar5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+<rect class="k" x="10" y="10" width="860" height="36" rx="6"/>
+<text class="w tk" x="26" y="33">/k:deploy-app-argocd</text>
+<text class="s tk2" x="854" y="33" text-anchor="end">Step 1이 끝나야 Step 2로 넘어간다</text>
+<text class="t" x="10" y="76">Step 1 · /k:tag-push-chart</text>
+<rect class="b" x="10" y="88" width="158" height="76" rx="6"/>
+<text class="t" x="24" y="114">pull</text>
+<text class="s" x="24" y="134">앱·charts 모두</text>
+<text class="s" x="24" y="152">main으로 받는다</text>
+<rect class="b" x="186" y="88" width="158" height="76" rx="6"/>
+<text class="t" x="200" y="114">변경 확인</text>
+<text class="s" x="200" y="134">마지막 태그 = HEAD면</text>
+<text class="s" x="200" y="152">그 앱은 건너뛴다</text>
+<rect class="y" x="361" y="88" width="158" height="76" rx="6"/>
+<text class="t" x="375" y="114">버전 · Plan</text>
+<text class="s ty" x="375" y="134">diff·log로 버전을 고르고</text>
+<text class="s ty" x="375" y="152">Plan을 사람이 확인</text>
+<rect class="b" x="537" y="88" width="158" height="76" rx="6"/>
+<text class="t" x="551" y="114">태그 · 이미지</text>
+<text class="s" x="551" y="134">make tag</text>
+<text class="s" x="551" y="152">make docker-push</text>
+<rect class="y" x="712" y="88" width="158" height="76" rx="6"/>
+<text class="t" x="726" y="114">차트 · PR</text>
+<text class="s ty" x="726" y="134">이미지를 쓰는 차트 전부</text>
+<text class="s ty" x="726" y="152">(CronJob 포함) → PR</text>
+<line class="ln" x1="168" y1="126" x2="184" y2="126" marker-end="url(#ar5)"/>
+<line class="ln" x1="344" y1="126" x2="359" y2="126" marker-end="url(#ar5)"/>
+<line class="ln" x1="519" y1="126" x2="535" y2="126" marker-end="url(#ar5)"/>
+<line class="ln" x1="695" y1="126" x2="710" y2="126" marker-end="url(#ar5)"/>
+<line class="ln" x1="791" y1="164" x2="791" y2="216" marker-end="url(#ar5)"/>
+<text class="t" x="10" y="206">Step 2 · 머지와 확인</text>
+<rect class="b" x="712" y="218" width="158" height="76" rx="6"/>
+<text class="t" x="726" y="244">PR 머지</text>
+<text class="s" x="726" y="264">charts PR을</text>
+<text class="s" x="726" y="282">main에 머지</text>
+<rect class="y" x="537" y="218" width="158" height="76" rx="6"/>
+<text class="t" x="551" y="244">release 반영</text>
+<text class="s ty" x="551" y="264">git fetch 후</text>
+<text class="s ty" x="551" y="282">--ff-only로 맞춘다</text>
+<rect class="b" x="361" y="218" width="158" height="76" rx="6"/>
+<text class="t" x="375" y="244">sync</text>
+<text class="s" x="375" y="264">ArgoCD refresh</text>
+<text class="s" x="375" y="282">→ auto-sync 시작</text>
+<rect class="y" x="186" y="218" width="158" height="76" rx="6"/>
+<text class="t" x="200" y="244">확인</text>
+<text class="s ty" x="200" y="264">Synced·Healthy</text>
+<text class="s ty" x="200" y="282">+ 실제 응답</text>
+<rect class="d" x="10" y="218" width="158" height="76" rx="6"/>
+<text class="t" x="24" y="244">이상하면</text>
+<text class="s" x="24" y="264">/k:homelab-doctor</text>
+<text class="s" x="24" y="282">층별로 점검·수정</text>
+<line class="ln" x1="710" y1="256" x2="697" y2="256" marker-end="url(#ar5)"/>
+<line class="ln" x1="535" y1="256" x2="521" y2="256" marker-end="url(#ar5)"/>
+<line class="ln" x1="359" y1="256" x2="346" y2="256" marker-end="url(#ar5)"/>
+<line class="d" x1="184" y1="256" x2="170" y2="256" marker-end="url(#ar5)"/>
+</svg></div>
+<figcaption>노란 칸 네 곳에서 skill이 판단한다. 나머지는 정해진 명령을 그대로 돌린다. Step 2는 오른쪽에서 왼쪽으로 읽는다.</figcaption>
+</figure>
+<ul class="sm">
+<li><b>버전을 고르고 확인받는다.</b> 마지막 태그 뒤의 diff와 log를 읽고 변경 성격으로 major·minor·patch를 정한다. DB 스키마를 깨는 변경이나 API 응답 구조 변경은 major, 새 기능은 minor, 버그 수정·리팩터링은 patch다. 줄 수보다 성격을 본다. 실행 전에 앱별 버전과 근거 한 줄을 Plan으로 보여 주고 확인받는다.</li>
+<li><b>한 이미지를 쓰는 차트를 모두 고친다.</b> be 이미지는 API 서버 차트와 배치 CronJob 차트가 같이 쓴다. 한 곳만 올리면 CronJob이 옛 이미지로 돌아 새 서브커맨드가 <code>unknown subcommand</code>로 실패한다. 그래서 이미지를 쓰는 values.yaml을 모두 찾아 바꾸고, 옛 태그가 남았는지 다시 찾는다.</li>
+<li><b>release는 fast-forward로만 옮긴다.</b> 명령은 위 브랜치 그림 아래와 같다.</li>
+<li><b>Synced·Healthy에서 끝내지 않는다.</b> ArgoCD 앱을 refresh하면 auto-sync가 시작되고, sync 리비전이 방금 push한 release 커밋과 같아질 때까지 본다. 런북은 Synced·Healthy가 검증의 끝이 아니라며 실제 화면이나 API 응답까지 보라고 적어 둔다.</li>
+</ul>
+
+<h4>배포가 안 됐을 때</h4>
+<figure class="dia">
+<div class="scroll"><svg class="dg" viewBox="0 0 880 246" role="img" aria-label="실패 루프: 배포 뒤 확인에서 이상하면 homelab-doctor가 호스트, 런타임, 클러스터, 게이트웨이, 입구 다섯 층을 한 번에 확인하고 안쪽부터 읽어 원인 층을 찾는다. 런북대로 고친 뒤 다시 확인하고, 새 증상은 런북에 절로 남긴다">
+<defs><marker id="ar6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+<rect class="b" x="10" y="96" width="130" height="68" rx="6"/>
+<text class="w" x="75" y="122" text-anchor="middle">배포 뒤 확인</text>
+<text class="s" x="75" y="140" text-anchor="middle">Synced·Healthy</text>
+<text class="s" x="75" y="156" text-anchor="middle">+ 실제 응답</text>
+<line class="ln" x1="140" y1="130" x2="194" y2="130" marker-end="url(#ar6)"/>
+<text class="s" x="167" y="120" text-anchor="middle">이상하면</text>
+<rect class="p" x="196" y="40" width="500" height="170" rx="8"/>
+<text class="t" x="212" y="66">/k:homelab-doctor</text>
+<text class="s" x="212" y="84">모든 층을 한 번에 빠르게 확인한다</text>
+<rect class="b" x="212" y="100" width="84" height="56" rx="5"/>
+<text class="w" x="254" y="124" text-anchor="middle">호스트</text>
+<text class="s" x="254" y="143" text-anchor="middle">macOS</text>
+<rect class="b" x="308" y="100" width="84" height="56" rx="5"/>
+<text class="w" x="350" y="124" text-anchor="middle">런타임</text>
+<text class="s" x="350" y="143" text-anchor="middle">Docker VM</text>
+<rect class="b" x="404" y="100" width="84" height="56" rx="5"/>
+<text class="w" x="446" y="124" text-anchor="middle">클러스터</text>
+<text class="s" x="446" y="143" text-anchor="middle">kind·ArgoCD</text>
+<rect class="b" x="500" y="100" width="84" height="56" rx="5"/>
+<text class="w" x="542" y="124" text-anchor="middle">게이트웨이</text>
+<text class="s" x="542" y="143" text-anchor="middle">NGF</text>
+<rect class="b" x="596" y="100" width="84" height="56" rx="5"/>
+<text class="w" x="638" y="124" text-anchor="middle">입구</text>
+<text class="s" x="638" y="143" text-anchor="middle">CF 터널</text>
+<line class="ln" x1="212" y1="172" x2="678" y2="172" marker-end="url(#ar6)"/>
+<text class="s" x="212" y="196">안쪽(호스트)부터 읽는다. 처음 이상한 층이 원인 후보다</text>
+<line class="ln" x1="696" y1="130" x2="738" y2="130" marker-end="url(#ar6)"/>
+<rect class="b" x="740" y="96" width="130" height="68" rx="6"/>
+<text class="w" x="805" y="122" text-anchor="middle">런북대로 고친다</text>
+<text class="s" x="805" y="140" text-anchor="middle">증상 색인 → 절</text>
+<text class="s" x="805" y="156" text-anchor="middle">결정 기록이 우선</text>
+<polyline class="ln" points="805,164 805,232 75,232 75,167" marker-end="url(#ar6)"/>
+<text class="s" x="440" y="224" text-anchor="middle">다시 확인한다. 새 증상은 런북에 절로 남긴다</text>
+</svg></div>
+<figcaption>안쪽 층이 아프면 바깥 층도 모두 아파 보인다. 그래서 다섯 층을 한꺼번에 보고 안쪽부터 읽는다.</figcaption>
+</figure>
+<p>점검은 <code>/k:homelab-doctor</code>가 맡는다.</p>
+<p class="src">출처: <a href="https://docs.github.com/en/billing/concepts/product-billing/github-actions">GitHub Actions 사용량 과금 (private 저장소 무료 사용량)</a></p>
+</div>
+</details>
 <h3 id="pain" class="h3s">지금 구조에서 아쉬운 점</h3>
 <ul class="sm">
 <li><b>자원이 모자란다.</b> 개발과 운영이 메모리 16GB짜리 맥 한 대, 같은 Docker VM을 나눠 쓴다. Docker 이미지를 빌드할 때마다 파드가 자주 내려갔고, argocd-server는 166번 재시작된 기록이 있다.</li>
@@ -825,7 +1092,9 @@ const gl=[
  ['external-dns','HTTPRoute 같은 클러스터 리소스를 보고 DNS 레코드를 만들어 주는 컨트롤러. 여기서는 Cloudflare 레코드를 만든다.'],
  ['Lima','macOS에서 리눅스 VM을 띄우는 도구. k3s를 Mac mini에서 돌리려고 쓴다.'],
  ['Workers 정적 자산','Workers에 정적 파일을 올려 엣지에서 바로 응답하게 하는 방식. Pages 대신 새 프로젝트에 권장된다.'],
- ['Pre-clearance','Turnstile을 통과한 브라우저에 cf_clearance 쿠키를 주어, 이후 API 호출이 챌린지에 걸리지 않게 하는 방식.']
+ ['Pre-clearance','Turnstile을 통과한 브라우저에 cf_clearance 쿠키를 주어, 이후 API 호출이 챌린지에 걸리지 않게 하는 방식.'],
+ ['GitOps','클러스터에 올릴 것을 Git 저장소에 두고, 저장소가 바뀌면 클러스터가 따라가게 하는 방식. 여기서는 ArgoCD가 charts 저장소의 release 브랜치를 따라간다.'],
+ ['fast-forward','따로 갈라진 커밋이 없을 때 브랜치 끝을 앞으로 옮기기만 하는 병합. release를 main과 같은 커밋으로 맞출 때 쓴다.']
 ];
 $('#gl').innerHTML=gl.map(([t,d])=>`<div><dt>${t}</dt><dd>${d}</dd></div>`).join('');
 }
