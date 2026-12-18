@@ -3,3 +3,7 @@
 /jaeger%EC%97%90-%EB%8C%80%ED%95%9C-%EC%86%8C%EA%B0%9C-en/ /en/jaeger%EC%97%90-%EB%8C%80%ED%95%9C-%EC%86%8C%EA%B0%9C/ 301
 /kafka-cli-%EB%AA%85%EB%A0%B9%EC%96%B4-%EB%AA%A8%EC%9D%8C-en/ /en/kafka-cli-%EB%AA%85%EB%A0%B9%EC%96%B4-%EB%AA%A8%EC%9D%8C/ 301
 /ksqldb-%EC%86%8C%EA%B0%9C-en/ /en/ksqldb-%EC%86%8C%EA%B0%9C/ 301
+
+# 한글 폴더 이름을 영어로 바꾼 글 → 새 주소 (본문에 넣은 /blog/ 하위 경로까지 splat 으로 넘긴다)
+/cloudflare-%EB%8F%84%EC%9E%85%EA%B3%BC-%ED%99%88%EB%9E%A9-%EC%9D%B4%EC%A0%84 /cloudflare-homelab-migration/ 301
+/cloudflare-%EB%8F%84%EC%9E%85%EA%B3%BC-%ED%99%88%EB%9E%A9-%EC%9D%B4%EC%A0%84/* /cloudflare-homelab-migration/:splat 301
