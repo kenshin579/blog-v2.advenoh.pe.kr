@@ -1,6 +1,6 @@
 # 퀴즈 작성 규칙
 
-글에 인터랙티브 퀴즈를 넣으려면 본문에 ` ```quiz ` 코드펜스를 열고 YAML로 문항을 적는다. 클라이언트에서 퀴즈 UI로 렌더되며, 보기를 고르면 즉시 판정·해설이 나오고 세트 단위로 점수가 집계된다. 표본: `contents/go/golang-generics-1-개요와-기본-문법/index.md`의 6장(`npm run check:quiz`를 에러·경고 0으로 통과한다).
+글에 인터랙티브 퀴즈를 넣으려면 본문에 ` ```quiz ` 코드펜스를 열고 YAML로 문항을 적는다. 클라이언트에서 퀴즈 UI로 렌더되며, 보기를 고르면 즉시 판정·해설이 나오고 세트 단위로 점수가 집계된다. 표본: `contents/go/golang-generics-1-overview-and-syntax/index.md`의 6장(`npm run check:quiz`를 에러·경고 0으로 통과한다).
 
 ## 1. 유형과 필드
 
@@ -79,7 +79,7 @@
 
 > `contents/cloud/grafana-완벽-가이드-1-.../`의 9번 빈칸 정답이 `"prometheus"`였다. 글의 주제어라 자기 지문과 1번·10번 문항에 자연스럽게 등장했다.
 >
-> `contents/go/go-fx-의존성-주입/`의 7번 빈칸 정답이 `["name", "name:"]`이었는데 8번 OX 지문이 "`group:` 태그로만 가능하고, `name:` 태그로는 아예 불가능하다"였다. 영문판은 3번 보기 "Alphabetically by constructor name"과도 겹쳤다.
+> `contents/go/go-fx-dependency-injection/`의 7번 빈칸 정답이 `["name", "name:"]`이었는데 8번 OX 지문이 "`group:` 태그로만 가능하고, `name:` 태그로는 아예 불가능하다"였다. 영문판은 3번 보기 "Alphabetically by constructor name"과도 겹쳤다.
 
 **비교 규칙의 정정:** blank 비교는 "공백·대소문자 무시"가 아니라, 실제 `lib/quiz.ts`의 `normalizeBlankAnswer`(`trim()` + `toLowerCase()`) 기준으로 **앞뒤 공백과 대소문자만** 무시한다. 안쪽 공백은 구분되므로 띄어쓰기 변형은 허용 답에 함께 적는다. 예: `["2KB", "~2KB", "2 KB"]`, `["1.18", "go1.18", "go 1.18"]`.
 

@@ -21,7 +21,7 @@ description: Use when creating a presentation slide deck for a blog article (con
 
 ## 대상 지정
 
-- **단일 글**: slug(`go/go-fx-의존성-주입`) 또는 `index.md` 경로
+- **단일 글**: slug(`go/go-fx-dependency-injection`) 또는 `index.md` 경로
 - 한 번에 **한 글만** 처리한다. 슬라이드는 글 내용을 재구성하는 작업이라 배치로 돌리면 품질이 급격히 떨어진다.
 - **언어**: 지정이 없으면 한국어 데크로 본다. 영문판은 한국어 데크가 **이미 있을 때만** 만든다 — 글에서 새로 설계하지 않는다.
 
@@ -284,6 +284,6 @@ find .claude/skills/generate-slides/assets contents -name "slides.html" -o -name
 
 - 슬라이드 임베드 규약: `CLAUDE.md`의 "슬라이드 데크" 절
 - 설계 배경: `docs/superpowers/specs/2026-07-26-slides-embed-design.md`, `2026-07-26-slides-theme-sync-design.md`
-- 실제 사례: `contents/go/go-fx-의존성-주입/slides.html` (32장), `contents/cloud/grafana-완벽-가이드-1-.../slides.html` (38장)
-- 영문 데크 실제 사례: `contents/go/go-fx-의존성-주입/slides_en.html` (한국어판과 32장 동일)
+- 실제 사례: `contents/go/go-fx-dependency-injection/slides.html` (32장), `contents/cloud/grafana-완벽-가이드-1-.../slides.html` (38장)
+- 영문 데크 실제 사례: `contents/go/go-fx-dependency-injection/slides_en.html` (한국어판과 32장 동일)
 - 번역 규칙 원본: `translate-article-en` 스킬

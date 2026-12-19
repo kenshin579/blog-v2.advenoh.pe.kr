@@ -13,17 +13,17 @@
 # 레거시 `-en` 접미사 글 → `/en/{ko-slug}/` (index_en.md 페어링으로 통합됨)
 [[redirects]]
   from = "/jaeger에-대한-소개-en/"
-  to = "/en/jaeger에-대한-소개/"
+  to = "/en/jaeger-introduction/"
   status = 301
 
 [[redirects]]
   from = "/kafka-cli-명령어-모음-en/"
-  to = "/en/kafka-cli-명령어-모음/"
+  to = "/en/kafka-cli-commands/"
   status = 301
 
 [[redirects]]
   from = "/ksqldb-소개-en/"
-  to = "/en/ksqldb-소개/"
+  to = "/en/ksqldb-introduction/"
   status = 301
 
 # 한글 폴더 이름을 영어로 바꾼 글 → 새 주소 (본문에 넣은 /blog/ 하위 경로까지 splat 으로 넘긴다)

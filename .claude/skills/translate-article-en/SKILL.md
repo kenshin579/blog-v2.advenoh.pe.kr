@@ -16,7 +16,7 @@ description: Use when translating a Korean blog article (contents/{category}/{sl
 
 ## 대상 지정
 
-- **단일 글**: slug(`go/타입-변환-type-conversion`) 또는 `index.md` 경로
+- **단일 글**: slug(`go/go-type-conversion`) 또는 `index.md` 경로
 - **폴더(카테고리)**: 그 안의 글들을 순회하되 **한 번에 최대 5개까지만** 번역한다.
   - `index_en.md`가 아직 없는 글을 우선 대상으로 한다(이미 번역된 글은 건너뜀).
   - 5개를 초과하면 처음 5개만 처리하고, **남은 글 목록과 "다시 실행하면 이어서 번역됨"을 사용자에게 보고**한다.
