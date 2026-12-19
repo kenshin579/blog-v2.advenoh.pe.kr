@@ -1,0 +1,1512 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tailscale 한 장 정리</title>
+<style>
+/* blog-v2 Bento 테마 (embed-blog-html 템플릿에서 가져온 토큰·기본값)
+   - 블로그 글 본문 칼럼(약 720px, 넓게 읽기 900px)에 iframe 으로 들어간다
+   - 임베드되면 html[data-framed] 가 붙고 배경을 투명하게 둔다
+   - html/body 에 height:100% 나 vh 단위를 쓰지 않는다
+   - 글꼴은 블로그가 --font-sans / --font-mono 로 넘겨준다 */
+:root{
+  color-scheme:light;
+  --bg:#F2EFEA;--card:#FFFFFF;--ink:#0F0F0F;--dim:#6B6B6B;
+  --line:rgb(15 15 15/.10);--line-soft:rgb(15 15 15/.06);
+  --accent:#16A968;--accent-ink:#0B7A48;--accent-soft:#CDEFDD;
+  --butter:#F5E6A8;--rose:#F5D5CB;--sage:#D9E4D4;--lavender:#E0D5F0;
+  --code-bg:#0F0F0F;--code-ink:#E8E6E1;--inline-code:rgb(15 15 15/.06);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme=light]){
+    color-scheme:dark;
+    --bg:#161512;--card:#1F1D1A;--ink:#F4F1EA;--dim:#8C857A;
+    --line:rgb(244 241 234/.12);--line-soft:rgb(244 241 234/.07);
+    --accent:#16A968;--accent-ink:#5BD39A;--accent-soft:#164C31;
+    --butter:#4A4220;--rose:#4A2F2F;--sage:#3A4A3A;--lavender:#3A3050;
+    --code-bg:#0B0B0B;--code-ink:#E8E6E1;--inline-code:rgb(255 255 255/.10);
+  }
+}
+:root[data-theme=dark]{
+  color-scheme:dark;
+  --bg:#161512;--card:#1F1D1A;--ink:#F4F1EA;--dim:#8C857A;
+  --line:rgb(244 241 234/.12);--line-soft:rgb(244 241 234/.07);
+  --accent:#16A968;--accent-ink:#5BD39A;--accent-soft:#164C31;
+  --butter:#4A4220;--rose:#4A2F2F;--sage:#3A4A3A;--lavender:#3A3050;
+  --code-bg:#0B0B0B;--code-ink:#E8E6E1;--inline-code:rgb(255 255 255/.10);
+}
+html{background:var(--bg)}
+html[data-framed]{background:transparent}
+  /* 이 글의 토큰: 면·글자·선은 블로그 토큰을 쓰고, 그림의 의미 색(터널·제어·중계·단계)만 따로 둔다 */
+  :root {
+    --ts-bg: var(--bg);
+    --ts-fg: var(--ink);
+    --ts-muted: var(--dim);
+    --ts-border: var(--line);
+    --ts-card: var(--card);
+    --ts-soft: var(--line-soft);
+    --ts-accent: light-dark(#2563eb, #74a4ff);
+    --ts-accent2: light-dark(#15803d, #4ade80);
+    --ts-accent3: light-dark(#c2410c, #f59e42);
+    --ts-primary: var(--ink);
+    --ts-primary-fg: var(--card);
+    --ts-radius: 14px;
+  }
+  * { box-sizing: border-box; min-width: 0; }
+  body {
+    margin: 0 auto; max-width: 760px; padding: 32px 16px 48px;
+    color: var(--ts-fg);
+    font-family: var(--font-sans, "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif);
+    font-size: 17px; line-height: 1.75;
+    -webkit-font-smoothing: antialiased;
+    word-break: keep-all; overflow-wrap: break-word;
+    overflow-x: clip;
+  }
+  [data-framed] body { max-width: none; padding: 0; }
+  .ts { font-size: 15px; line-height: 1.65; }
+  h2 { font-size: 1.875rem; font-weight: 900; letter-spacing: -.035em; line-height: 1.25; margin: 3rem 0 .75rem; text-wrap: balance; color: var(--ts-fg); }
+  @media (max-width: 600px) { h2 { font-size: 1.5rem; } .box { padding: 14px; } }
+  h3 { font-size: 15px; margin: 0; }
+  p { margin: 0 0 10px; }
+  .lead { color: var(--ts-fg); margin-bottom: 16px; font-size: 17px; line-height: 1.75; }
+  code, pre { font-family: var(--font-mono, "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace); font-size: 12.5px; }
+  code { background: var(--inline-code); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+  pre {
+    background: var(--code-bg); color: var(--code-ink); padding: 12px 14px; border-radius: 12px;
+    overflow-x: auto; margin: 8px 0 0; line-height: 1.5;
+  }
+  pre code { background: none; padding: 0; }
+  a { color: var(--accent-ink); text-underline-offset: 2px; text-decoration-thickness: 1px; }
+
+  .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+  .box {
+    border: 0; border-radius: 20px;
+    background: var(--ts-card); color: var(--ts-fg); padding: 20px;
+  }
+  .summary .k { font-size: 12px; color: var(--ts-muted); margin-bottom: 2px; }
+  .summary .v { font-weight: 600; }
+
+  .compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+  .compare h3 { margin-bottom: 6px; }
+  .compare ul { margin: 8px 0 0; padding-left: 18px; color: var(--ts-muted); }
+  svg { width: 100%; height: auto; display: block; }
+  svg text { font-family: inherit; }
+  .n rect { fill: var(--ts-card); stroke: var(--ts-border); stroke-width: 1.5; }
+  .n text { fill: var(--ts-fg); font-size: 12px; text-anchor: middle; dominant-baseline: middle; }
+  .n.hub rect { stroke: var(--ts-accent3); stroke-width: 2; }
+  .n.ctl rect { stroke: var(--ts-accent); stroke-dasharray: 4 3; }
+  .ln { stroke: var(--ts-muted); stroke-width: 1.6; fill: none; }
+  .ln.data { stroke: var(--ts-accent2); stroke-width: 2; }
+  .ln.hubl { stroke: var(--ts-accent3); stroke-width: 2; }
+  .ln.ctl { stroke: var(--ts-accent); stroke-dasharray: 4 4; stroke-width: 1.2; opacity: .8; }
+  .cap { fill: var(--ts-muted); font-size: 11px; text-anchor: middle; }
+
+  .steps { counter-reset: s; list-style: none; padding: 0; margin: 12px 0 0; }
+  .steps li { counter-increment: s; position: relative; padding-left: 32px; margin-bottom: 8px; }
+  .steps li::before {
+    content: counter(s); position: absolute; left: 0; top: 1px;
+    width: 22px; height: 22px; border-radius: 50%;
+    background: var(--ts-soft); color: var(--ts-fg);
+    font-size: 12px; font-weight: 600; text-align: center; line-height: 22px;
+  }
+
+
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--ts-border); vertical-align: top; }
+  th { color: var(--ts-muted); font-weight: 500; white-space: nowrap; }
+  td:first-child { font-weight: 600; white-space: nowrap; }
+
+  .status { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+  .st .k { font-size: 12px; color: var(--ts-muted); }
+  .st .v { font-weight: 600; margin-top: 2px; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+  .ok { background: var(--ts-accent2); }
+  .off { background: var(--ts-muted); }
+  .warn { background: var(--ts-accent3); }
+  .st .d { font-size: 12.5px; color: var(--ts-muted); margin-top: 4px; }
+
+  .group-title { display: flex; align-items: baseline; gap: 8px; margin: 22px 0 8px; }
+  .group-title span { color: var(--ts-muted); font-size: 13px; }
+  .ideas { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; }
+  .idea .hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .tag { font-size: 11.5px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--ts-border); color: var(--ts-muted); white-space: nowrap; }
+  .tag.e { border-color: var(--ts-accent2); color: var(--ts-accent2); }
+  .tag.m { border-color: var(--ts-accent); color: var(--ts-accent); }
+  .tag.h { border-color: var(--ts-accent3); color: var(--ts-accent3); }
+  .idea p { margin: 0 0 6px; }
+  .idea .mine { font-size: 13px; border-left: 3px solid var(--accent); padding-left: 8px; margin: 8px 0 0; }
+  .idea .warnline { font-size: 12.5px; color: var(--ts-muted); margin-top: 8px; }
+
+  .toc { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 18px 0 0; font-size: 13.5px; }
+  .toc a { color: var(--ts-muted); text-decoration: none; }
+  .toc a:hover { color: var(--ts-accent); text-decoration: underline; }
+  html { scroll-padding-top: 16px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
+  .chips button {
+    font: inherit; font-size: 13px; cursor: pointer; min-height: 40px;
+    border: 1px solid var(--ts-border); border-radius: 999px; padding: 8px 14px;
+    background: var(--ts-card); color: var(--ts-fg);
+  }
+  .chips button:hover { background: var(--ts-soft); }
+  .chips button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .chips button[aria-pressed="true"] { background: var(--ts-primary); color: var(--ts-primary-fg); border-color: var(--ts-primary); }
+  .chips .n { opacity: .6; margin-left: 5px; font-variant-numeric: tabular-nums; }
+  .cases { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 12px; }
+  .case { display: flex; flex-direction: column; gap: 6px; }
+  .case[hidden] { display: none; }
+  .case-hd { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .cat { font-size: 12px; color: var(--ts-muted); white-space: nowrap; }
+  .case p { margin: 0; font-size: 14px; }
+  .feats { display: flex; flex-wrap: wrap; gap: 4px; margin-top: auto; padding-top: 4px; }
+  .feats span { font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--ts-soft); color: var(--ts-fg); }
+  .srcl { font-size: 12.5px; }
+  .vendor { font-size: 12px; color: var(--ts-muted); }
+  .zone { fill: var(--ts-soft); stroke: var(--ts-border); stroke-width: 1.5; stroke-dasharray: 5 4; }
+  .zl { fill: var(--ts-fg); font-size: 13px; font-weight: 600; }
+  .n text.sub { fill: var(--ts-muted); font-size: 11px; }
+  .cl { fill: var(--ts-accent); font-size: 12px; text-anchor: middle; }
+  .dev rect { fill: var(--ts-card); stroke-width: 2; }
+  .dev.mini rect { stroke: var(--ts-accent3); }
+  .dev.book rect { stroke: var(--ts-accent); }
+  .dev .t1 { fill: var(--ts-fg); font-size: 13px; font-weight: 600; text-anchor: middle; }
+  .dev .t2 { fill: var(--ts-fg); font-size: 11px; text-anchor: middle; font-family: var(--font-mono, "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace); }
+  .dev .t3 { fill: var(--ts-muted); font-size: 11px; text-anchor: middle; }
+  .tun { stroke: var(--ts-accent2); stroke-width: 4; }
+  #tsArrow path { fill: var(--ts-accent2); }
+  .tl { fill: var(--ts-accent2); font-size: 12px; font-weight: 600; text-anchor: middle; }
+  .fnote { fill: var(--ts-muted); font-size: 11px; text-anchor: middle; }
+  .bl { fill: var(--ts-fg); font-size: 12px; text-anchor: middle; }
+  .steps2 { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 10px; }
+  .step { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; }
+  .step .num {
+    width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--ts-primary); color: var(--ts-primary-fg); font-weight: 700; font-size: 14px;
+  }
+  .step h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 6px; }
+  .step p { margin: 0 0 6px; }
+  .step ul { margin: 4px 0 6px; padding-left: 18px; }
+  .step li { margin-bottom: 6px; }
+  .step .warnline { font-size: 12.5px; color: var(--ts-muted); margin-top: 8px; }
+  .where { font-size: 11.5px; font-weight: 500; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
+  .where.both { color: var(--ts-accent2); }
+  .where.mini { color: var(--ts-accent3); }
+  .where.book { color: var(--ts-accent); }
+  .where.web { color: var(--ts-muted); }
+  .mt { margin-top: 4px; }
+  .mt td:first-child { font-weight: 500; white-space: normal; }
+  .order { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
+  .order .stp { border-radius: 14px; padding: 8px 14px; background: var(--ts-card); }
+  .order .arrow { color: var(--ts-muted); }
+  .src { font-size: 12.5px; color: var(--ts-muted); padding-left: 18px; }
+  .src li { margin-bottom: 3px; }
+  .ts [hidden] { display: none !important; }
+
+  /* 주요 기능 */
+  .feat-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px; align-items: start; }
+  .fg h3 { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; margin-bottom: 8px; }
+  .fg h3 span { font-size: 12px; color: var(--ts-muted); font-weight: 400; }
+  .fl { list-style: none; margin: 0; padding: 0; }
+  .fl li { padding: 9px 0; border-top: 1px solid var(--ts-border); }
+  .fl li:first-child { border-top: 0; padding-top: 0; }
+  .fl li:last-child { padding-bottom: 0; }
+  .fl .fn { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-weight: 600; font-size: 14.5px; }
+  .fl .fn a:not(.try) { color: var(--ts-fg); text-decoration-color: var(--ts-border); text-underline-offset: 3px; }
+  .fl .fn a:not(.try):hover { color: var(--accent-ink); text-decoration-color: currentColor; }
+  .fl .try { font-size: 12px; font-weight: 500; text-decoration: none; white-space: nowrap; }
+  .fl .try:hover { text-decoration: underline; }
+  .fl p { margin: 2px 0 0; font-size: 13.5px; color: var(--ts-muted); }
+
+  /* 시작하기: 단계별 강조 */
+  .stepbar { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+  .stepbar button {
+    font: inherit; font-size: 13.5px; cursor: pointer;
+    border: 1px solid var(--ts-border); border-radius: 999px; padding: 6px 13px; min-height: 36px;
+    background: var(--ts-card); color: var(--ts-fg);
+  }
+  .stepbar button b { font-weight: 700; margin-right: 2px; }
+  .stepbar button:hover { background: var(--ts-soft); }
+  .stepbar button:focus-visible, .stepnav button:focus-visible, .step button.num:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .stepbar button[aria-pressed="true"] { background: var(--ts-primary); color: var(--ts-primary-fg); border-color: var(--ts-primary); }
+
+  .flow [data-s] { transition: opacity .25s ease; }
+  .flow .hl:not(.on) { opacity: .16; }
+  .flow .aux:not(.on), .flow .ov:not(.on), .flow .bdg:not(.on) { opacity: 0; pointer-events: none; }
+  .flow:not([data-step="all"]) .dev.on rect { stroke-width: 3; }
+  .flow:not([data-step="all"]) .n.ctl.on rect { stroke-width: 2.4; stroke-dasharray: none; }
+  .flow[data-step="2"] .addr { opacity: .25; }
+  .flow[data-step="3"] .addr { fill: var(--ts-accent2); font-weight: 700; }
+  .flow[data-step="3"] .ln.ctl { stroke-width: 2; opacity: 1; animation: tsDash .8s linear infinite; }
+  .tunglow { stroke: var(--ts-accent2); stroke-opacity: .22; stroke-width: 14; stroke-linecap: round; }
+  .tunflow { stroke: var(--ts-card); stroke-width: 2; stroke-dasharray: 3 12; animation: tsFlow .9s linear infinite; }
+  .ovt { fill: var(--ts-fg); font-size: 11.5px; font-weight: 600; text-anchor: middle; }
+  .ovt.sub { fill: var(--ts-muted); font-weight: 400; font-size: 11px; }
+  .ovt.mono { font-family: var(--font-mono, "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace); font-weight: 500; }
+  .bdg { cursor: pointer; }
+  .bdg circle { fill: var(--ts-primary); stroke: var(--ts-card); stroke-width: 2; transition: fill .15s; }
+  .bdg text { fill: var(--ts-primary-fg); font-size: 11px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
+  .bdg:hover circle { fill: var(--ts-accent); }
+  @keyframes tsDash { to { stroke-dashoffset: -8; } }
+  @keyframes tsFlow { to { stroke-dashoffset: -15; } }
+
+  .step button.num { border: 0; padding: 0; cursor: pointer; font-family: inherit; }
+  .step button.num:hover { background: var(--ts-accent); }
+  #setupFlow.stepping .step button.num { cursor: default; }
+  #setupFlow.stepping .step button.num:hover { background: var(--ts-primary); }
+  .stepnav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--ts-border); }
+  .stepnav button {
+    font: inherit; font-size: 14px; cursor: pointer;
+    border: 1px solid var(--ts-border); border-radius: 999px; padding: 8px 16px; min-height: 44px;
+    background: var(--ts-card); color: var(--ts-fg);
+  }
+  .stepnav button:hover:not(:disabled) { background: var(--ts-soft); }
+  .stepnav button[data-nav="next"] { background: var(--ts-primary); color: var(--ts-primary-fg); border-color: var(--ts-primary); font-weight: 600; }
+  .stepnav button[data-nav="next"]:hover:not(:disabled) { background: var(--ts-primary); opacity: .88; }
+  .stepnav button:disabled { opacity: .4; cursor: default; }
+  .stepnav button[data-nav="all"] { margin-left: auto; }
+  .stepnav .pos { color: var(--ts-muted); font-size: 13px; min-width: 5em; text-align: center; font-variant-numeric: tabular-nums; }
+  @media (prefers-reduced-motion: reduce) {
+    .flow *, .flow [data-s] { animation: none !important; transition: none !important; }
+  }
+  .compare ul.wgl { list-style: none; padding: 0; color: var(--ts-muted); }
+  .wg .wgl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); column-gap: 28px; margin-top: 4px; }
+  .wgl li { padding: 7px 0; border-top: 1px solid var(--ts-border); }
+  .wgl b { color: var(--ts-fg); font-weight: 600; }
+  .cd-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--ts-muted); margin: 0 0 10px; }
+  .cd-legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .cd-legend svg { width: 26px; height: 12px; flex: none; }
+  .cd { margin: 2px 0; }
+  .cd svg { max-width: 340px; margin: 2px auto 0; }
+  .cd figcaption { font-size: 13.5px; font-weight: 600; color: var(--ts-fg); margin-top: 6px; }
+  .cd .nd rect, .cd-legend .nd rect { fill: var(--ts-card); stroke: var(--ts-border); stroke-width: 1.4; }
+  .cd .nd text { fill: var(--ts-fg); font-size: 11px; text-anchor: middle; dominant-baseline: middle; }
+  .cd .nd text.sub { fill: var(--ts-muted); font-size: 9.5px; }
+  .cd .nd.ts rect, .cd-legend .nd.ts rect { stroke: var(--ts-accent); stroke-width: 2; }
+  .cd .nd.ctl rect { stroke: var(--ts-accent); stroke-dasharray: 4 3; }
+  .cd .nd.dim rect, .cd-legend .nd.dim rect { fill: none; stroke-dasharray: 3 3; }
+  .cd .nd.dim text { fill: var(--ts-muted); }
+  .cd .rg rect, .cd-legend .rg rect { fill: var(--ts-soft); stroke: var(--ts-border); stroke-dasharray: 4 3; }
+  .cd .rg text { fill: var(--ts-muted); font-size: 10px; dominant-baseline: middle; }
+  .cd .lk, .cd-legend .lk { fill: none; stroke-width: 1.8; stroke-linejoin: round; }
+  .cd .lk.tn, .cd-legend .lk.tn { stroke: var(--ts-accent2); }
+  .cd .lk.tn2 { stroke: var(--ts-accent2); stroke-dasharray: 5 3; }
+  .cd .lk.no, .cd-legend .lk.no { stroke: var(--ts-accent3); stroke-dasharray: 4 3; }
+  .cd .lk.pub, .cd-legend .lk.pub { stroke: var(--ts-muted); stroke-width: 1.4; }
+  .cd .lk.ctl, .cd-legend .lk.ctl { stroke: var(--ts-accent); stroke-dasharray: 3 3; stroke-width: 1.4; }
+  .cd .ah.tn, .cd .ah.tn2 { fill: var(--ts-accent2); }
+  .cd .lk.ev, .cd-legend .lk.ev { stroke: var(--ts-fg); stroke-dasharray: 1 3.2; stroke-linecap: round; stroke-width: 2; }
+  .cd .ah.ev { fill: var(--ts-fg); }
+  .cd .lb.ev { fill: var(--ts-muted); }
+  .cd .ah.pub { fill: var(--ts-muted); }
+  .cd .ah.ctl { fill: var(--ts-accent); }
+  .cd .xm, .cd-legend .xm { stroke: var(--ts-accent3); stroke-width: 2.2; stroke-linecap: round; fill: none; }
+  .cd .lb { font-size: 10px; fill: var(--ts-fg); dominant-baseline: middle; }
+  .cd .lb.tn, .cd .lb.tn2 { fill: var(--ts-accent2); }
+  .cd .lb.no { fill: var(--ts-accent3); }
+  .cd .lb.ctl { fill: var(--ts-accent); }
+  .cd .lb.mu, .cd .lb.pub { fill: var(--ts-muted); }
+  .cd .lb.mono { font-family: var(--font-mono, "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace); fill: var(--ts-muted); font-size: 9.5px; }
+
+  /* 주요 기능: 단계 + 기능 그림 + 압축 목록 */
+  :root {
+    /* 단계 색: 셋이 함께 보여도 구분되게 검사한 값(라이트·다크 따로) */
+    --ts-s1: light-dark(#15803d, #0aac23);
+    --ts-s2: light-dark(#2563eb, #338ced);
+    --ts-s3: light-dark(#db2777, #e24d8b);
+  }
+  .stg { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--ts-fg); white-space: nowrap; }
+  .stg::before { content: ""; width: 18px; height: 4px; border-radius: 2px; background: currentColor; }
+  .stg.s1::before { background: var(--ts-s1); }
+  .stg.s2::before { background: var(--ts-s2); }
+  .stg.s3::before { background: var(--ts-s3); }
+  .aud { font-size: 11.5px; font-weight: 500; padding: 0 8px; border-radius: 999px; border: 1px solid var(--ts-border); color: var(--ts-muted); white-space: nowrap; }
+  .fchips { display: grid; gap: 6px; margin-bottom: 10px; }
+  .frow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .frow .stg { min-width: 7.6em; }
+  .fchips button {
+    font: inherit; font-size: 13px; cursor: pointer; min-height: 36px;
+    border: 1px solid var(--ts-border); border-radius: 999px; padding: 5px 13px;
+    background: var(--ts-card); color: var(--ts-fg);
+  }
+  .fchips button:hover { background: var(--ts-soft); }
+  .fchips button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .fchips button[aria-pressed="true"] { background: var(--ts-primary); color: var(--ts-primary-fg); border-color: var(--ts-primary); }
+  .fmapwrap { overflow-x: auto; margin: 0 -4px; padding: 0 4px; }
+  svg.fmap { min-width: 560px; }
+  .fhint { display: none; font-size: 12.5px; color: var(--ts-muted); margin: 4px 0 0; }
+  @media (max-width: 660px) { .fhint { display: block; } }
+  .fmap .zn { fill: var(--ts-soft); stroke: var(--ts-border); stroke-width: 1.4; stroke-dasharray: 5 4; }
+  .fmap .zl { fill: var(--ts-muted); font-size: 12px; }
+  .fmap .dv rect { fill: var(--ts-card); stroke: var(--ts-border); stroke-width: 1.5; }
+  .fmap .dv.new rect { stroke-dasharray: 4 3; }
+  .fmap .dv text { fill: var(--ts-fg); font-size: 12.5px; text-anchor: middle; dominant-baseline: middle; }
+  .fmap .fo { cursor: pointer; transition: opacity .2s; }
+  .fmap .fo .w { fill: none; stroke-width: 2; stroke-linecap: round; }
+  .fmap .fo .w.gate { stroke-width: 5; stroke-dasharray: 2 5; }
+  .fmap .fo .hit { fill: none; stroke: transparent; stroke-width: 16; }
+  .fmap .fo.s1 .w { stroke: var(--ts-s1); } .fmap .fo.s1 .ah { fill: var(--ts-s1); }
+  .fmap .fo.s2 .w { stroke: var(--ts-s2); } .fmap .fo.s2 .ah { fill: var(--ts-s2); }
+  .fmap .fo.s3 .w { stroke: var(--ts-s3); } .fmap .fo.s3 .ah { fill: var(--ts-s3); }
+  .fmap .fo .nm { fill: var(--ts-fg); font-size: 12px; font-weight: 600; }
+  .fmap .fo .tg { fill: var(--ts-muted); font-size: 11px; font-family: var(--font-mono, "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace); }
+  .fmap .fo .tg.sans { font-family: inherit; }
+  .fmap .fo.s1 .tg:not(.sans) { fill: var(--ts-s1); }
+  .fmap .fo:hover .nm { text-decoration: underline; }
+  .fmap:not([data-f="all"]) .fo:not(.on) { opacity: .13; }
+  .fmap .fo.on .w { stroke-width: 3.2; }
+  .fmap .fo.on .w.gate { stroke-width: 7; }
+  .fmap .fo.on .nm { font-weight: 700; }
+  .fnav { margin-top: 8px; }
+  .fdetail { margin-top: 12px; }
+  .fdx[hidden] { display: none; }
+  .fdx p { margin: 0 0 6px; }
+  .fdh { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-bottom: 6px; }
+  .fdn { font-size: 16px; font-weight: 700; color: var(--ts-fg); text-decoration-color: var(--ts-border); text-underline-offset: 3px; }
+  .fdn:hover { color: var(--accent-ink); }
+  .fdn::after { content: " ↗"; font-size: .8em; color: var(--ts-muted); }
+  .how { font-size: 13.5px; }
+  .how .hk { display: inline-block; font-size: 11.5px; font-weight: 600; color: var(--ts-muted); border: 1px solid var(--ts-border); border-radius: 4px; padding: 0 5px; margin-right: 6px; vertical-align: 1px; }
+  .frel { font-size: 13px; color: var(--ts-muted); }
+  .fleg { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; font-size: 13.5px; color: var(--ts-muted); }
+  .fleg li { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+  .fleg .stg { min-width: 7.6em; }
+  .flistbox { margin-top: 12px; }
+  .flt { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; }
+  .flt span { font-size: 12px; color: var(--ts-muted); font-weight: 400; }
+  .fltd { font-size: 13.5px; color: var(--ts-muted); margin: 0 0 4px; }
+  .flistbox .cd-legend { margin: 2px 0 6px; }
+  .fband { border-top: 1px solid var(--ts-border); margin-top: 12px; padding-top: 2px; }
+  .fband:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
+  .fband h4 { margin: 10px 0 8px; display: flex; align-items: baseline; gap: 8px; }
+  .fband h4 .cnt, .fband h5 span { font-size: 12px; color: var(--ts-muted); font-weight: 400; }
+  .fband h5 { font-size: 12.5px; color: var(--ts-muted); font-weight: 600; margin: 12px 0 6px; }
+  .fcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 10px; align-items: start; }
+  .fi { border-radius: 14px; padding: 12px 14px; background: var(--ts-bg); }
+  .fi > summary { list-style: none; cursor: pointer; display: grid; gap: 2px; }
+  .fi > summary::-webkit-details-marker { display: none; }
+  .fi > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px; border-radius: 6px; }
+  .fi .fig { display: block; margin: 0 0 6px; }
+  .fi .fig svg { max-width: 340px; margin: 0 auto; }
+  .fi .fn { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: 14.5px; }
+  .fi .fn b::after { content: ""; display: inline-block; width: 6px; height: 6px; border-right: 2px solid var(--ts-muted); border-bottom: 2px solid var(--ts-muted); transform: rotate(-45deg); margin-left: 8px; vertical-align: 2px; transition: transform .15s; }
+  .fi[open] .fn b::after { transform: rotate(45deg); vertical-align: 4px; }
+  .fi > summary:hover .fn b { color: var(--accent-ink); }
+  .fi .ds { font-size: 13.5px; color: var(--ts-fg); }
+  .fi .more { margin-top: 8px; border-top: 1px dashed var(--ts-border); padding-top: 8px; }
+  .fi .more p { margin: 0 0 4px; font-size: 13.5px; }
+  .fi .more p.how { font-size: 13px; color: var(--ts-muted); }
+  .fi .more p:last-child { margin-bottom: 0; }
+  .fi .doc { font-size: 13px; }
+  .fi .doc a::after { content: " ↗"; font-size: .8em; color: var(--ts-muted); }
+  details.fold3 > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border: 1px dashed var(--ts-border); border-radius: 8px; font-size: 13.5px; font-weight: 600; color: var(--ts-fg); }
+  details.fold3 > summary::-webkit-details-marker { display: none; }
+  details.fold3 > summary::before { content: ""; width: 6px; height: 6px; border-right: 2px solid var(--ts-muted); border-bottom: 2px solid var(--ts-muted); transform: rotate(45deg); margin-top: -3px; transition: transform .15s; }
+  details.fold3[open] > summary::before { transform: rotate(-135deg); margin-top: 3px; }
+  details.fold3 > summary:hover { background: var(--ts-soft); }
+  details.fold3 > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  details.fold3 > summary .c, details.fold3[open] > summary .o { display: none; }
+  details.fold3[open] > summary .c { display: inline; }
+  details.fold3[open] > summary { margin-bottom: 4px; }
+  .fi:is(:target, .tgt), .case:is(:target, .tgt) { outline: 2px solid var(--accent); outline-offset: 4px; }
+  @media (prefers-reduced-motion: reduce) { .fi .fn b::after, details.fold3 > summary::before { transition: none; } }
+  .feats a { font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--ts-soft); color: var(--accent-ink); text-decoration: none; }
+  .feats a:hover { text-decoration: underline; }
+  @media (prefers-reduced-motion: reduce) { .fmap .fo { transition: none; } }
+
+  /* 연결 과정 단계 그림 */
+  .cxbar .cxgrp { display: inline-flex; align-items: center; font-size: 12px; color: var(--ts-muted); padding: 0 4px 0 10px; margin-left: 4px; border-left: 1px solid var(--ts-border); }
+  .cxf .nd rect { fill: var(--ts-card); stroke: var(--ts-border); stroke-width: 1.5; }
+  .cxf .nd .t1 { fill: var(--ts-fg); font-size: 13px; font-weight: 600; dominant-baseline: middle; }
+  .cxf .nd .t2 { fill: var(--ts-muted); font-size: 11px; dominant-baseline: middle; }
+  .cxf .p { fill: none; stroke-width: 2.4; stroke-linecap: round; }
+  .cxf .p.ctl { stroke: var(--ts-accent); stroke-width: 1.6; stroke-dasharray: 5 4; }
+  .cxf .p.derp { stroke: var(--ts-accent3); }
+  .cxf .p.peer { stroke: var(--ts-accent); }
+  .cxf .p.direct { stroke: var(--ts-accent2); }
+  .cxf .p.try { stroke: var(--ts-accent2); stroke-width: 2.4; stroke-dasharray: 7 7; animation: tsFlow 1s linear infinite; }
+  .cxf[data-step="3"] .p.direct { opacity: 0; }
+  .cxf:not([data-step="all"]) .on .p:not(.ctl) { stroke-width: 3.6; }
+  .cxf:not([data-step="all"]) .on .p.ctl { stroke-width: 2.2; }
+  .cxf .ah.ctl { fill: var(--ts-accent); }
+  .cxf .xm { fill: none; stroke: var(--ts-accent3); stroke-width: 2.6; stroke-linecap: round; }
+  .cxf .lb { fill: var(--ts-fg); font-size: 12px; font-weight: 600; dominant-baseline: middle; }
+  .cxf .lb.mu { fill: var(--ts-muted); font-weight: 400; font-size: 11.5px; }
+  .cxf .lb.ctl, .cxf .lb.peer { fill: var(--ts-accent); }
+  .cxf .lb.derp { fill: var(--ts-accent3); }
+  .cxf .lb.direct { fill: var(--ts-accent2); }
+  .cxf .hl, .cxf .ov { transition: opacity .25s ease; }
+  .cxf:not([data-step="all"]) .hl:not(.on) { opacity: .14; }
+  .cxf .ov:not(.on) { opacity: 0; }
+  .cxnotes { margin-top: 12px; }
+  .cxnote[hidden] { display: none; }
+  .cxnote h3 { font-size: 15.5px; margin-bottom: 6px; }
+  .cxnote p { margin: 0 0 8px; }
+  .cxenc { font-size: 13.5px; color: var(--ts-muted); }
+  @media (prefers-reduced-motion: reduce) { .cxf .hl, .cxf .ov, .cxf .p { transition: none; animation: none !important; } }
+
+  /* 접는 섹션 */
+  details.fold > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 12px; margin: 3rem 0 .75rem; width: fit-content; }
+  details.fold > summary::-webkit-details-marker { display: none; }
+  details.fold > summary h2 { margin: 0; }
+  details.fold > summary::before { content: ""; flex: none; width: 10px; height: 10px; margin: 0 2px 0 2px; border-right: 2px solid var(--ts-muted); border-bottom: 2px solid var(--ts-muted); transform: rotate(-45deg); transition: transform .2s; }
+  details.fold[open] > summary::before { transform: rotate(45deg); }
+  details.fold > summary:hover h2 { color: var(--accent-ink); }
+  details.fold > summary:hover::before { border-color: var(--accent-ink); }
+  details.fold > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
+  @media (prefers-reduced-motion: reduce) { details.fold > summary::before { transition: none; } }
+
+  /* 용어 링크 */
+  a.term, .term-sample {
+    color: inherit; text-decoration: underline dotted var(--accent-ink); text-decoration-thickness: 1.5px; text-underline-offset: 3px;
+    background: color-mix(in srgb, var(--accent) 14%, transparent); border-radius: 3px; padding: 0 2px;
+  }
+  a.term:hover { color: var(--accent-ink); text-decoration-style: solid; }
+  a.term:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  #termsbox tr:is(:target, .tgt) td { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+  #termsbox tr:is(:target, .tgt) td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+  #termsbox td { transition: background .3s; }
+
+  /* 페이지 안 이동 뒤 되돌아가기 */
+  .backbar { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 999px; background: var(--ts-primary); box-shadow: 0 6px 22px rgba(0, 0, 0, .28); }
+  .backbar[hidden] { display: none; }
+  .backbar.framed { position: absolute; bottom: auto; top: 0; }
+  .backbar button { font: inherit; font-size: 14px; font-weight: 600; border: 0; background: transparent; color: var(--ts-primary-fg); cursor: pointer; padding: 8px 16px; min-height: 40px; border-radius: 999px; white-space: nowrap; }
+  .backbar .bb-x { font-weight: 400; padding: 8px 12px; opacity: .75; }
+  .backbar button:hover { background: color-mix(in srgb, var(--ts-primary-fg) 15%, transparent); }
+  .backbar button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<div class="ts">
+
+<p class="lead">내 기기들이 어디에 있든 같은 사설망 안에 있는 것처럼 묶어 주는 VPN이다. 기기끼리 WireGuard 터널을 직접 맺고, Tailscale 서버는 키와 정책을 나눠 주는 일만 한다.</p>
+
+<div class="summary">
+  <div class="box"><div class="k">정체</div><div class="v">WireGuard 기반 메시(mesh) VPN</div></div>
+  <div class="box"><div class="k">기기마다 받는 것</div><div class="v">고정 주소 100.x.y.z + 이름(MagicDNS)</div></div>
+  <div class="box"><div class="k">편한 이유</div><div class="v">포트포워딩·공유기 설정 없이 NAT 뒤 기기끼리 연결</div></div>
+</div>
+
+<h2 id="concept">기존 VPN과 무엇이 다른가</h2>
+<div class="compare">
+  <div class="box">
+    <h3>기존 VPN (허브 방식)</h3>
+    <svg viewBox="0 0 300 210" role="img" aria-label="기존 VPN: 모든 기기가 중앙 VPN 서버를 거친다">
+      <line class="ln hubl" x1="60" y1="40" x2="150" y2="105"/>
+      <line class="ln hubl" x1="240" y1="40" x2="150" y2="105"/>
+      <line class="ln hubl" x1="60" y1="170" x2="150" y2="105"/>
+      <line class="ln hubl" x1="240" y1="170" x2="150" y2="105"/>
+      <g class="n hub"><rect x="105" y="88" width="90" height="34" rx="8"/><text x="150" y="105">VPN 서버</text></g>
+      <g class="n"><rect x="22" y="24" width="76" height="30" rx="8"/><text x="60" y="39">노트북</text></g>
+      <g class="n"><rect x="202" y="24" width="76" height="30" rx="8"/><text x="240" y="39">휴대폰</text></g>
+      <g class="n"><rect x="22" y="155" width="76" height="30" rx="8"/><text x="60" y="170">Mac mini</text></g>
+      <g class="n"><rect x="202" y="155" width="76" height="30" rx="8"/><text x="240" y="170">NAS</text></g>
+      <text class="cap" x="150" y="204">노트북 → 휴대폰도 서버를 한 번 거친다</text>
+    </svg>
+    <ul>
+      <li>모든 트래픽이 중앙 서버를 지난다. 서버가 멀면 느리다.</li>
+      <li>서버를 직접 운영하고, 공유기 포트를 열어야 한다.</li>
+    </ul>
+  </div>
+  <div class="box">
+    <h3>Tailscale (메시 방식)</h3>
+    <svg viewBox="0 0 300 210" role="img" aria-label="Tailscale: 제어 서버는 키만 나눠 주고 데이터는 기기끼리 직접 오간다">
+      <line class="ln ctl" x1="150" y1="34" x2="60" y2="90"/>
+      <line class="ln ctl" x1="150" y1="34" x2="240" y2="90"/>
+      <line class="ln ctl" x1="150" y1="34" x2="60" y2="165"/>
+      <line class="ln ctl" x1="150" y1="34" x2="240" y2="165"/>
+      <line class="ln data" x1="60" y1="90" x2="240" y2="90"/>
+      <line class="ln data" x1="60" y1="165" x2="240" y2="165"/>
+      <line class="ln data" x1="60" y1="90" x2="60" y2="165"/>
+      <line class="ln data" x1="240" y1="90" x2="240" y2="165"/>
+      <line class="ln data" x1="60" y1="90" x2="240" y2="165"/>
+      <line class="ln data" x1="240" y1="90" x2="60" y2="165"/>
+      <g class="n ctl"><rect x="100" y="16" width="100" height="30" rx="8"/><text x="150" y="31">제어 서버</text></g>
+      <g class="n"><rect x="22" y="75" width="76" height="30" rx="8"/><text x="60" y="90">노트북</text></g>
+      <g class="n"><rect x="202" y="75" width="76" height="30" rx="8"/><text x="240" y="90">휴대폰</text></g>
+      <g class="n"><rect x="22" y="150" width="76" height="30" rx="8"/><text x="60" y="165">Mac mini</text></g>
+      <g class="n"><rect x="202" y="150" width="76" height="30" rx="8"/><text x="240" y="165">NAS</text></g>
+      <text class="cap" x="150" y="204">점선: 키·정책만 / 실선: 실제 데이터</text>
+    </svg>
+    <ul>
+      <li>제어 서버는 "누가 누구와 연결해도 되는지"와 상대의 공개키·주소만 알려 준다.</li>
+      <li>데이터는 기기끼리 직접 오간다. 개인키는 기기 밖으로 나가지 않는다.</li>
+    </ul>
+  </div>
+</div>
+
+<details class="fold">
+<summary><h2 id="wireguard">WireGuard란</h2></summary>
+<div class="foldbody">
+<p class="lead" style="margin-bottom:12px;">WireGuard는 두 기기 사이에 암호화된 터널을 만드는 VPN 프로토콜이고, 같은 이름의 소프트웨어이기도 하다. Tailscale은 데이터를 WireGuard로 암호화해 주고받고, WireGuard가 다루지 않는 키 배포·주소 지정·서로 찾기를 대신 한다.</p>
+<div class="compare wg">
+  <div class="box">
+    <h3>WireGuard의 특징</h3>
+    <ul class="wgl">
+      <li><b>작다.</b> 백서 기준 리눅스 구현이 4천 줄이 안 된다. 코드가 적어 검토하기 쉽다.</li>
+      <li><b>리눅스 5.6(2020년 3월)부터 커널에 들어 있다.</b></li>
+      <li><b>암호 방식이 정해져 있다.</b> Noise_IK 핸드셰이크, Curve25519, ChaCha20-Poly1305, BLAKE2s. 알고리즘을 고르는 협상이 없고, 기반 알고리즘에 구멍이 나면 모든 기기가 새 버전으로 바꾼다.</li>
+      <li><b>UDP만 쓴다.</b></li>
+      <li><b>기기를 공개 키로 구분한다.</b> 키는 32바이트(Base64로 44자)이고, SSH 키처럼 WireGuard 밖에서 주고받는다.</li>
+      <li><b>인증되지 않은 상대에게는 아예 답하지 않는다.</b> 스캔으로 잘 드러나지 않는다.</li>
+      <li><b>주소가 바뀌어도 이어진다.</b> 마지막으로 제대로 복호화된 패킷이 온 주소로 보낸다.</li>
+      <li><b>약 2분(120초)마다 세션 키를 새로 만든다.</b> 나중에 키가 새어도 지난 통신은 풀 수 없다(perfect forward secrecy).</li>
+    </ul>
+  </div>
+</div>
+</div>
+</details>
+
+<h2 id="how">연결은 이렇게 맺어진다</h2>
+<p class="lead" style="margin-bottom:12px;">1~3단계는 연결을 맺는 과정이고, 4~6단계는 그 결과 데이터가 실제로 지나가는 길이다. 4~6 중 하나만 일어난다. 그림 아래 <b>다음 →</b> 버튼이나 키보드 ←·→로 넘기면 그 단계에 해당하는 부분이 그림에서 강조된다.</p>
+<div id="cxFlow"><div class="box cxbox">
+<div class="stepbar cxbar" role="group" aria-label="연결 단계 선택"><button type="button" data-k="all" aria-pressed="true">전체</button>
+<button type="button" data-k="1" aria-pressed="false"><b>1</b> 로그인</button>
+<button type="button" data-k="2" aria-pressed="false"><b>2</b> 정보 받기</button>
+<button type="button" data-k="3" aria-pressed="false"><b>3</b> DERP로 시작</button>
+<span class="cxgrp">결과는 셋 중 하나</span>
+<button type="button" data-k="4" aria-pressed="false"><b>4</b> 직접 연결</button>
+<button type="button" data-k="5" aria-pressed="false"><b>5</b> Peer Relay</button>
+<button type="button" data-k="6" aria-pressed="false"><b>6</b> DERP 중계</button>
+</div>
+<svg class="cxf" data-step="all" viewBox="0 0 680 324" role="img" aria-label="MacBook과 Mac mini가 제어 서버에 로그인해 키를 주고받은 뒤, 직접 연결·Peer Relay·DERP 중계 중 한 길로 통신하는 과정"><g class="hl" data-s="all 1 2"><path class="p ctl" d="M250 36 C 110 36, 60 110, 60 250"/><path class="p ctl" d="M430 36 C 570 36, 620 110, 620 250"/></g><g class="ov" data-s="1"><polygon class="ah ctl" points="250.0,36.0 242.0,40.2 242.0,31.8"/><polygon class="ah ctl" points="430.0,36.0 438.0,31.8 438.0,40.2"/><text class="lb ctl" x="84" y="150" text-anchor="start">공개 키 등록 ↑</text><text class="lb ctl" x="596" y="150" text-anchor="end">공개 키 등록 ↑</text><text class="lb" x="340" y="80" text-anchor="middle">Tailscale 앱 → Log in → 브라우저에서 내 계정으로</text><text class="lb mu" x="95" y="314" text-anchor="middle">키 쌍 생성 · 개인 키는 여기에</text><text class="lb mu" x="585" y="314" text-anchor="middle">키 쌍 생성 · 개인 키는 여기에</text></g><g class="ov" data-s="2"><polygon class="ah ctl" points="60.0,250.0 55.8,242.0 64.2,242.0"/><polygon class="ah ctl" points="620.0,250.0 615.8,242.0 624.2,242.0"/><text class="lb ctl" x="84" y="150" text-anchor="start">상대 공개 키·주소·정책 ↓</text><text class="lb ctl" x="596" y="150" text-anchor="end">상대 공개 키·주소·정책 ↓</text><text class="lb mu" x="95" y="314" text-anchor="middle">Mac mini의 공개 키를 받음</text><text class="lb mu" x="585" y="314" text-anchor="middle">MacBook의 공개 키를 받음</text></g><g class="hl" data-s="all 3 6"><path class="p derp" d="M130 250 C 160 160, 215 117, 262 117 M418 117 C 465 117, 520 160, 550 250"/></g><g class="hl" data-s="all 5"><path class="p peer" d="M150 250 C 190 205, 230 189, 262 189 M418 189 C 450 189, 490 205, 530 250"/></g><g class="hl" data-s="all 4"><path class="p direct" d="M170 272 L510 272"/></g><g class="ov" data-s="3"><path class="p try" d="M170 272 L510 272"/></g><g class="ov" data-s="all"><text class="lb direct" x="340" y="262" text-anchor="middle">직접 연결</text></g><g class="ov" data-s="3"><text class="lb derp" x="340" y="92" text-anchor="middle">① 먼저 이 길로 통신을 시작</text><text class="lb direct" x="340" y="262" text-anchor="middle">② 그사이 직접 연결을 뚫어 본다 (NAT traversal)</text></g><g class="ov" data-s="4"><text class="lb direct" x="340" y="262" text-anchor="middle">직접 연결 · 가장 빠르다</text></g><g class="ov" data-s="5 6"><path class="xm" d="M333 265 L347 279 M347 265 L333 279"/><text class="lb mu" x="340" y="298" text-anchor="middle">직접 연결이 막힘</text></g><g class="ov" data-s="5"><text class="lb peer" x="340" y="226" text-anchor="middle">내 기기가 중계</text></g><g class="ov" data-s="6"><text class="lb derp" x="340" y="92" text-anchor="middle">끝까지 DERP로 중계</text><text class="lb mu" x="340" y="226" text-anchor="middle">Peer Relay 없음</text></g><g class="hl" data-s="all 1 2"><g class="nd"><rect x="250" y="14" width="180" height="44" rx="9"/><text class="t1" x="340.0" y="29.0" text-anchor="middle">Tailscale 제어 서버</text><text class="t2" x="340.0" y="45.0" text-anchor="middle">로그인·키·정책만</text></g></g><g class="hl" data-s="all 3 6"><g class="nd"><rect x="262" y="100" width="156" height="34" rx="9"/><text class="t1" x="340.0" y="118.0" text-anchor="middle">DERP 서버</text></g></g><g class="hl" data-s="all 5"><g class="nd"><rect x="262" y="172" width="156" height="34" rx="9"/><text class="t1" x="340.0" y="190.0" text-anchor="middle">내 기기 (Peer Relay)</text></g></g><g class="hl" data-s="all 1 2 3 4 5 6"><g class="nd"><rect x="20" y="250" width="150" height="44" rx="9"/><text class="t1" x="95.0" y="273.0" text-anchor="middle">MacBook</text></g></g><g class="hl" data-s="all 1 2 3 4 5 6"><g class="nd"><rect x="510" y="250" width="150" height="44" rx="9"/><text class="t1" x="585.0" y="273.0" text-anchor="middle">Mac mini</text></g></g></svg>
+<div class="stepnav" role="group" aria-label="단계 이동"><button type="button" data-nav="prev" aria-keyshortcuts="ArrowLeft">← 이전</button><span class="pos" aria-live="polite">전체</span><button type="button" data-nav="next" aria-keyshortcuts="ArrowRight">1단계부터 보기 →</button><button type="button" data-nav="all" hidden>전체 보기</button></div>
+<div class="cxnotes">
+<div class="cxnote" data-k="all"><p>그림의 점선은 제어 서버와 주고받는 키·정책이고, 실선 세 개는 데이터가 지나갈 수 있는 길이다. 직접 연결(초록)이 가장 빠르고, Peer Relay(파랑)는 대체로 DERP 중계(주황)보다 빠르다.</p><p class="cxenc">어느 길이든 데이터는 WireGuard로 종단 간 암호화된다. 중계하는 DERP 서버나 Peer Relay 기기도 내용을 볼 수 없다. 세 길의 차이는 보안이 아니라 속도다.</p></div>
+<div class="cxnote" data-k="1" hidden><h3>1. 로그인하고 공개 키 등록</h3><p>여기서 로그인은 기기에 설치한 Tailscale 앱에서 Log in을 누르는 것이다. 브라우저가 열리면 Google·GitHub·Apple·Microsoft 같은 계정으로 내 Tailscale 계정에 들어간다. <a href="#start">시작하기</a> 3단계가 이 일이다.</p><p>이때 앱이 그 기기 안에서 WireGuard 키 쌍을 만들고, 공개 키만 제어 서버에 등록한다. 개인 키는 기기 밖으로 나가지 않는다. 기기는 100.x 주소와 이름도 받는다.</p></div>
+<div class="cxnote" data-k="2" hidden><h3>2. 상대 기기 정보 받기</h3><p>제어 서버가 같은 tailnet에 있는 다른 기기의 공개 키, 접속 후보 주소, 접근 정책을 내려준다. MacBook은 Mac mini의 정보를, Mac mini는 MacBook의 정보를 받는다.</p><p>제어 서버는 이런 정보만 나눠 준다. 실제 데이터는 제어 서버를 지나가지 않는다.</p></div>
+<div class="cxnote" data-k="3" hidden><h3>3. 일단 DERP로 연결하고, 직접 연결을 시도</h3><p>처음에는 가까운 DERP 중계 서버를 거쳐 연결해서 바로 통신할 수 있게 한다. 그사이 NAT traversal로 두 기기 사이에 직접 UDP 터널을 뚫어 본다.</p><p>이 시도가 어떻게 끝나느냐에 따라 데이터가 지나가는 길이 4·5·6 중 하나로 정해진다.</p></div>
+<div class="cxnote" data-k="4" hidden><h3>4. 결과 ①: 직접 연결</h3><p>직접 연결에 성공하면 두 기기가 UDP로 바로 통신한다. 가장 빠르다. <code>tailscale status</code>에 <code>direct</code>로 찍힌다.</p><p class="cxenc">어느 길이든 데이터는 WireGuard로 종단 간 암호화된다. 중계하는 DERP 서버나 Peer Relay 기기도 내용을 볼 수 없다. 세 길의 차이는 보안이 아니라 속도다.</p></div>
+<div class="cxnote" data-k="5" hidden><h3>5. 결과 ②: Peer Relay</h3><p>직접 연결이 막혔는데 tailnet에 Peer Relay로 설정해 둔 내 기기가 있으면 그 기기가 중계한다. 직접 설정해 둬야 쓰이고, 대체로 DERP보다 빠르다.</p><p class="cxenc">어느 길이든 데이터는 WireGuard로 종단 간 암호화된다. 중계하는 DERP 서버나 Peer Relay 기기도 내용을 볼 수 없다. 세 길의 차이는 보안이 아니라 속도다.</p></div>
+<div class="cxnote" data-k="6" hidden><h3>6. 결과 ③: DERP 중계</h3><p>직접 연결도 안 되고 Peer Relay도 없으면 DERP 중계로 남는다. 세 길 중 가장 느릴 수 있다. 직접 연결은 그 뒤에도 주기적으로 다시 시도한다.</p><p class="cxenc">어느 길이든 데이터는 WireGuard로 종단 간 암호화된다. 중계하는 DERP 서버나 Peer Relay 기기도 내용을 볼 수 없다. 세 길의 차이는 보안이 아니라 속도다.</p></div>
+</div></div></div>
+
+<h2 id="start">시작하기: Mac mini + MacBook</h2>
+<p class="lead" style="margin-bottom:12px;">집에 늘 켜 둔 Mac mini에 밖에서 MacBook으로 붙는 구성을 예로 든다. 그림 아래 <b>다음 →</b> 버튼이나 키보드 ←·→로 1단계부터 차례대로 넘기면, 그 단계에 해당하는 부분이 그림에서 강조되고 아래에 그 단계 설명이 나온다. 위쪽 단계 버튼이나 그림 속 번호를 누르면 원하는 단계로 바로 간다.</p>
+<div id="setupFlow">
+<div class="box flowbox">
+  <div class="stepbar" role="group" aria-label="단계 선택">
+    <button type="button" data-k="all" aria-pressed="true">전체 흐름</button>
+    <button type="button" data-k="1" aria-pressed="false"><b>1</b> 계정</button>
+    <button type="button" data-k="2" aria-pressed="false"><b>2</b> 앱 설치</button>
+    <button type="button" data-k="3" aria-pressed="false"><b>3</b> 로그인</button>
+    <button type="button" data-k="4" aria-pressed="false"><b>4</b> 늘 켜 두기</button>
+    <button type="button" data-k="5" aria-pressed="false"><b>5</b> 연결 확인</button>
+    <button type="button" data-k="6" aria-pressed="false"><b>6</b> 실제로 쓰기</button>
+  </div>
+  <svg class="flow" data-step="all" viewBox="0 0 680 300" role="img" aria-label="집의 Mac mini와 밖의 MacBook이 같은 계정으로 로그인한 뒤 암호화 터널로 직접 연결된 모습. 번호는 아래 설치 단계를 가리킨다.">
+    <defs><marker id="tsArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker></defs>
+    <rect class="zone" x="16" y="100" width="250" height="172" rx="14"/>
+    <rect class="zone" x="414" y="100" width="250" height="172" rx="14"/>
+    <text class="zl" x="34" y="126">집</text>
+    <text class="zl" x="648" y="126" text-anchor="end">밖 (카페·회사·LTE)</text>
+
+    <line class="ln ctl hl on" data-s="all 3" x1="300" y1="58" x2="170" y2="146"/>
+    <line class="ln ctl hl on" data-s="all 3" x1="380" y1="58" x2="510" y2="146"/>
+    <g class="n ctl hl on" data-s="all 1 3 4"><rect x="250" y="14" width="180" height="44" rx="8"/><text x="340" y="30">Tailscale 제어 서버</text><text class="sub" x="340" y="46">로그인·키 교환만</text></g>
+    <text class="cl aux on" data-s="all 3" x="290" y="93" style="text-anchor:start">같은 계정으로 로그인</text>
+
+    <line class="tunglow ov" data-s="5 6" x1="236" y1="180" x2="444" y2="180"/>
+    <line class="tun hl on" data-s="all 5 6" x1="232" y1="180" x2="448" y2="180" marker-start="url(#tsArrow)" marker-end="url(#tsArrow)"/>
+    <line class="tunflow ov" data-s="5 6" x1="436" y1="180" x2="244" y2="180"/>
+    <text class="tl aux on" data-s="all 5 6" x="340" y="168">암호화 터널</text>
+    <text class="fnote aux on" data-s="all 5 6" x="340" y="199">기기끼리 직접</text>
+
+    <g class="dev mini hl on" data-s="all 2 3 4 5 6"><rect x="56" y="146" width="170" height="68" rx="10"/><text class="t1" x="141" y="167">Mac mini</text><text class="t2 addr" x="141" y="185">mac-mini</text><text class="t3 addr" x="141" y="202">100.x.y.z</text></g>
+    <g class="dev book hl on" data-s="all 2 3 5 6"><rect x="454" y="146" width="170" height="68" rx="10"/><text class="t1" x="539" y="167">MacBook</text><text class="t2 addr" x="539" y="185">macbook</text><text class="t3 addr" x="539" y="202">100.x.y.z</text></g>
+
+    <text class="fnote aux on" data-s="all" x="141" y="242">공유기 포트는 열지 않는다</text>
+    <text class="fnote aux on" data-s="all" x="539" y="242">어느 망에 붙어도 같은 주소</text>
+    <text class="bl aux on" data-s="all 6" x="196" y="292" style="text-anchor:start">MacBook → Mac mini로 ssh · 화면 공유 · 파일 공유 · 웹</text>
+
+    <!-- 단계별 설명 (해당 단계에서만 보인다) -->
+    <text class="ovt ov" data-s="1" x="236" y="40" style="text-anchor:end">브라우저에서 가입</text>
+    <text class="ovt ov" data-s="1" x="444" y="40" style="text-anchor:start">이 계정이 tailnet 주인</text>
+
+    <text class="ovt ov" data-s="2" x="141" y="242">Standalone 앱 설치</text>
+    <text class="ovt sub ov" data-s="2" x="141" y="259">시스템 확장·VPN 허용</text>
+    <text class="ovt ov" data-s="2" x="539" y="242">Standalone 앱 설치</text>
+    <text class="ovt sub ov" data-s="2" x="539" y="259">시스템 확장·VPN 허용</text>
+
+    <text class="ovt ov" data-s="3" x="141" y="242">이름과 100.x 주소를 받는다</text>
+    <text class="ovt ov" data-s="3" x="539" y="242">이름과 100.x 주소를 받는다</text>
+
+    <text class="ovt ov" data-s="4" x="444" y="40" style="text-anchor:start">관리 콘솔: 키 만료 끄기</text>
+    <text class="ovt ov" data-s="4" x="141" y="242">잠자기 끔 · 정전 뒤 자동 켜짐</text>
+    <text class="ovt sub ov" data-s="4" x="141" y="259">자동 로그인 · 로그인 항목 확인</text>
+
+    <text class="ovt mono ov" data-s="5" x="539" y="242">tailscale ping mac-mini</text>
+    <text class="ovt sub ov" data-s="5" x="539" y="259">핫스팟에서 한 번 더</text>
+
+    <text class="ovt ov" data-s="6" x="141" y="242">공유 설정에서 켜기</text>
+    <text class="ovt sub ov" data-s="6" x="141" y="259">원격 로그인 · 화면 · 파일 공유</text>
+    <text class="ovt mono ov" data-s="6" x="539" y="242">ssh · vnc:// · smb://</text>
+    <text class="ovt sub mono ov" data-s="6" x="539" y="259">http://mac-mini:3000</text>
+
+    <!-- 단계 번호 (누르면 그 단계로) -->
+    <g class="bdg on" data-s="all 1" data-go="1" aria-hidden="true"><circle cx="250" cy="14" r="9"/><text x="250" y="14">1</text></g>
+    <g class="bdg on" data-s="all 2" data-go="2" aria-hidden="true"><circle cx="56" cy="146" r="9"/><text x="56" y="146">2</text></g>
+    <g class="bdg on" data-s="all 2" data-go="2" aria-hidden="true"><circle cx="454" cy="146" r="9"/><text x="454" y="146">2</text></g>
+    <g class="bdg on" data-s="all 3" data-go="3" aria-hidden="true"><circle cx="276" cy="89" r="9"/><text x="276" y="89">3</text></g>
+    <g class="bdg on" data-s="all 4" data-go="4" aria-hidden="true"><circle cx="226" cy="146" r="9"/><text x="226" y="146">4</text></g>
+    <g class="bdg on" data-s="all 5" data-go="5" aria-hidden="true"><circle cx="294" cy="164" r="9"/><text x="294" y="164">5</text></g>
+    <g class="bdg on" data-s="all 6" data-go="6" aria-hidden="true"><circle cx="182" cy="288" r="9"/><text x="182" y="288">6</text></g>
+  </svg>
+  <div class="stepnav" role="group" aria-label="단계 이동">
+    <button type="button" data-nav="prev" aria-keyshortcuts="ArrowLeft">← 이전</button>
+    <span class="pos" aria-live="polite">전체 흐름</span>
+    <button type="button" data-nav="next" aria-keyshortcuts="ArrowRight">1단계부터 보기 →</button>
+    <button type="button" data-nav="all" hidden>전체 보기</button>
+  </div>
+</div>
+
+<ol class="steps2">
+  <li class="box step"><button type="button" class="num" data-go="1" aria-label="1단계를 그림에서 보기">1</button><div>
+    <h3>계정 만들기 <span class="where web">브라우저</span></h3>
+    <p><a href="https://login.tailscale.com/start">login.tailscale.com/start</a>에서 Google, GitHub, Apple, Microsoft 계정 중 하나로 가입한다. 비밀번호를 따로 만들지 않는다. 이 계정이 tailnet의 주인이 된다.</p>
+  </div></li>
+
+  <li class="box step"><button type="button" class="num" data-go="2" aria-label="2단계를 그림에서 보기">2</button><div>
+    <h3>두 Mac에 앱 설치 <span class="where both">Mac mini · MacBook</span></h3>
+    <p><a href="https://tailscale.com/download/mac">tailscale.com/download/mac</a>에서 Standalone 앱(.pkg)을 받아 설치한다. App Store판도 되지만 Tailscale은 Standalone을 권한다.</p>
+    <p>처음 실행하면 macOS가 Tailscale의 시스템 확장과 VPN 구성 추가를 막고 허용 여부를 묻는다. 시스템 설정에서 허용한다.</p>
+  </div></li>
+
+  <li class="box step"><button type="button" class="num" data-go="3" aria-label="3단계를 그림에서 보기">3</button><div>
+    <h3>같은 계정으로 로그인 <span class="where both">Mac mini · MacBook</span></h3>
+    <p>메뉴바의 Tailscale 아이콘 → Log in → 열린 브라우저에서 1단계 계정을 고른다. 두 Mac이 <a href="https://console.tailscale.com/admin/machines">관리 콘솔 Machines</a> 목록에 뜨고, 각자 100.x 주소와 기기 이름을 받는다. 이름은 관리 콘솔에서 바꿀 수 있다.</p>
+  </div></li>
+
+  <li class="box step"><button type="button" class="num" data-go="4" aria-label="4단계를 그림에서 보기">4</button><div>
+    <h3>Mac mini를 늘 켜진 서버로 <span class="where mini">Mac mini</span><span class="where web">관리 콘솔</span></h3>
+    <ul>
+      <li><b>키 만료 끄기</b>: 관리 콘솔 Machines → Mac mini 행의 ⋯ → Disable key expiry. 기본값이면 180일마다 다시 로그인해야 해서, 밖에 있을 때 만료되면 붙을 수 없다.</li>
+      <li><b>재부팅 대비</b>: macOS용 Tailscale은 사용자 로그인 세션 안에서 돈다. 재부팅 뒤 누군가 로그인하기 전까지 Mac mini는 tailnet에서 사라진다. 그래서 에너지 설정에서 디스플레이가 꺼져도 잠자지 않게, 정전 뒤 자동으로 켜지게 한다. 사용자 및 그룹에서 자동 로그인을 켜고(FileVault가 켜져 있으면 고를 수 없다), 시스템 설정 → 일반 → 로그인 항목에 Tailscale이 있는지 본다.</li>
+    </ul>
+    <p class="warnline">자동 로그인을 켜면 Mac mini 앞에 앉은 사람은 누구나 쓸 수 있다. 집 안 기기라 받아들일 만한지 따져 보고 켠다.</p>
+  </div></li>
+
+  <li class="box step"><button type="button" class="num" data-go="5" aria-label="5단계를 그림에서 보기">5</button><div>
+    <h3>연결 확인 <span class="where book">MacBook</span></h3>
+    <pre><code>tailscale status               # 두 기기가 보이는지
+tailscale ping mac-mini
+# pong ... via DERP(지역) ...      ← 처음엔 중계
+# pong ... via 공인IP:포트 ...      ← 직접 연결되면 멈춘다</code></pre>
+    <p class="warnline">집 Wi-Fi에서 되는 것만으로는 밖에서도 되는지 알 수 없다. MacBook을 휴대폰 핫스팟에 붙여서 한 번 더 해 본다.</p>
+  </div></li>
+
+  <li class="box step"><button type="button" class="num" data-go="6" aria-label="6단계를 그림에서 보기">6</button><div>
+    <h3>실제로 쓰기 <span class="where mini">Mac mini에서 켜고</span><span class="where book">MacBook에서 접속</span></h3>
+    <table class="mt">
+      <tr><th>Mac mini에서 켤 것</th><th>MacBook에서</th></tr>
+      <tr><td>시스템 설정 → 일반 → 공유 → 원격 로그인</td><td><code>ssh 계정@mac-mini</code></td></tr>
+      <tr><td>공유 → 화면 공유</td><td>Finder ⌘K → <code>vnc://mac-mini</code></td></tr>
+      <tr><td>공유 → 파일 공유</td><td>Finder ⌘K → <code>smb://mac-mini</code></td></tr>
+      <tr><td>웹 서비스 (예: 3000번 포트)</td><td><code>http://mac-mini:3000</code></td></tr>
+    </table>
+    <p class="warnline">웹 서비스가 <code>127.0.0.1</code>에만 떠 있으면 다른 기기에서 안 보인다. <code>0.0.0.0</code>으로 띄우거나, Mac mini에서 <code>tailscale serve 3000</code>으로 앞에 세운다. macOS 방화벽을 켜 두었다면 그 앱의 들어오는 연결을 허용한다.</p>
+  </div></li>
+</ol>
+</div>
+
+<h2 id="features">주요 기능 한눈에</h2>
+<p class="lead" style="margin-bottom:10px;">Tailscale 공식 기능 목록과 문서에서 확인한 기능 26개를 언제 손대게 되는지에 따라 세 단계로 나눴다. 그 가운데 12개는 아래 그림에서 기능이 일하는 자리를 하나씩 눌러 보고, 나머지 14개는 그림 밑 목록에서 본다. 기능마다 누구에게 맞는지, 어디서 켜는지, 이 글의 어느 사용법·사례와 이어지는지 함께 적었다. 요금제별 제공 여부는 적지 않았으니 쓰기 전에 <a href="https://tailscale.com/pricing">요금 페이지</a>에서 확인한다.</p>
+<div class="box fmapbox" id="fmapbox">
+<div class="fchips" role="group" aria-label="그림에서 볼 기능 고르기">
+<div class="frow"><button type="button" data-f="all" aria-pressed="true">전체</button></div>
+<div class="frow"><span class="stg s1">바로 해볼 것</span><button type="button" id="f-magicdns" data-f="magicdns" aria-pressed="false">MagicDNS</button><button type="button" id="f-ssh" data-f="ssh" aria-pressed="false">Tailscale SSH</button><button type="button" id="f-taildrop" data-f="taildrop" aria-pressed="false">Taildrop</button><button type="button" id="f-exit" data-f="exit" aria-pressed="false">Exit node</button><button type="button" id="f-share" data-f="share" aria-pressed="false">기기 공유</button></div>
+<div class="frow"><span class="stg s2">홈랩에 붙이기</span><button type="button" id="f-serve" data-f="serve" aria-pressed="false">Serve</button><button type="button" id="f-funnel" data-f="funnel" aria-pressed="false">Funnel</button><button type="button" id="f-subnet" data-f="subnet" aria-pressed="false">Subnet router</button><button type="button" id="f-peer" data-f="peer" aria-pressed="false">Peer Relay</button><button type="button" id="f-authkeys" data-f="authkeys" aria-pressed="false">Auth keys</button></div>
+<div class="frow"><span class="stg s3">팀·회사에서</span><button type="button" id="f-acl" data-f="acl" aria-pressed="false">ACL·grants</button><button type="button" id="f-lock" data-f="lock" aria-pressed="false">Tailnet Lock</button></div>
+</div>
+<div class="fmapwrap"><svg class="fmap" data-f="all" viewBox="0 0 680 386" role="img" aria-label="집 Mac mini를 중심으로 각 기능이 일하는 자리를 표시한 그림. 선 색은 단계를 뜻한다."><rect class="zn" x="8" y="8" width="664" height="56" rx="10"/><text class="zl" x="22" y="41" text-anchor="start">인터넷</text><rect class="zn" x="8" y="78" width="474" height="300" rx="12"/><text class="zl" x="22" y="99" text-anchor="start">내 tailnet</text><rect class="zn" x="494" y="78" width="178" height="150" rx="12"/><text class="zl" x="508" y="99" text-anchor="start">집 LAN · Tailscale 없음</text><rect class="zn" x="494" y="242" width="178" height="136" rx="12"/><text class="zl" x="508" y="263" text-anchor="start">친구 tailnet</text><g class="dv"><rect x="250" y="20" width="100" height="32" rx="8"/><text x="300" y="36">외부 방문자</text></g><g class="dv"><rect x="398" y="20" width="100" height="32" rx="8"/><text x="448" y="36">웹사이트</text></g><g class="dv"><rect x="30" y="150" width="110" height="40" rx="8"/><text x="85" y="170">MacBook</text></g><g class="dv"><rect x="330" y="150" width="128" height="40" rx="8"/><text x="394" y="170">Mac mini (집)</text></g><g class="dv"><rect x="196" y="104" width="104" height="30" rx="8"/><text x="248" y="119">내 기기 (relay)</text></g><g class="dv"><rect x="30" y="284" width="110" height="36" rx="8"/><text x="85" y="302">휴대폰</text></g><g class="dv new"><rect x="330" y="322" width="128" height="36" rx="8"/><text x="394" y="340">새 기기</text></g><g class="dv"><rect x="520" y="116" width="126" height="30" rx="8"/><text x="583" y="131">NAS</text></g><g class="dv"><rect x="520" y="160" width="126" height="30" rx="8"/><text x="583" y="175">프린터</text></g><g class="dv"><rect x="520" y="282" width="126" height="32" rx="8"/><text x="583" y="298">친구 PC</text></g><g class="fo s1" data-f="magicdns"><text class="tg" x="92" y="206" text-anchor="middle">macbook</text><text class="tg" x="394" y="206" text-anchor="middle">mac-mini</text><text class="tg" x="85" y="336" text-anchor="middle">phone</text><text class="nm" x="394" y="222" text-anchor="middle">MagicDNS</text></g><g class="fo s1" data-f="ssh"><path class="hit" d="M140 160 L330 160"/><path class="w" d="M140 160 L330 160"/><polygon class="ah" points="330.0,160.0 322.5,163.8 322.5,156.2"/><text class="nm" x="232" y="153" text-anchor="middle">Tailscale SSH</text></g><g class="fo s1" data-f="taildrop"><path class="hit" d="M44 190 L44 284"/><path class="w" d="M44 190 L44 284"/><polygon class="ah" points="44.0,284.0 40.2,276.5 47.8,276.5"/><text class="nm" x="52" y="241" text-anchor="start">Taildrop</text></g><g class="fo s1" data-f="exit"><path class="hit" d="M140 178 L330 178"/><path class="w" d="M140 178 L330 178"/><polygon class="ah" points="330.0,178.0 322.5,181.8 322.5,174.2"/><path class="hit" d="M446 150 L446 52"/><path class="w" d="M446 150 L446 52"/><polygon class="ah" points="446.0,52.0 449.8,59.5 442.2,59.5"/><text class="nm" x="232" y="193" text-anchor="middle">Exit node</text></g><g class="fo s1" data-f="share"><path class="hit" d="M520 298 L460 186"/><path class="w" d="M520 298 L460 186"/><polygon class="ah" points="460.0,186.0 466.9,190.8 460.2,194.4"/><text class="nm" x="583" y="337" text-anchor="middle">기기 공유</text></g><g class="fo s2" data-f="serve"><path class="hit" d="M140 296 L346 190"/><path class="w" d="M140 296 L346 190"/><polygon class="ah" points="346.0,190.0 341.1,196.8 337.6,190.1"/><text class="nm" x="250" y="262" text-anchor="start">Serve · HTTPS</text></g><g class="fo s2" data-f="funnel"><path class="hit" d="M330 52 L404 150"/><path class="w" d="M330 52 L404 150"/><polygon class="ah" points="404.0,150.0 396.4,146.3 402.5,141.7"/><text class="nm" x="368" y="92" text-anchor="start">Funnel</text></g><g class="fo s2" data-f="subnet"><path class="hit" d="M458 164 L520 131"/><path class="w" d="M458 164 L520 131"/><polygon class="ah" points="520.0,131.0 515.2,137.9 511.6,131.2"/><path class="hit" d="M458 176 L520 175"/><path class="w" d="M458 176 L520 175"/><polygon class="ah" points="520.0,175.0 512.6,178.9 512.4,171.3"/><text class="nm" x="583" y="214" text-anchor="middle">Subnet router</text></g><g class="fo s2" data-f="peer"><path class="hit" d="M110 150 C 112 126, 150 119, 196 119"/><path class="hit" d="M300 119 C 340 119, 368 126, 374 150"/><path class="w" d="M110 150 C 112 126, 150 119, 196 119"/><path class="w" d="M300 119 C 340 119, 368 126, 374 150"/><polygon class="ah" points="374.0,150.0 368.5,143.6 375.9,141.8"/><text class="nm" x="248" y="96" text-anchor="middle">Peer Relay</text></g><g class="fo s2" data-f="authkeys"><path class="hit" d="M286 340 L330 340"/><path class="w" d="M286 340 L330 340"/><polygon class="ah" points="330.0,340.0 322.5,343.8 322.5,336.2"/><text class="nm" x="280" y="337" text-anchor="end">Auth key</text><text class="tg sans" x="280" y="352" text-anchor="end">로그인 없이 가입</text></g><g class="fo s3" data-f="acl"><path class="hit" d="M314 146 L314 214"/><path class="w gate" d="M314 146 L314 214"/><text class="nm" x="314" y="141" text-anchor="middle">ACL·grants</text></g><g class="fo s3" data-f="lock"><path class="hit" d="M446 190 L446 322"/><path class="w" d="M446 190 L446 322"/><polygon class="ah" points="446.0,322.0 442.2,314.5 449.8,314.5"/><text class="nm" x="438" y="266" text-anchor="end">Tailnet Lock</text><text class="tg sans" x="438" y="281" text-anchor="end">키 서명</text></g></svg></div>
+<p class="fhint">화면이 좁으면 그림을 옆으로 밀어 본다. 기능을 고르면 그 자리로 옮겨 간다.</p>
+<div class="stepnav fnav" role="group" aria-label="기능 이동"><button type="button" data-nav="prev" aria-keyshortcuts="ArrowLeft">← 이전</button><span class="pos" aria-live="polite">전체</span><button type="button" data-nav="next" aria-keyshortcuts="ArrowRight">1번부터 보기 →</button><button type="button" data-nav="all" hidden>전체 보기</button></div>
+<div class="fdetail">
+<div class="fdx" data-f="all"><p>집 Mac mini를 중심으로 기능이 일하는 자리를 그렸다. 선 색은 단계를 뜻한다. 위 이름이나 그림 속 표시를 누르거나, 다음 버튼과 ← · → 키로 하나씩 넘기면 여기에 설명과 켜는 곳이 나온다.</p><ul class="fleg"><li><span class="stg s1">바로 해볼 것</span>설치한 뒤 내 기기에서 바로 켜 볼 기능</li><li><span class="stg s2">홈랩에 붙이기</span>집 서버에서 돌리는 서비스와 엮는 기능</li><li><span class="stg s3">팀·회사에서</span>여러 사람과 기기를 관리할 때 쓰는 기능</li></ul></div>
+<div class="fdx" data-f="magicdns" hidden><div class="fdh"><a class="fdn" href="https://tailscale.com/docs/features/magicdns">MagicDNS</a><span class="aud">개인</span><span class="stg s1">바로 해볼 것</span></div><p>IP 대신 기기 이름으로 접속한다. 기기가 tailnet에 붙으면 이름이 자동으로 등록된다.</p><p class="how"><span class="hk">켜는 곳</span>관리 콘솔 DNS 페이지 → Enable MagicDNS. 2022년 10월 20일 이후 만든 tailnet은 처음부터 켜져 있다.</p><p class="frel"><span>사례: <a href="#case-nas">NAS·미디어 서버</a>, <a href="#case-dns">광고 차단 DNS</a></span></p></div>
+<div class="fdx" data-f="ssh" hidden><div class="fdh"><a class="fdn" href="https://tailscale.com/docs/features/tailscale-ssh">Tailscale SSH</a><span class="aud">개인·팀</span><span class="stg s1">바로 해볼 것</span></div><p>SSH 키를 따로 관리하지 않고 tailnet 신원과 정책으로 SSH를 인증한다. 서버 쪽은 Linux이거나 macOS <code>tailscaled</code>판이어야 한다.</p><p class="how"><span class="hk">켜는 곳</span>서버에서 <code>tailscale set --ssh</code>. 정책 파일에 <code>ssh</code> 규칙이 있어야 하는데, 새 tailnet에는 기본 규칙이 들어 있다.</p><p class="frel"><a href="#idea-ssh">해 보기 ↓</a> · <span>사례: <a href="#case-bastion">bastion host 없애기</a>, <a href="#case-avride">Avride</a></span></p></div>
+<div class="fdx" data-f="taildrop" hidden><div class="fdh"><a class="fdn" href="https://tailscale.com/docs/features/taildrop">Taildrop</a><span class="aud">개인</span><span class="stg s1">바로 해볼 것</span></div><p>내 기기끼리 파일을 보낸다. 같은 Wi-Fi가 아니어도 된다. 아직 알파 기능이다.</p><p class="how"><span class="hk">켜는 곳</span>관리 콘솔 General 설정 → Send Files를 켠다. 보낼 때는 <code>tailscale file cp 파일 기기이름:</code>.</p><p class="frel"><a href="#idea-taildrop">해 보기 ↓</a></p></div>
+<div class="fdx" data-f="exit" hidden><div class="fdh"><a class="fdn" href="https://tailscale.com/docs/features/exit-nodes">Exit node</a><span class="aud">개인·팀</span><span class="stg s1">바로 해볼 것</span></div><p>인터넷으로 나가는 트래픽 전체를 고른 기기를 거쳐 내보낸다.</p><p class="how"><span class="hk">켜는 곳</span>출구 기기에서 <code>tailscale set --advertise-exit-node</code> → 관리 콘솔 Machines → 그 기기 메뉴 → Edit exit node → Allow exit node routing. 쓰는 쪽은 <code>tailscale set --exit-node=기기</code>.</p><p class="frel"><a href="#idea-exit">해 보기 ↓</a> · <span>사례: <a href="#case-egress">고정 출구 IP</a></span></p></div>
+<div class="fdx" data-f="share" hidden><div class="fdh"><a class="fdn" href="https://tailscale.com/docs/features/sharing">기기 공유</a><span class="aud">개인</span><span class="stg s1">바로 해볼 것</span></div><p>기기 하나를 다른 tailnet 사용자에게 공유한다. 받은 사람에게는 그 기기만 보이고, 인터넷에는 공개하지 않는다.</p><p class="how"><span class="hk">켜는 곳</span>관리 콘솔 Machines → 기기 메뉴 → Share → 이메일이나 초대 링크로 보낸다. 받은 사람이 수락해야 한다.</p><p class="frel"><a href="#idea-share">해 보기 ↓</a> · <span>사례: <a href="#case-game">친구와 게임 서버</a></span></p></div>
+<div class="fdx" data-f="serve" hidden><div class="fdh"><a class="fdn" href="https://tailscale.com/docs/features/tailscale-serve">Serve</a><span class="aud">개인·팀</span><span class="stg s2">홈랩에 붙이기</span></div><p>기기의 로컬 서비스를 tailnet 안에서만 열리는 HTTPS 주소로 띄운다. 인증서는 자동으로 받는다.</p><p class="how"><span class="hk">켜는 곳</span>그 기기에서 <code>tailscale serve 3000</code>. tailnet의 HTTPS 인증서가 켜져 있어야 한다.</p><p class="frel"><a href="#idea-serve">해 보기 ↓</a> · <span>사례: <a href="#case-ha">Home Assistant</a>, <a href="#case-llm">집 GPU의 로컬 LLM</a>, <a href="#case-devsrv">로컬 개발 서버 공유</a></span></p></div>
+<div class="fdx" data-f="funnel" hidden><div class="fdh"><a class="fdn" href="https://tailscale.com/docs/features/tailscale-funnel">Funnel</a><span class="aud">개인·팀</span><span class="stg s2">홈랩에 붙이기</span></div><p>Serve와 같은 방식으로 공개 인터넷에 HTTPS로 연다. 포트는 443·8443·10000만 된다.</p><p class="how"><span class="hk">켜는 곳</span>그 기기에서 <code>tailscale funnel 3000</code>. 정책 파일의 <code>funnel</code> 노드 속성, HTTPS 인증서, MagicDNS가 필요하다.</p><p class="frel"><a href="#idea-funnel">해 보기 ↓</a></p></div>
+<div class="fdx" data-f="subnet" hidden><div class="fdh"><a class="fdn" href="https://tailscale.com/docs/features/subnet-routers">Subnet router</a><span class="aud">개인·팀</span><span class="stg s2">홈랩에 붙이기</span></div><p>Tailscale을 깔 수 없는 NAS·프린터가 있는 LAN을 통째로 tailnet에 붙인다. 여러 대를 두면 한 대가 죽어도 접근이 이어진다.</p><p class="how"><span class="hk">켜는 곳</span>라우터 기기에서 <code>tailscale set --advertise-routes=192.168.0.0/24</code> → 관리 콘솔 Machines → 그 기기 → Subnets에서 Review로 승인. Linux는 IP forwarding을 먼저 켠다.</p><p class="frel"><a href="#idea-subnet">해 보기 ↓</a> · <span>사례: <a href="#case-bastion">bastion host 없애기</a>, <a href="#case-dexory">Dexory</a>, <a href="#case-egress">고정 출구 IP</a></span></p></div>
+<div class="fdx" data-f="peer" hidden><div class="fdh"><a class="fdn" href="https://tailscale.com/docs/features/peer-relay">Peer Relay</a><span class="aud">개인·팀</span><span class="stg s2">홈랩에 붙이기</span></div><p>직접 연결이 막힐 때 DERP 대신 tailnet 안의 내 기기가 중계한다.</p><p class="how"><span class="hk">켜는 곳</span>중계할 기기에서 <code>tailscale set --relay-server-port=40000</code>(포트는 예시). 정책 파일에 <code>tailscale.com/cap/relay</code> grant를 넣는다.</p><p class="frel"><a href="#idea-peer">해 보기 ↓</a></p></div>
+<div class="fdx" data-f="authkeys" hidden><div class="fdh"><a class="fdn" href="https://tailscale.com/docs/features/access-control/auth-keys">Auth keys</a><span class="aud">개인·팀</span><span class="stg s2">홈랩에 붙이기</span></div><p>브라우저 로그인 없이 서버·컨테이너를 tailnet에 붙이는 키. 여러 번 쓰는 키와, 잠깐 떴다 사라지는 기기용 ephemeral 키가 있다.</p><p class="how"><span class="hk">켜는 곳</span>관리 콘솔 Keys 페이지 → Generate auth key. 기기에서 <code>tailscale up --auth-key=tskey-…</code>. 만료를 정하지 않으면 90일 뒤 만료된다.</p><p class="frel"><span>사례: <a href="#case-gha">GitHub Actions</a></span></p></div>
+<div class="fdx" data-f="acl" hidden><div class="fdh"><a class="fdn" href="https://tailscale.com/docs/features/tailnet-policy-file">ACL·grants (정책 파일)</a><span class="aud">개인·팀</span><span class="stg s3">팀·회사에서</span></div><p>누가 어느 기기·포트에 접근할 수 있는지 정책 파일 하나에 적는다. 정책 테스트를 넣을 수 있다.</p><p class="how"><span class="hk">켜는 곳</span>관리 콘솔 Access controls 페이지에서 고친다. GitOps(GitHub Actions·GitLab CI·Bitbucket)나 API로도 관리한다.</p><p class="frel"><a href="#idea-acl">해 보기 ↓</a> · <span>사례: <a href="#case-game">친구와 게임 서버</a>, <a href="#case-gha">GitHub Actions</a>, <a href="#case-gitops">정책 GitOps</a>, <a href="#case-vpn">회사 VPN 교체</a></span></p></div>
+<div class="fdx" data-f="lock" hidden><div class="fdh"><a class="fdn" href="https://tailscale.com/docs/features/tailnet-lock">Tailnet Lock</a><span class="aud">팀·회사</span><span class="stg s3">팀·회사에서</span></div><p>새 기기가 tailnet에 들어오려면 신뢰하는 기기가 그 기기의 키에 서명해야 한다. 제어 서버만으로는 기기를 끼워 넣을 수 없게 된다.</p><p class="how"><span class="hk">켜는 곳</span>관리 콘솔 Device management → Enable Tailnet Lock이 만들어 주는 <code>tailscale lock init …</code> 명령을 서명할 기기에서 실행한다.</p></div>
+</div></div>
+<div class="box flistbox"><h3 class="flt">위 그림에 없는 기능 <span>14개</span></h3><p class="fltd">위 그림이 복잡해지지 않게 12개만 그렸고, 나머지는 단계별 카드로 모았다. 카드를 누르면 켜는 곳과 관련 사례가 펼쳐진다.</p><div class="cd-legend" role="note" aria-label="그림 읽는 법"><span><svg viewBox="0 0 26 12" aria-hidden="true"><line class="lk tn" x1="2" y1="6" x2="24" y2="6"/></svg>tailnet (WireGuard로 암호화)</span><span><svg viewBox="0 0 26 12" aria-hidden="true"><line class="lk ctl" x1="2" y1="6" x2="24" y2="6"/></svg>제어 서버와 주고받는 키·인증</span><span><svg viewBox="0 0 26 12" aria-hidden="true"><line class="lk pub" x1="2" y1="6" x2="24" y2="6"/></svg>일반 네트워크(LAN·인터넷)</span><span><svg viewBox="0 0 26 12" aria-hidden="true"><line class="lk ev" x1="2" y1="6" x2="24" y2="6"/></svg>기록·알림 흐름</span><span><svg viewBox="0 0 26 12" aria-hidden="true"><line class="lk no" x1="2" y1="6" x2="17" y2="6"/><path class="xm" d="M18 2.5L24 9.5M24 2.5L18 9.5"/></svg>막힌 경로</span><span><svg viewBox="0 0 26 12" aria-hidden="true"><g class="nd ts"><rect x="2" y="1.5" width="22" height="9" rx="3"/></g></svg>Tailscale 기능이 도는 기기</span><span><svg viewBox="0 0 26 12" aria-hidden="true"><g class="rg"><rect x="2" y="1.5" width="22" height="9" rx="3"/></g></svg>같은 장소·망</span></div><div class="flist"><section class="fband"><h4><span class="stg s1">바로 해볼 것</span><span class="cnt">2개</span></h4><div class="fcards"><details class="fi" id="f-mullvad"><summary><span class="fig cd"><svg viewBox="0 0 260 80" role="img" aria-label="인터넷으로 나가는 트래픽이 Mullvad 서버를 거친다"><g class="nd"><rect x="2" y="24" width="58" height="28" rx="7"/><text x="31" y="38">노트북</text></g><g class="nd ts"><rect x="104" y="20" width="80" height="36" rx="7"/><text x="144" y="32">Mullvad 서버</text><text class="sub" x="144" y="45">exit node</text></g><g class="nd"><rect x="206" y="24" width="52" height="28" rx="7"/><text x="232" y="38">웹사이트</text></g><polyline class="lk tn" points="60,38 104,38"/><polygon class="ah tn" points="104.0,38.0 97.0,34.4 97.0,41.6"/><text class="lb tn" x="82" y="30" text-anchor="middle">tailnet</text><polyline class="lk pub" points="184,38 206,38"/><polygon class="ah pub" points="206.0,38.0 199.0,34.4 199.0,41.6"/><text class="lb pub" x="195" y="70" text-anchor="middle">Mullvad 서버에서 나감</text></svg></span><span class="fn"><b>Mullvad exit node</b><span class="aud">개인</span></span><span class="ds">Mullvad VPN 서버를 exit node로 쓴다. 라이선스를 따로 산다.</span></summary><div class="more"><p class="how"><span class="hk">켜는 곳</span>관리 콘솔 General 설정 → Mullvad VPN → Configure에서 라이선스를 사고, 쓸 기기를 하나씩 추가한다. <code>tailscale exit-node list</code>로 골라 쓴다.</p><p class="doc"><a href="https://tailscale.com/docs/features/exit-nodes/mullvad-exit-nodes">공식 문서</a></p></div></details><details class="fi" id="f-keyexp"><summary><span class="fig cd"><svg viewBox="0 0 260 90" role="img" aria-label="노트북은 180일마다 다시 로그인하고, 늘 켜 둔 서버는 만료를 끈다"><g class="nd"><rect x="2" y="8" width="64" height="26" rx="7"/><text x="34" y="21">노트북</text></g><g class="nd ctl"><rect x="180" y="8" width="78" height="26" rx="7"/><text x="219" y="21">제어 서버</text></g><polyline class="lk ctl" points="66,21 180,21"/><polygon class="ah ctl" points="180.0,21.0 173.0,17.4 173.0,24.6"/><text class="lb ctl" x="123" y="13" text-anchor="middle">180일마다 다시 로그인</text><g class="nd"><rect x="2" y="56" width="64" height="26" rx="7"/><text x="34" y="69">집 서버</text></g><text class="lb mu" x="74" y="69" text-anchor="start">Disable Key Expiry → 만료 없음</text></svg></span><span class="fn"><b>Key expiry</b><span class="aud">개인·팀</span></span><span class="ds">기기가 주기적으로 다시 로그인하게 한다. 기본 180일.</span></summary><div class="more"><p class="how"><span class="hk">켜는 곳</span>늘 켜 두는 서버는 관리 콘솔 Machines → 기기 행 메뉴 → Disable Key Expiry.</p><p class="doc"><a href="https://tailscale.com/docs/features/access-control/key-expiry">공식 문서</a></p></div></details></div></section><section class="fband"><h4><span class="stg s2">홈랩에 붙이기</span><span class="cnt">2개</span></h4><div class="fcards"><details class="fi" id="f-k8s"><summary><span class="fig cd"><svg viewBox="0 0 260 104" role="img" aria-label="Service와 API server를 tailnet에만 연다"><g class="rg"><rect x="100" y="4" width="158" height="96" rx="9"/><text x="107" y="93" text-anchor="start">클러스터</text></g><g class="nd"><rect x="2" y="38" width="58" height="28" rx="7"/><text x="31" y="52">MacBook</text></g><g class="nd ts"><rect x="108" y="12" width="68" height="26" rx="7"/><text x="142" y="25">프록시</text></g><g class="nd"><rect x="192" y="12" width="60" height="26" rx="7"/><text x="222" y="25">Service</text></g><g class="nd ts"><rect x="108" y="56" width="68" height="26" rx="7"/><text x="142" y="69">API 프록시</text></g><g class="nd"><rect x="192" y="56" width="60" height="26" rx="7"/><text x="222" y="69">API server</text></g><polyline class="lk tn" points="60,46 108,25"/><polygon class="ah tn" points="108.0,25.0 100.1,24.5 103.0,31.1"/><text class="lb tn" x="80" y="27" text-anchor="middle">앱</text><polyline class="lk tn" points="60,58 108,69"/><polygon class="ah tn" points="108.0,69.0 102.0,63.9 100.4,70.9"/><text class="lb tn" x="78" y="78" text-anchor="middle">kubectl</text><polyline class="lk pub" points="176,25 192,25"/><polygon class="ah pub" points="192.0,25.0 185.0,21.4 185.0,28.6"/><polyline class="lk pub" points="176,69 192,69"/><polygon class="ah pub" points="192.0,69.0 185.0,65.4 185.0,72.6"/></svg></span><span class="fn"><b>Kubernetes operator</b><span class="aud">개인·팀</span></span><span class="ds">K8s Service를 tailnet 기기로 내보내고, 밖에서 <code>kubectl</code>을 쓴다.</span></summary><div class="more"><p>Service에 annotation을 붙이면 되고, <code>kubectl</code>은 API server proxy를 거친다.</p><p class="how"><span class="hk">켜는 곳</span>정책 파일 <code>tagOwners</code>에 operator용 tag를 넣고, Trust credentials에서 OAuth 자격 증명을 만든 뒤 Helm 차트 <code>tailscale/tailscale-operator</code>를 설치한다.</p><p class="frel"><a href="#idea-k8s">해 보기 ↓</a> · <span>사례: <a href="#case-k8s">K8s control plane 비공개</a></span></p><p class="doc"><a href="https://tailscale.com/docs/kubernetes-operator">공식 문서</a></p></div></details><details class="fi" id="f-tsnet"><summary><span class="fig cd"><svg viewBox="0 0 260 84" role="img" aria-label="프로그램 하나가 tailnet 기기 하나가 된다"><g class="nd"><rect x="2" y="28" width="64" height="28" rx="7"/><text x="34" y="42">노트북</text></g><g class="nd ts"><rect x="130" y="16" width="126" height="52" rx="7"/><text x="193" y="36">내 Go 프로그램</text><text class="sub" x="193" y="49">tsnet 내장</text></g><polyline class="lk tn" points="66,42 130,42"/><polygon class="ah tn" points="130.0,42.0 123.0,38.4 123.0,45.6"/><text class="lb tn" x="98" y="34" text-anchor="middle">이름으로 접속</text></svg></span><span class="fn"><b>tsnet</b><span class="aud">개인·팀</span></span><span class="ds">Go 프로그램 자체를 tailnet 기기로 만든다.</span></summary><div class="more"><p class="how"><span class="hk">켜는 곳</span>Go 코드에서 <code>tailscale.com/tsnet</code>의 <code>tsnet.Server</code>에 Hostname을 주고 <code>Listen</code>한다.</p><p class="frel"><a href="#idea-tsnet">해 보기 ↓</a></p><p class="doc"><a href="https://tailscale.com/docs/features/tsnet">공식 문서</a></p></div></details></div></section><section class="fband"><h4><span class="stg s3">팀·회사에서</span><span class="cnt">10개</span></h4><details class="fold3" id="f-team"><summary><span class="o">팀·회사 기능 10개 펼치기</span><span class="c">팀·회사 기능 접기</span></summary><h5>기기·접근 <span>4</span></h5><div class="fcards"><details class="fi" id="f-tags"><summary><span class="fig cd"><svg viewBox="0 0 260 102" role="img" aria-label="사람 대신 tag로 서버 묶음에 권한을 준다"><g class="nd"><rect x="2" y="34" width="70" height="28" rx="7"/><text x="37" y="48">팀원 노트북</text></g><g class="nd"><rect x="176" y="4" width="82" height="34" rx="7"/><text x="217" y="15">서버 A</text><text class="sub" x="217" y="28">tag:server</text></g><g class="nd"><rect x="176" y="50" width="82" height="34" rx="7"/><text x="217" y="61">서버 B</text><text class="sub" x="217" y="74">tag:server</text></g><polyline class="lk tn" points="72,44 176,21"/><polygon class="ah tn" points="176.0,21.0 168.4,19.0 169.9,26.0"/><polyline class="lk tn" points="72,52 176,67"/><polygon class="ah tn" points="176.0,67.0 169.6,62.4 168.6,69.6"/><text class="lb mu" x="130" y="96" text-anchor="middle">정책은 tag 단위로 권한을 준다</text></svg></span><span class="fn"><b>Tags</b><span class="aud">팀·회사</span></span><span class="ds">사람 대신 서버·서비스 기기에 붙이는 신원.</span></summary><div class="more"><p>정책에서 tag 단위로 권한을 준다.</p><p class="how"><span class="hk">켜는 곳</span>정책 파일 <code>tagOwners</code>에 tag를 정의하고, 기기는 <code>--advertise-tags=tag:server</code>로 붙거나 관리 콘솔 Machines → Edit tags로 붙인다.</p><p class="frel"><a href="#idea-acl">해 보기 ↓</a> · <span>사례: <a href="#case-gha">GitHub Actions</a></span></p><p class="doc"><a href="https://tailscale.com/docs/features/tags">공식 문서</a></p></div></details><details class="fi" id="f-appconn"><summary><span class="fig cd"><svg viewBox="0 0 260 84" role="img" aria-label="SaaS 트래픽이 커넥터를 거쳐 나가고, 앱은 그 공인 IP만 허용한다"><g class="nd"><rect x="2" y="28" width="56" height="28" rx="7"/><text x="30" y="42">노트북</text></g><g class="nd ts"><rect x="92" y="22" width="84" height="40" rx="7"/><text x="134" y="36">App connector</text><text class="sub" x="134" y="49">Linux · 공인 IP</text></g><g class="nd"><rect x="204" y="28" width="54" height="28" rx="7"/><text x="231" y="42">SaaS 앱</text></g><polyline class="lk tn" points="58,42 92,42"/><polygon class="ah tn" points="92.0,42.0 85.0,38.4 85.0,45.6"/><text class="lb tn" x="75" y="33" text-anchor="middle">도메인</text><polyline class="lk pub" points="176,42 204,42"/><polygon class="ah pub" points="204.0,42.0 197.0,38.4 197.0,45.6"/><text class="lb pub" x="190" y="74" text-anchor="middle">이 IP만 허용</text></svg></span><span class="fn"><b>App connector</b><span class="aud">팀·회사</span></span><span class="ds">SaaS로 가는 트래픽을 도메인 기준으로 지정한 기기를 거쳐 보낸다.</span></summary><div class="more"><p>사내 앱에도 쓴다. 커넥터는 Linux 기기이고, 앱 쪽에서 그 기기의 공인 IP만 허용하게 할 수 있다.</p><p class="how"><span class="hk">켜는 곳</span>Linux 기기에서 <code>tailscale up --advertise-connector --advertise-tags=tag:…</code>, 관리 콘솔 Apps 페이지에서 앱과 도메인을 추가한다.</p><p class="frel"><span>사례: <a href="#case-egress">고정 출구 IP</a></span></p><p class="doc"><a href="https://tailscale.com/docs/features/app-connectors">공식 문서</a></p></div></details><details class="fi" id="f-approval"><summary><span class="fig cd"><svg viewBox="0 0 260 92" role="img" aria-label="관리자가 승인해야 새 기기가 들어온다"><g class="rg"><rect x="176" y="4" width="82" height="84" rx="9"/><text x="183" y="81" text-anchor="start">tailnet</text></g><g class="nd"><rect x="186" y="14" width="62" height="24" rx="7"/><text x="217" y="26">NAS</text></g><g class="nd"><rect x="186" y="44" width="62" height="24" rx="7"/><text x="217" y="56">서버</text></g><g class="nd"><rect x="2" y="32" width="64" height="28" rx="7"/><text x="34" y="46">새 기기</text></g><polyline class="lk no" points="66,40 172,22"/><path class="xm" d="M167.8 17.8L176.2 26.2M176.2 17.8L167.8 26.2"/><text class="lb no" x="118" y="20" text-anchor="middle">승인 전</text><polyline class="lk tn" points="66,52 176,70"/><polygon class="ah tn" points="176.0,70.0 169.7,65.3 168.5,72.4"/><text class="lb tn" x="116" y="79" text-anchor="middle">관리자 승인 뒤</text></svg></span><span class="fn"><b>Device approval</b><span class="aud">팀·회사</span></span><span class="ds">관리자가 승인해야 새 기기가 들어온다.</span></summary><div class="more"><p class="how"><span class="hk">켜는 곳</span>관리 콘솔 Device management 페이지에서 켠다.</p><p class="doc"><a href="https://tailscale.com/docs/features/access-control/device-management/device-approval">공식 문서</a></p></div></details><details class="fi" id="f-posture"><summary><span class="fig cd"><svg viewBox="0 0 260 96" role="img" aria-label="기기 상태가 정책 조건에 맞아야 접근된다"><g class="nd"><rect x="2" y="4" width="80" height="34" rx="7"/><text x="42" y="15">노트북 A</text><text class="sub" x="42" y="28">OS 최신</text></g><g class="nd"><rect x="2" y="56" width="80" height="34" rx="7"/><text x="42" y="67">노트북 B</text><text class="sub" x="42" y="80">OS 오래됨</text></g><g class="nd"><rect x="184" y="30" width="74" height="30" rx="7"/><text x="221" y="45">사내 서버</text></g><polyline class="lk tn" points="82,21 184,40"/><polygon class="ah tn" points="184.0,40.0 177.8,35.2 176.5,42.3"/><text class="lb tn" x="133" y="19" text-anchor="middle">조건 맞음</text><polyline class="lk no" points="82,73 180,54"/><path class="xm" d="M175.8 49.8L184.2 58.2M184.2 49.8L175.8 58.2"/><text class="lb no" x="133" y="80" text-anchor="middle">조건 안 맞음</text></svg></span><span class="fn"><b>Device posture</b><span class="aud">팀·회사</span></span><span class="ds">OS·버전 같은 기기 상태를 접근 조건으로 쓴다.</span></summary><div class="more"><p>상태가 바뀌면 권한도 바로 따라 바뀐다. CrowdStrike 같은 EDR과도 연동한다.</p><p class="how"><span class="hk">켜는 곳</span>정책 파일 <code>postures</code>에 조건을 정의하고, 접근 규칙의 <code>srcPosture</code>로 건다.</p><p class="doc"><a href="https://tailscale.com/docs/features/device-posture">공식 문서</a></p></div></details></div><h5>기록·알림 <span>3</span></h5><div class="fcards"><details class="fi" id="f-rec"><summary><span class="fig cd"><svg viewBox="0 0 260 108" role="img" aria-label="SSH·DB·K8s 세션 기록을 콘솔 Sessions에서 본다"><g class="nd"><rect x="2" y="30" width="56" height="28" rx="7"/><text x="30" y="44">팀원</text></g><g class="nd"><rect x="188" y="4" width="70" height="22" rx="7"/><text x="223" y="15">서버 SSH</text></g><g class="nd"><rect x="188" y="32" width="70" height="22" rx="7"/><text x="223" y="43">DB</text></g><g class="nd"><rect x="188" y="60" width="70" height="22" rx="7"/><text x="223" y="71">K8s API</text></g><polyline class="lk tn" points="58,44 188,15"/><polygon class="ah tn" points="188.0,15.0 180.4,13.0 182.0,20.0"/><polyline class="lk tn" points="58,44 188,43"/><polygon class="ah tn" points="188.0,43.0 181.0,39.5 181.0,46.7"/><polyline class="lk tn" points="58,44 188,71"/><polygon class="ah tn" points="188.0,71.0 181.9,66.1 180.4,73.1"/><g class="nd ctl"><rect x="100" y="82" width="90" height="22" rx="7"/><text x="145" y="93">콘솔 Sessions</text></g><polyline class="lk ctl" points="122,54 134,82"/><polygon class="ah ctl" points="134.0,82.0 134.6,74.1 127.9,77.0"/><text class="lb ctl" x="94" y="93" text-anchor="end">PAM이 기록 (베타)</text></svg></span><span class="fn"><b>세션 녹화 → Tailscale PAM</b><span class="aud">팀·회사</span></span><span class="ds">tsrecorder 세션 녹화는 지원 중단. 이제 Tailscale PAM(베타)이 맡는다.</span></summary><div class="more"><p>기존 tsrecorder 사용자 지원은 2027년 8월에 끝난다. Tailscale PAM은 SSH 활동, DB 쿼리, Kubernetes API 요청 같은 세션 기록을 맡는다.</p><p class="how"><span class="hk">켜는 곳</span>Tailscale PAM을 설정하고, 기록은 관리 콘솔 Sessions 페이지에서 본다.</p><p class="frel"><span>사례: <a href="#case-bastion">bastion host 없애기</a>, <a href="#case-k8s">K8s control plane 비공개</a></span></p><p class="doc"><a href="https://tailscale.com/docs/privileged-access-management">공식 문서</a></p></div></details><details class="fi" id="f-logs"><summary><span class="fig cd"><svg viewBox="0 0 260 96" role="img" aria-label="설정 변경과 기기 간 통신을 기록해 SIEM으로 보낸다"><g class="nd"><rect x="2" y="4" width="76" height="34" rx="7"/><text x="40" y="15">설정 변경</text><text class="sub" x="40" y="28">관리자</text></g><g class="nd"><rect x="2" y="56" width="76" height="34" rx="7"/><text x="40" y="67">기기 간 통신</text><text class="sub" x="40" y="80">tailnet</text></g><g class="nd"><rect x="106" y="32" width="80" height="30" rx="7"/><text x="146" y="47">감사·흐름 로그</text></g><g class="nd"><rect x="212" y="32" width="46" height="30" rx="7"/><text x="235" y="47">SIEM</text></g><polyline class="lk ev" points="78,21 106,40"/><polygon class="ah ev" points="106.0,40.0 102.2,33.1 98.2,39.0"/><polyline class="lk ev" points="78,73 106,54"/><polygon class="ah ev" points="106.0,54.0 98.2,55.0 102.2,60.9"/><polyline class="lk pub" points="186,47 212,47"/><polygon class="ah pub" points="212.0,47.0 205.0,43.4 205.0,50.6"/><text class="lb pub" x="212" y="76" text-anchor="middle">스트리밍</text></svg></span><span class="fn"><b>설정 감사 로그·네트워크 흐름 로그</b><span class="aud">팀·회사</span></span><span class="ds">설정 변경과 기기 사이 통신을 기록한다.</span></summary><div class="more"><p>SIEM으로 스트리밍할 수 있다.</p><p class="how"><span class="hk">켜는 곳</span>관리 콘솔 Configuration logs·Network flow logs 페이지. 각 페이지의 Start streaming으로 밖으로 보낸다.</p><p class="doc"><a href="https://tailscale.com/docs/features/logging">공식 문서</a></p></div></details><details class="fi" id="f-webhooks"><summary><span class="fig cd"><svg viewBox="0 0 260 76" role="img" aria-label="tailnet 이벤트가 생기면 등록한 주소로 알린다"><g class="nd"><rect x="2" y="22" width="84" height="32" rx="7"/><text x="44" y="38">tailnet 이벤트</text></g><g class="nd"><rect x="180" y="20" width="78" height="36" rx="7"/><text x="219" y="32">내 서비스</text><text class="sub" x="219" y="45">등록한 주소</text></g><polyline class="lk ev" points="86,38 180,38"/><polygon class="ah ev" points="180.0,38.0 173.0,34.4 173.0,41.6"/><text class="lb ev" x="133" y="30" text-anchor="middle">실시간 알림</text></svg></span><span class="fn"><b>Webhooks</b><span class="aud">팀·회사</span></span><span class="ds">tailnet 이벤트를 다른 서비스에 실시간으로 알린다.</span></summary><div class="more"><p class="how"><span class="hk">켜는 곳</span>관리 콘솔 Webhooks 페이지 → Add endpoint.</p><p class="doc"><a href="https://tailscale.com/docs/features/webhooks">공식 문서</a></p></div></details></div><h5>자동화·로그인 <span>3</span></h5><div class="fcards"><details class="fi" id="f-oauth"><summary><span class="fig cd"><svg viewBox="0 0 260 80" role="img" aria-label="범위를 좁힌 자격 증명으로 API를 불러 관리를 자동화한다"><g class="nd"><rect x="2" y="24" width="70" height="32" rx="7"/><text x="37" y="34">스크립트</text><text class="sub" x="37" y="47">CI</text></g><g class="nd ctl"><rect x="150" y="20" width="108" height="40" rx="7"/><text x="204" y="34">Tailscale API</text><text class="sub" x="204" y="47">기기·키·정책 관리</text></g><polyline class="lk ctl" points="72,40 150,40"/><polygon class="ah ctl" points="150.0,40.0 143.0,36.4 143.0,43.6"/><text class="lb ctl" x="111" y="10" text-anchor="middle">범위를 좁힌 자격 증명</text></svg></span><span class="fn"><b>OAuth clients · API</b><span class="aud">팀·회사</span></span><span class="ds">범위를 좁힌 자격 증명으로 Tailscale API를 자동화한다.</span></summary><div class="more"><p class="how"><span class="hk">켜는 곳</span>관리 콘솔 Trust credentials 페이지(예전 OAuth clients) → Credential → OAuth. API access token은 Keys 페이지에서 만든다.</p><p class="doc"><a href="https://tailscale.com/docs/features/oauth-clients">공식 문서</a></p></div></details><details class="fi" id="f-wif"><summary><span class="fig cd"><svg viewBox="0 0 260 100" role="img" aria-label="CI가 저장한 비밀값 없이 워크로드 신원으로 API를 쓴다"><g class="nd"><rect x="2" y="4" width="84" height="26" rx="7"/><text x="44" y="17">OIDC 발급자</text></g><g class="nd"><rect x="2" y="60" width="84" height="30" rx="7"/><text x="44" y="75">CI 작업</text></g><polyline class="lk ctl" points="44,30 44,60"/><polygon class="ah ctl" points="44.0,60.0 47.6,53.0 40.4,53.0"/><text class="lb ctl" x="50" y="45" text-anchor="start">신원 토큰</text><g class="nd ctl"><rect x="150" y="52" width="108" height="40" rx="7"/><text x="204" y="66">Tailscale API</text><text class="sub" x="204" y="79">issuer·subject 확인</text></g><polyline class="lk ctl" points="86,75 150,72"/><polygon class="ah ctl" points="150.0,72.0 142.8,68.7 143.2,75.9"/><text class="lb ctl" x="118" y="64" text-anchor="middle">토큰으로 인증</text><text class="lb mu" x="204" y="22" text-anchor="middle">저장한 비밀값 없음</text></svg></span><span class="fn"><b>Workload identity federation</b><span class="aud">팀·회사</span></span><span class="ds">OIDC 워크로드 신원으로 API를 인증해 CI에 비밀값을 두지 않는다.</span></summary><div class="more"><p class="how"><span class="hk">켜는 곳</span>관리 콘솔 Trust credentials → Credential → OpenID Connect에서 issuer와 subject를 정한다.</p><p class="frel"><span>사례: <a href="#case-gha">GitHub Actions</a></span></p><p class="doc"><a href="https://tailscale.com/docs/features/workload-identity-federation">공식 문서</a></p></div></details><details class="fi" id="f-tsidp"><summary><span class="fig cd"><svg viewBox="0 0 260 84" role="img" aria-label="tailnet 안 앱에 tsidp로 OIDC 로그인을 붙인다"><g class="rg"><rect x="2" y="4" width="256" height="76" rx="9"/><text x="9" y="73" text-anchor="start">tailnet</text></g><g class="nd"><rect x="12" y="22" width="64" height="28" rx="7"/><text x="44" y="36">노트북</text></g><g class="nd"><rect x="110" y="22" width="60" height="28" rx="7"/><text x="140" y="36">내 앱</text></g><g class="nd ts"><rect x="194" y="22" width="56" height="28" rx="7"/><text x="222" y="36">tsidp</text></g><polyline class="lk tn" points="76,36 110,36"/><polygon class="ah tn" points="110.0,36.0 103.0,32.4 103.0,39.6"/><text class="lb tn" x="93" y="17" text-anchor="middle">접속</text><polyline class="lk tn" points="170,36 194,36"/><polygon class="ah tn" points="194.0,36.0 187.0,32.4 187.0,39.6"/><text class="lb tn" x="182" y="17" text-anchor="middle">OIDC</text><text class="lb tn" x="150" y="62" text-anchor="middle">tailnet 신원으로 로그인 · 따로 로그인 안 함</text></svg></span><span class="fn"><b>tsidp</b><span class="aud">개인·팀</span></span><span class="ds">tailnet 안 자체 호스팅 앱에 OIDC 로그인을 붙인다. 실험 단계.</span></summary><div class="more"><p>사용자는 따로 로그인하지 않는다. 실험 단계 프로젝트라 바뀔 수 있다.</p><p class="how"><span class="hk">켜는 곳</span>컨테이너 <code>ghcr.io/tailscale/tsidp</code>를 auth key와 함께 띄우면 tailnet 기기 하나로 붙는다. 정책 파일 grant로 쓸 사람을 정한다.</p><p class="doc"><a href="https://tailscale.com/docs/features/tsidp">공식 문서</a></p></div></details></div></details></section></div></div>
+
+<h2 id="more">이걸로 더 할 수 있는 것</h2>
+
+<div class="group-title"><h3>바로 해볼 것</h3><span>설정 몇 번이면 끝난다</span></div>
+<div class="ideas">
+  <div class="box idea">
+    <div class="hd"><h3>휴대폰에도 설치</h3><span class="tag e">쉬움</span></div>
+    <p>같은 계정으로 로그인하면 밖에서도 휴대폰으로 집 Mac mini의 서비스에 바로 붙는다.</p>
+    <p class="mine">무료 플랜에서 사용자 기기 수는 제한이 없어서 추가 비용이 없다.</p>
+  </div>
+
+  <div class="box idea" id="idea-exit">
+    <div class="hd"><h3>Mac mini를 Exit node로</h3><span class="tag e">쉬움</span></div>
+    <p>카페·호텔 Wi-Fi에서 모든 인터넷 트래픽을 집 회선으로 내보낸다. 해외에서 국내 IP가 필요할 때도 쓴다.</p>
+    <pre><code># Mac mini 메뉴바 앱
+#   Exit Node → Run Exit Node
+# 관리 콘솔 Machines에서 승인
+#   기기 메뉴 → Edit exit node
+#   → Allow exit node routing
+
+# 쓰는 쪽
+tailscale set --exit-node=mac-mini
+tailscale set --exit-node=        # 해제</code></pre>
+    <p class="warnline">회사 노트북에서 켜기 전에는 회사 보안 정책을 먼저 확인한다.</p>
+  </div>
+
+  <div class="box idea" id="idea-ssh">
+    <div class="hd"><h3>기기 이름으로 SSH</h3><span class="tag e">쉬움</span></div>
+    <p>Mac mini에서 시스템 설정 → 일반 → 공유 → 원격 로그인을 켜면, 어디서든 이름으로 붙는다.</p>
+    <pre><code>ssh &lt;계정&gt;@mac-mini</code></pre>
+    <p class="warnline">키 대신 tailnet 정책으로 인증하는 "Tailscale SSH"는 서버 쪽이 Linux이거나 macOS 오픈소스 <code>tailscaled</code> 변형이어야 한다.</p>
+  </div>
+
+  <div class="box idea" id="idea-taildrop">
+    <div class="hd"><h3>Taildrop으로 파일 보내기</h3><span class="tag e">쉬움</span></div>
+    <p>내 기기끼리 AirDrop처럼 파일을 보낸다. 같은 Wi-Fi가 아니어도 되고, Android·Windows 기기와도 된다.</p>
+    <pre><code>tailscale file cp ./report.pdf mac-mini:</code></pre>
+    <p class="warnline">알파 기능이라 관리 콘솔 General 설정에서 Send Files를 먼저 켜야 한다.</p>
+  </div>
+</div>
+
+<div class="group-title"><h3>홈랩에 붙이기</h3><span>Mac mini에서 돌리는 서비스와 엮는다</span></div>
+<div class="ideas">
+  <div class="box idea" id="idea-serve">
+    <div class="hd"><h3>Serve: tailnet 전용 HTTPS</h3><span class="tag m">보통</span></div>
+    <p>Mac mini의 웹 UI(Grafana, ArgoCD 등)를 내 기기에서만 열리는 HTTPS 주소로 띄운다. 인증서는 자동 발급되고, 인터넷에는 열리지 않는다.</p>
+    <pre><code>tailscale serve --bg 3000
+# → https://mac-mini.&lt;tailnet&gt;.ts.net
+tailscale serve status</code></pre>
+    <p class="mine">Serve를 쓰려면 관리 콘솔 DNS 페이지에서 HTTPS 인증서를 먼저 켜야 한다.</p>
+  </div>
+
+  <div class="box idea" id="idea-funnel">
+    <div class="hd"><h3>Funnel: 인터넷에 잠깐 공개</h3><span class="tag m">보통</span></div>
+    <p>Serve와 같은 방식인데 공개 인터넷까지 연다. webhook 수신 테스트, 잠깐 보여 줄 데모에 맞다.</p>
+    <pre><code>tailscale funnel --https=443 3000</code></pre>
+    <p class="warnline">포트는 443·8443·10000만, TLS만 된다. 대역폭 제한이 있고, 정책 파일에 funnel 노드 속성이 필요하다. macOS는 오픈소스 <code>tailscaled</code> 변형에서만 된다.</p>
+  </div>
+
+  <div class="box idea" id="idea-subnet">
+    <div class="hd"><h3>Subnet router: 집 LAN 통째로</h3><span class="tag m">보통</span></div>
+    <p>Tailscale을 깔 수 없는 NAS, 프린터, 공유기 관리 페이지에 밖에서 접근한다. 집 안 기기 하나가 LAN 대역을 tailnet에 광고한다.</p>
+    <pre><code># Linux 예시 (IP forwarding도 켜야 한다)
+sudo tailscale set --advertise-routes=192.168.0.0/24
+# 관리 콘솔에서 route 승인</code></pre>
+  </div>
+
+  <div class="box idea" id="idea-k8s">
+    <div class="hd"><h3>Kubernetes operator</h3><span class="tag h">고급</span></div>
+    <p>클러스터에 operator를 설치하고 Service에 annotation 하나를 붙이면, 그 Service가 tailnet 기기로 나타난다. API server proxy를 켜면 밖에서 <code>kubectl</code>도 쓸 수 있다.</p>
+    <pre><code>metadata:
+  annotations:
+    tailscale.com/expose: "true"</code></pre>
+    
+  </div>
+</div>
+
+<div class="group-title"><h3>더 깊게</h3><span>필요해지면 꺼내 쓴다</span></div>
+<div class="ideas">
+  <div class="box idea" id="idea-acl">
+    <div class="hd"><h3>ACL·grants와 tags</h3><span class="tag m">보통</span></div>
+    <p>"휴대폰은 Serve 포트만, 노트북은 전부"처럼 기기별로 접근을 나눈다. 서버 기기에는 사람 대신 tag를 붙여 관리한다.</p>
+  </div>
+  <div class="box idea" id="idea-share">
+    <div class="hd"><h3>가족·친구 초대, 기기 공유</h3><span class="tag e">쉬움</span></div>
+    <p>무료 플랜으로 사용자 6명까지 한 tailnet에 둘 수 있다. tailnet 전체 대신 기기 하나만 다른 사람에게 공유할 수도 있다.</p>
+  </div>
+  <div class="box idea" id="idea-tsnet">
+    <div class="hd"><h3>tsnet: Go 앱을 tailnet 기기로</h3><span class="tag h">고급</span></div>
+    <p>Go 라이브러리 <code>tsnet</code>을 쓰면 프로그램 자체가 tailnet 기기 하나가 된다. 사내 도구를 VPN 설치 없이 tailnet 전용으로 띄울 때 쓴다.</p>
+    <pre><code>srv := &amp;tsnet.Server{Hostname: "myapp"}
+ln, _ := srv.Listen("tcp", ":80")
+http.Serve(ln, handler)</code></pre>
+  </div>
+  <div class="box idea" id="idea-peer">
+    <div class="hd"><h3>Peer Relay</h3><span class="tag h">고급</span></div>
+    <p>직접 연결이 막히는 네트워크(회사망 등)에서 DERP 대신 내 기기를 중계로 쓴다. 대체로 DERP보다 빠르다.</p>
+  </div>
+  <div class="box idea">
+    <div class="hd"><h3>Headscale</h3><span class="tag h">고급</span></div>
+    <p>제어 서버까지 직접 운영하고 싶을 때 쓰는 오픈소스 구현이다. Tailscale 회사 제품이 아니라 커뮤니티 프로젝트다.</p>
+  </div>
+</div>
+
+<h2 id="cases">실제로는 이렇게 쓴다</h2>
+<p class="lead" style="margin-bottom:10px;">Tailscale 공식 문서·블로그·고객 사례에서 확인한 사용 방식이다. 고객 사례의 수치는 해당 회사와 Tailscale이 발표한 것이다.</p>
+<div class="cd-legend" role="note" aria-label="그림 읽는 법">
+  <span><svg viewBox="0 0 26 12" aria-hidden="true"><line class="lk tn" x1="2" y1="6" x2="24" y2="6"/></svg>tailnet (WireGuard로 암호화)</span>
+  <span><svg viewBox="0 0 26 12" aria-hidden="true"><line class="lk ctl" x1="2" y1="6" x2="24" y2="6"/></svg>제어 서버와 주고받는 키·인증</span>
+  <span><svg viewBox="0 0 26 12" aria-hidden="true"><line class="lk pub" x1="2" y1="6" x2="24" y2="6"/></svg>일반 네트워크(LAN·인터넷)</span>
+  <span><svg viewBox="0 0 26 12" aria-hidden="true"><line class="lk no" x1="2" y1="6" x2="17" y2="6"/><path class="xm" d="M18 2.5L24 9.5M24 2.5L18 9.5"/></svg>막아 둔 경로</span>
+  <span><svg viewBox="0 0 26 12" aria-hidden="true"><g class="nd ts"><rect x="2" y="1.5" width="22" height="9" rx="3"/></g></svg>Tailscale 기능이 도는 기기</span>
+  <span><svg viewBox="0 0 26 12" aria-hidden="true"><g class="nd dim"><rect x="2" y="1.5" width="22" height="9" rx="3"/></g></svg>없앴거나 닿지 않는 것</span>
+  <span><svg viewBox="0 0 26 12" aria-hidden="true"><g class="rg"><rect x="2" y="1.5" width="22" height="9" rx="3"/></g></svg>같은 장소·망</span>
+</div>
+<div class="chips" role="group" aria-label="사례 분야 선택">
+  <button type="button" data-f="all" aria-pressed="true">전체<span class="n"></span></button>
+  <button type="button" data-f="home" aria-pressed="false">개인·홈랩<span class="n"></span></button>
+  <button type="button" data-f="dev" aria-pressed="false">개발·팀<span class="n"></span></button>
+  <button type="button" data-f="org" aria-pressed="false">회사 인프라<span class="n"></span></button>
+  <button type="button" data-f="robot" aria-pressed="false">로봇·IoT<span class="n"></span></button>
+  <button type="button" data-f="ai" aria-pressed="false">AI<span class="n"></span></button>
+</div>
+<div class="cases">
+
+  <article class="box case" id="case-cgnat" data-cat="home">
+    <div class="case-hd"><h3>CGNAT 회선 뒤 집 서버</h3><span class="cat">개인·홈랩</span></div>
+    <figure class="cd"><svg viewBox="0 0 260 112" role="img" aria-label="공인 IP가 없어도 밖에서 집 서버에 붙는다"><g class="nd ts"><rect x="100" y="4" width="60" height="24" rx="7"/><text x="130" y="16">DERP</text></g><g class="rg"><rect x="170" y="34" width="88" height="74" rx="9"/><text x="177" y="101" text-anchor="start">집 · 공인 IP 없음</text></g><g class="nd"><rect x="4" y="52" width="70" height="28" rx="7"/><text x="39" y="66">노트북 (밖)</text></g><g class="nd"><rect x="180" y="52" width="70" height="28" rx="7"/><text x="215" y="66">집 서버</text></g><polyline class="lk tn" points="74,66 180,66"/><polygon class="ah tn" points="180.0,66.0 173.0,62.4 173.0,69.6"/><text class="lb tn" x="125" y="59" text-anchor="middle">① 직접 연결</text><polyline class="lk tn2" points="39,52 39,16 100,16"/><polyline class="lk tn2" points="160,16 215,16 215,52"/><polygon class="ah tn2" points="215.0,52.0 218.6,45.0 211.4,45.0"/><text class="lb tn2" x="166" y="8" text-anchor="start">② 안 되면 DERP 중계</text></svg><figcaption>공인 IP가 없어도 밖에서 집 서버에 붙는다</figcaption></figure>
+    <p>통신사가 CGNAT를 써서 공인 IP가 없으면 포트포워딩 자체가 안 된다. VPS에 중계 서버를 따로 두지 않아도 NAT traversal로 붙고, 그래도 안 되면 DERP 중계로 붙는다.</p>
+    <div class="feats"><span>기본 연결</span><span>DERP</span></div>
+    <a class="srcl" href="https://tailscale.com/blog/how-nat-traversal-works">How NAT traversal works ↗</a>
+  </article>
+
+  <article class="box case" id="case-nas" data-cat="home">
+    <div class="case-hd"><h3>NAS·미디어 서버를 밖에서</h3><span class="cat">개인·홈랩</span></div>
+    <figure class="cd"><svg viewBox="0 0 260 92" role="img" aria-label="공유기 포트를 열지 않고 밖에서 NAS를 연다"><g class="rg"><rect x="150" y="4" width="108" height="84" rx="9"/><text x="157" y="81" text-anchor="start">집</text></g><g class="nd"><rect x="4" y="22" width="72" height="28" rx="7"/><text x="40" y="36">휴대폰 (밖)</text></g><g class="nd"><rect x="166" y="19" width="84" height="34" rx="7"/><text x="208" y="30">NAS</text><text class="sub" x="208" y="43">Plex · Jellyfin</text></g><polyline class="lk tn" points="76,36 166,36"/><polygon class="ah tn" points="166.0,36.0 159.0,32.4 159.0,39.6"/><text class="lb tn" x="113" y="29" text-anchor="middle">이름으로 접속</text><text class="lb mu" x="36" y="74" text-anchor="middle">인터넷</text><polyline class="lk no" points="58,71 144,71"/><path class="xm" d="M139.8 66.8L148.2 75.2M148.2 66.8L139.8 75.2"/><text class="lb no" x="101" y="84" text-anchor="middle">포트포워딩 안 함</text></svg><figcaption>공유기 포트를 열지 않고 밖에서 NAS를 연다</figcaption></figure>
+    <p>Plex(32400), Jellyfin(8096)을 서버의 100.x 주소나 기기 이름으로 연다. 공유기 포트는 열지 않는다. Synology는 Package Center판 지원이 끝나서 Tailscale 패키지 서버의 DSM 패키지를 직접 설치한다.</p>
+    <div class="feats"><span>기본 연결</span><a href="#f-magicdns" title="주요 기능에서 보기">MagicDNS</a><span>Taildrive</span></div>
+    <a class="srcl" href="https://tailscale.com/docs/use-cases/personal-or-at-home-use/access-nas-media-file-servers">NAS·미디어 서버 원격 접근 ↗</a>
+    <a class="srcl" href="https://tailscale.com/docs/integrations/synology">Synology ↗</a>
+  </article>
+
+  <article class="box case" id="case-ha" data-cat="home">
+    <div class="case-hd"><h3>Home Assistant 원격 제어</h3><span class="cat">개인·홈랩</span></div>
+    <figure class="cd"><svg viewBox="0 0 260 96" role="img" aria-label="tailnet 기기만 Home Assistant에 닿는다"><g class="rg"><rect x="162" y="4" width="96" height="88" rx="9"/><text x="169" y="85" text-anchor="start">집</text></g><g class="nd"><rect x="4" y="12" width="68" height="28" rx="7"/><text x="38" y="26">휴대폰</text></g><g class="nd"><rect x="170" y="30" width="82" height="34" rx="7"/><text x="211" y="41">Home</text><text class="sub" x="211" y="54">Assistant</text></g><polyline class="lk tn" points="72,26 170,40"/><polygon class="ah tn" points="170.0,40.0 163.6,35.4 162.6,42.6"/><text class="lb tn" x="116" y="18" text-anchor="middle">Serve · HTTPS</text><text class="lb mu" x="38" y="74" text-anchor="middle">인터넷</text><polyline class="lk no" points="60,71 156,56"/><path class="xm" d="M151.8 51.8L160.2 60.2M160.2 51.8L151.8 60.2"/><text class="lb no" x="100" y="88" text-anchor="middle">Funnel로 열지 않음</text></svg><figcaption>tailnet 기기만 Home Assistant에 닿는다</figcaption></figure>
+    <p>Home Assistant 핵심 개발자가 관리하는 공식 앱이 있다. 인터넷에 여는 Funnel 대신 tailnet 안에서만 열리는 Serve를 쓰라고 권한다.</p>
+    <div class="feats"><a href="#f-serve" title="주요 기능에서 보기">Serve</a></div>
+    <a class="srcl" href="https://tailscale.com/blog/remotely-access-home-assistant">Access Home Assistant remotely ↗</a>
+  </article>
+
+  <article class="box case" id="case-dns" data-cat="home">
+    <div class="case-hd"><h3>어디서나 광고 차단 DNS</h3><span class="cat">개인·홈랩</span></div>
+    <figure class="cd"><svg viewBox="0 0 260 100" role="img" aria-label="LTE에서도 DNS 질의가 집 Pi-hole을 거친다"><g class="nd"><rect x="2" y="36" width="66" height="28" rx="7"/><text x="35" y="50">휴대폰 (LTE)</text></g><g class="nd"><rect x="104" y="32" width="72" height="36" rx="7"/><text x="140" y="44">Pi-hole (집)</text><text class="sub" x="140" y="57">tailnet DNS</text></g><polyline class="lk tn" points="68,50 104,50"/><polygon class="ah tn" points="104.0,50.0 97.0,46.4 97.0,53.6"/><text class="lb tn" x="86" y="43" text-anchor="middle">DNS</text><g class="nd dim"><rect x="200" y="6" width="58" height="26" rx="7"/><text x="229" y="19">광고 서버</text></g><polyline class="lk no" points="176,40 194,24"/><path class="xm" d="M189.8 19.8L198.2 28.2M198.2 19.8L189.8 28.2"/><text class="lb no" x="176" y="16" text-anchor="end">차단</text><g class="nd"><rect x="200" y="68" width="58" height="26" rx="7"/><text x="229" y="81">일반 사이트</text></g><polyline class="lk pub" points="176,60 200,79"/><polygon class="ah pub" points="200.0,79.0 196.7,71.8 192.3,77.5"/><text class="lb pub" x="176" y="90" text-anchor="end">통과</text></svg><figcaption>LTE에서도 DNS 질의가 집 Pi-hole을 거친다</figcaption></figure>
+    <p>라즈베리파이의 Pi-hole을 tailnet 전체 DNS로 지정하면 휴대폰이 LTE에 있어도 광고가 걸러진다. Pi는 <code>--accept-dns=false</code>로 올리고, 관리 콘솔 DNS 페이지에 Pi의 100.x 주소를 넣은 뒤 Override DNS servers를 켠다. NextDNS·Control D도 같은 자리에 넣는다.</p>
+    <div class="feats"><span>tailnet DNS</span><a href="#f-magicdns" title="주요 기능에서 보기">MagicDNS</a></div>
+    <a class="srcl" href="https://tailscale.com/docs/solutions/block-ads-all-devices-anywhere-using-raspberry-pi">Block ads on all your devices ↗</a>
+  </article>
+
+  <article class="box case" id="case-game" data-cat="home">
+    <div class="case-hd"><h3>친구와 게임 서버</h3><span class="cat">개인·홈랩</span></div>
+    <figure class="cd"><svg viewBox="0 0 260 116" role="img" aria-label="친구에게는 게임 서버 하나만 보인다"><g class="rg"><rect x="2" y="4" width="96" height="108" rx="9"/><text x="9" y="17" text-anchor="start">친구 tailnet</text></g><g class="rg"><rect x="140" y="4" width="118" height="108" rx="9"/><text x="147" y="17" text-anchor="start">내 tailnet</text></g><g class="nd"><rect x="10" y="26" width="80" height="28" rx="7"/><text x="50" y="40">친구 PC</text></g><g class="nd"><rect x="152" y="26" width="94" height="28" rx="7"/><text x="199" y="40">게임 서버</text></g><g class="nd dim"><rect x="152" y="60" width="94" height="22" rx="7"/><text x="199" y="71">NAS</text></g><g class="nd dim"><rect x="152" y="86" width="94" height="22" rx="7"/><text x="199" y="97">노트북</text></g><polyline class="lk tn" points="90,36 152,36"/><polygon class="ah tn" points="152.0,36.0 145.0,32.4 145.0,39.6"/><text class="lb tn" x="121" y="29" text-anchor="middle">Share</text><polyline class="lk no" points="152,47 97,47"/><path class="xm" d="M92.8 42.8L101.2 51.2M101.2 42.8L92.8 51.2"/><text class="lb no" x="121" y="61" text-anchor="middle">먼저 못 검</text></svg><figcaption>친구에게는 게임 서버 하나만 보인다</figcaption></figure>
+    <p>마인크래프트 서버 기기 하나만 친구에게 Share 한다. 친구 tailnet에는 그 기기만 보이고, 공유된 기기는 기본으로 격리돼 친구 쪽으로 먼저 연결을 걸지 못한다. 공식 문서도 이 경우 Funnel보다 공유를 권한다.</p>
+    <div class="feats"><a href="#f-share" title="주요 기능에서 보기">기기 공유</a><a href="#f-acl" title="주요 기능에서 보기">ACL</a></div>
+    <a class="srcl" href="https://tailscale.com/docs/use-cases/personal-or-at-home-use/share-private-game-server">Share a private game server ↗</a>
+    <a class="srcl" href="https://tailscale.com/kb/1464/funnel-vs-sharing">Funnel vs. sharing ↗</a>
+  </article>
+
+  <article class="box case" id="case-llm" data-cat="home ai">
+    <div class="case-hd"><h3>집 GPU의 로컬 LLM</h3><span class="cat">개인·홈랩 · AI</span></div>
+    <figure class="cd"><svg viewBox="0 0 260 100" role="img" aria-label="LLM 서버는 tailnet 안에서만 열린다"><g class="rg"><rect x="150" y="4" width="108" height="92" rx="9"/><text x="157" y="89" text-anchor="start">집</text></g><g class="nd"><rect x="4" y="8" width="64" height="24" rx="7"/><text x="36" y="20">휴대폰</text></g><g class="nd"><rect x="4" y="40" width="64" height="24" rx="7"/><text x="36" y="52">노트북</text></g><g class="nd"><rect x="155" y="22" width="100" height="40" rx="7"/><text x="205" y="36">GPU 기기</text><text class="sub" x="205" y="49">Ollama·Open WebUI</text></g><polyline class="lk tn" points="68,20 155,36"/><polygon class="ah tn" points="155.0,36.0 148.8,31.2 147.5,38.3"/><polyline class="lk tn" points="68,52 155,48"/><polygon class="ah tn" points="155.0,48.0 147.8,44.7 148.2,51.9"/><text class="lb tn" x="112" y="10" text-anchor="middle">Serve · HTTPS</text><text class="lb mu" x="36" y="84" text-anchor="middle">인터넷</text><polyline class="lk no" points="58,81 152,66"/><path class="xm" d="M147.8 61.8L156.2 70.2M156.2 61.8L147.8 70.2"/><text class="lb no" x="104" y="95" text-anchor="middle">인터넷엔 안 열림</text></svg><figcaption>LLM 서버는 tailnet 안에서만 열린다</figcaption></figure>
+    <p>GPU 기기에 Ollama와 Open WebUI를 띄우고 Serve로 열면 휴대폰·노트북에서 TLS로 쓴다. 인터넷에 그대로 노출된 Ollama 서버가 많다는 조사가 있어서, tailnet 안에 두는 쪽이 안전하다.</p>
+    <div class="feats"><a href="#f-serve" title="주요 기능에서 보기">Serve</a></div>
+    <a class="srcl" href="https://tailscale.com/blog/self-host-a-local-ai-stack">Self-host a local AI stack ↗</a>
+    <a class="srcl" href="https://tailscale.com/blog/AI-endpoints-on-public-web">노출된 AI 서버 ↗</a>
+  </article>
+
+  <article class="box case" id="case-rdp" data-cat="home">
+    <div class="case-hd"><h3>원격 데스크톱</h3><span class="cat">개인·홈랩</span></div>
+    <figure class="cd"><svg viewBox="0 0 260 86" role="img" aria-label="공개 포트 없이 원격 데스크톱을 연다"><g class="rg"><rect x="150" y="4" width="108" height="78" rx="9"/><text x="157" y="75" text-anchor="start">집·사무실</text></g><g class="nd"><rect x="4" y="10" width="70" height="30" rx="7"/><text x="39" y="25">노트북 (밖)</text></g><g class="nd"><rect x="166" y="8" width="80" height="34" rx="7"/><text x="206" y="19">PC</text><text class="sub" x="206" y="32">RustDesk</text></g><polyline class="lk tn" points="74,25 166,25"/><polygon class="ah tn" points="166.0,25.0 159.0,21.4 159.0,28.6"/><text class="lb tn" x="120" y="18" text-anchor="middle">tailnet 주소로</text><text class="lb mu" x="36" y="64" text-anchor="middle">인터넷</text><polyline class="lk no" points="58,61 144,61"/><path class="xm" d="M139.8 56.8L148.2 65.2M148.2 56.8L139.8 65.2"/><text class="lb no" x="101" y="75" text-anchor="middle">공개 포트 없음</text></svg><figcaption>공개 포트 없이 원격 데스크톱을 연다</figcaption></figure>
+    <p>RustDesk 같은 원격 데스크톱 도구를 tailnet 주소로 붙여 쓰는 방법을 공식 문서가 안내한다. 집·사무실 PC 화면을 공개 포트 없이 연다.</p>
+    <div class="feats"><span>기본 연결</span></div>
+    <a class="srcl" href="https://tailscale.com/docs/solutions/access-remote-desktops-with-rustdesk">Remote desktops with RustDesk ↗</a>
+  </article>
+
+  <article class="box case" id="case-devsrv" data-cat="dev">
+    <div class="case-hd"><h3>로컬 개발 서버를 동료에게</h3><span class="cat">개발·팀</span></div>
+    <figure class="cd"><svg viewBox="0 0 260 84" role="img" aria-label="배포하지 않고 내 노트북의 개발 서버를 동료에게 보여 준다"><g class="nd"><rect x="2" y="18" width="72" height="30" rx="7"/><text x="38" y="33">동료 브라우저</text></g><g class="nd ts"><rect x="166" y="14" width="92" height="38" rx="7"/><text x="212" y="27">내 노트북</text><text class="sub" x="212" y="40">localhost:3000</text></g><polyline class="lk tn" points="74,33 166,33"/><polygon class="ah tn" points="166.0,33.0 159.0,29.4 159.0,36.6"/><text class="lb tn" x="120" y="26" text-anchor="middle">HTTPS · *.ts.net</text><text class="lb mono" x="258" y="72" text-anchor="end">tailscale serve 3000</text></svg><figcaption>배포하지 않고 내 노트북의 개발 서버를 동료에게 보여 준다</figcaption></figure>
+    <p><code>tailscale serve 3000</code> 한 줄로 내 노트북의 개발 서버를 <code>*.ts.net</code> HTTPS 주소로 동료에게 보여 준다. 배포하지 않고 리뷰를 받는다.</p>
+    <div class="feats"><a href="#f-serve" title="주요 기능에서 보기">Serve</a></div>
+    <a class="srcl" href="https://tailscale.com/docs/use-cases/application-testing/share-local-dev-server-with-team">Share a local dev server ↗</a>
+  </article>
+
+  <article class="box case" id="case-gha" data-cat="dev">
+    <div class="case-hd"><h3>GitHub Actions에서 사설망 접근</h3><span class="cat">개발·팀</span></div>
+    <figure class="cd"><svg viewBox="0 0 260 104" role="img" aria-label="CI 러너가 잠깐 tailnet 기기가 돼 사설 서버에 붙는다"><g class="nd ctl"><rect x="94" y="4" width="72" height="24" rx="7"/><text x="130" y="16">제어 서버</text></g><g class="nd"><rect x="2" y="42" width="84" height="36" rx="7"/><text x="44" y="54">GitHub 러너</text><text class="sub" x="44" y="67">tag:ci · 임시 기기</text></g><g class="rg"><rect x="164" y="34" width="94" height="66" rx="9"/><text x="171" y="93" text-anchor="start">사설망</text></g><g class="nd"><rect x="174" y="42" width="76" height="34" rx="7"/><text x="212" y="53">사설 DB</text><text class="sub" x="212" y="66">스테이징</text></g><polyline class="lk ctl" points="44,42 44,16 94,16"/><polygon class="ah ctl" points="94.0,16.0 87.0,12.4 87.0,19.6"/><text class="lb ctl" x="50" y="33" text-anchor="start">OIDC</text><polyline class="lk tn" points="86,59 174,59"/><polygon class="ah tn" points="174.0,59.0 167.0,55.4 167.0,62.6"/><text class="lb tn" x="130" y="52" text-anchor="middle">테스트·배포</text><text class="lb mu" x="4" y="95" text-anchor="start">작업이 끝나면 빠진다</text></svg><figcaption>CI 러너가 잠깐 tailnet 기기가 돼 사설 서버에 붙는다</figcaption></figure>
+    <p><code>tailscale/github-action</code>이 러너를 <code>tag:ci</code> 같은 태그가 붙은 임시(ephemeral) 기기로 tailnet에 넣는다. 인증은 OIDC workload identity를 권장하고, 워크플로가 끝나면 바로 로그아웃된다. 사설 DB나 스테이징 서버를 인터넷에 열지 않고 테스트·배포한다.</p>
+    <div class="feats"><a href="#f-authkeys" title="주요 기능에서 보기">Ephemeral node</a><a href="#f-tags" title="주요 기능에서 보기">tags</a><a href="#f-acl" title="주요 기능에서 보기">ACL</a></div>
+    <a class="srcl" href="https://tailscale.com/docs/integrations/github/github-action">Tailscale GitHub Action ↗</a>
+  </article>
+
+  <article class="box case" id="case-gitops" data-cat="dev org">
+    <div class="case-hd"><h3>접근 정책을 GitOps로</h3><span class="cat">개발·팀</span></div>
+    <figure class="cd"><svg viewBox="0 0 260 48" role="img" aria-label="리뷰를 통과한 변경만 tailnet 정책에 들어간다"><g class="nd"><rect x="2" y="6" width="56" height="36" rx="7"/><text x="30" y="18">정책 파일</text><text class="sub" x="30" y="31">git 저장소</text></g><g class="nd"><rect x="70" y="6" width="56" height="36" rx="7"/><text x="98" y="18">PR 리뷰</text><text class="sub" x="98" y="31">승인·머지</text></g><g class="nd"><rect x="138" y="6" width="56" height="36" rx="7"/><text x="166" y="18">Actions</text><text class="sub" x="166" y="31">자동 적용</text></g><g class="nd ctl"><rect x="206" y="6" width="52" height="36" rx="7"/><text x="232" y="18">tailnet</text><text class="sub" x="232" y="31">정책</text></g><polyline class="lk pub" points="58,24 70,24"/><polygon class="ah pub" points="70.0,24.0 63.0,20.4 63.0,27.6"/><polyline class="lk pub" points="126,24 138,24"/><polygon class="ah pub" points="138.0,24.0 131.0,20.4 131.0,27.6"/><polyline class="lk pub" points="194,24 206,24"/><polygon class="ah pub" points="206.0,24.0 199.0,20.4 199.0,27.6"/></svg><figcaption>리뷰를 통과한 변경만 tailnet 정책에 들어간다</figcaption></figure>
+    <p>tailnet 정책 파일을 저장소에 두고, PR 리뷰를 거친 변경만 GitHub Actions로 적용한다. 누가 언제 접근 권한을 바꿨는지 git 이력에 남는다.</p>
+    <div class="feats"><a href="#f-acl" title="주요 기능에서 보기">ACL·grants</a><span>GitHub Actions</span></div>
+    <a class="srcl" href="https://tailscale.com/docs/integrations/github/gitops">GitOps for Tailscale ↗</a>
+  </article>
+
+  <article class="box case" id="case-bastion" data-cat="org">
+    <div class="case-hd"><h3>bastion host 없애기</h3><span class="cat">회사 인프라</span></div>
+    <figure class="cd"><svg viewBox="0 0 260 96" role="img" aria-label="인터넷에 열린 점프 서버 대신 tailnet에서만 닿는 입구를 둔다"><g class="nd dim"><rect x="88" y="4" width="80" height="22" rx="7"/><text x="128" y="15">공개 bastion</text></g><path class="xm" d="M171.0 10.0L181.0 20.0M181.0 10.0L171.0 20.0"/><g class="nd"><rect x="2" y="44" width="64" height="28" rx="7"/><text x="34" y="58">엔지니어</text></g><g class="nd ts"><rect x="88" y="42" width="80" height="32" rx="7"/><text x="128" y="58">subnet router</text></g><g class="rg"><rect x="182" y="4" width="76" height="88" rx="9"/><text x="189" y="85" text-anchor="start">사설망</text></g><g class="nd"><rect x="190" y="18" width="60" height="24" rx="7"/><text x="220" y="30">서버</text></g><g class="nd"><rect x="190" y="50" width="60" height="24" rx="7"/><text x="220" y="62">DB</text></g><polyline class="lk tn" points="66,58 88,58"/><polygon class="ah tn" points="88.0,58.0 81.0,54.4 81.0,61.6"/><polyline class="lk pub" points="168,52 190,30"/><polygon class="ah pub" points="190.0,30.0 182.5,32.4 187.6,37.5"/><polyline class="lk pub" points="168,62 190,62"/><polygon class="ah pub" points="190.0,62.0 183.0,58.4 183.0,65.6"/></svg><figcaption>인터넷에 열린 점프 서버 대신 tailnet에서만 닿는 입구를 둔다</figcaption></figure>
+    <p>인터넷에 열린 점프 서버 대신 tailnet에서만 닿는 subnet router를 두고, SSH 세션 녹화로 감사 기록을 남긴다. 태그·grants·임시 노드로 최소 권한을 건다. 세션 녹화는 tsrecorder 방식이 지원 중단돼 이제 Tailscale PAM(베타)으로 한다.</p>
+    <div class="feats"><a href="#f-subnet" title="주요 기능에서 보기">Subnet router</a><a href="#f-ssh" title="주요 기능에서 보기">Tailscale SSH</a><a href="#f-rec" title="주요 기능에서 보기">세션 녹화</a></div>
+    <a class="srcl" href="https://tailscale.com/docs/use-cases/infrastructure-access">Infrastructure access ↗</a>
+  </article>
+
+  <article class="box case" id="case-k8s" data-cat="org">
+    <div class="case-hd"><h3>Kubernetes control plane 비공개</h3><span class="cat">회사 인프라</span></div>
+    <figure class="cd"><svg viewBox="0 0 260 100" role="img" aria-label="kubectl은 tailnet을 거쳐서만 API 서버에 닿는다"><g class="nd"><rect x="2" y="22" width="66" height="34" rx="7"/><text x="35" y="33">엔지니어</text><text class="sub" x="35" y="46">kubectl</text></g><g class="rg"><rect x="100" y="4" width="158" height="92" rx="9"/><text x="252" y="89" text-anchor="end">클러스터</text></g><g class="nd ts"><rect x="110" y="22" width="74" height="34" rx="7"/><text x="147" y="33">operator</text><text class="sub" x="147" y="46">API proxy</text></g><g class="nd"><rect x="196" y="22" width="56" height="34" rx="7"/><text x="224" y="39">API 서버</text></g><polyline class="lk tn" points="68,39 110,39"/><polygon class="ah tn" points="110.0,39.0 103.0,35.4 103.0,42.6"/><polyline class="lk pub" points="184,39 196,39"/><polygon class="ah pub" points="196.0,39.0 189.0,35.4 189.0,42.6"/><text class="lb mu" x="30" y="84" text-anchor="middle">인터넷</text><polyline class="lk no" points="52,81 216,62"/><path class="xm" d="M211.8 57.8L220.2 66.2M220.2 57.8L211.8 66.2"/><text class="lb no" x="136" y="92" text-anchor="middle">공개 접근 막음</text></svg><figcaption>kubectl은 tailnet을 거쳐서만 API 서버에 닿는다</figcaption></figure>
+    <p>operator의 API server proxy를 거쳐 <code>kubectl</code>을 쓰고, API 서버의 공개 접근은 막는다. <code>kubectl exec</code> 세션 녹화도 소개됐는데, 이 tsrecorder 방식은 지원 중단돼 이제 Tailscale PAM(베타)으로 한다.</p>
+    <div class="feats"><a href="#f-k8s" title="주요 기능에서 보기">K8s operator</a><a href="#f-rec" title="주요 기능에서 보기">세션 녹화</a></div>
+    <a class="srcl" href="https://tailscale.com/blog/patterns-from-the-field-use-cases">Patterns from the field ↗</a>
+  </article>
+
+  <article class="box case" id="case-vpn" data-cat="org">
+    <div class="case-hd"><h3>회사 VPN 교체</h3><span class="cat">회사 인프라</span></div>
+    <figure class="cd"><svg viewBox="0 0 260 100" role="img" aria-label="SSO로 들어오고, 사람마다 닿는 곳은 ACL이 정한다"><g class="nd"><rect x="2" y="12" width="74" height="28" rx="7"/><text x="39" y="26">직원·출장자</text></g><g class="nd"><rect x="2" y="60" width="74" height="28" rx="7"/><text x="39" y="74">외주 인력</text></g><g class="rg"><rect x="150" y="4" width="108" height="92" rx="9"/><text x="157" y="90" text-anchor="start">회사</text></g><g class="nd"><rect x="160" y="12" width="90" height="28" rx="7"/><text x="205" y="26">사내 시스템</text></g><g class="nd"><rect x="160" y="54" width="90" height="28" rx="7"/><text x="205" y="68">프로젝트 서버</text></g><polyline class="lk tn" points="76,26 160,26"/><polygon class="ah tn" points="160.0,26.0 153.0,22.4 153.0,29.6"/><text class="lb tn" x="117" y="19" text-anchor="middle">SSO 로그인</text><polyline class="lk tn" points="76,72 160,68"/><polygon class="ah tn" points="160.0,68.0 152.8,64.7 153.2,71.9"/><polyline class="lk no" points="76,64 152,38"/><path class="xm" d="M147.8 33.8L156.2 42.2M156.2 33.8L147.8 42.2"/><text class="lb no" x="158" y="47" text-anchor="start">ACL로 막음</text></svg><figcaption>SSO로 들어오고, 사람마다 닿는 곳은 ACL이 정한다</figcaption></figure>
+    <p>직원·출장자·외주 인력의 원격 접속을 기존 VPN에서 Tailscale로 옮긴다. Tailscale이 소개한 사례에서 Instacart는 VPN 관련 티켓이 주 10건에서 거의 0건이 됐다.</p>
+    <div class="feats"><span>SSO</span><a href="#f-acl" title="주요 기능에서 보기">ACL</a></div>
+    <span class="vendor">수치는 Tailscale 발표 기준</span>
+    <a class="srcl" href="https://tailscale.com/blog/patterns-from-the-field-use-cases">Patterns from the field ↗</a>
+  </article>
+
+  <article class="box case" id="case-egress" data-cat="org">
+    <div class="case-hd"><h3>고객사 allowlist용 고정 출구 IP</h3><span class="cat">회사 인프라</span></div>
+    <figure class="cd"><svg viewBox="0 0 260 88" role="img" aria-label="고객사에는 출구 IP 하나만 등록한다"><g class="nd"><rect x="2" y="8" width="60" height="26" rx="7"/><text x="32" y="21">직원 A</text></g><g class="nd"><rect x="2" y="54" width="60" height="26" rx="7"/><text x="32" y="67">직원 B</text></g><g class="nd ts"><rect x="90" y="24" width="72" height="40" rx="7"/><text x="126" y="38">출구 노드</text><text class="sub" x="126" y="51">exit node 등</text></g><g class="nd"><rect x="204" y="24" width="54" height="40" rx="7"/><text x="231" y="38">고객사</text><text class="sub" x="231" y="51">allowlist</text></g><polyline class="lk tn" points="62,21 90,38"/><polygon class="ah tn" points="90.0,38.0 85.9,31.3 82.1,37.4"/><polyline class="lk tn" points="62,67 90,50"/><polygon class="ah tn" points="90.0,50.0 82.1,50.6 85.9,56.7"/><polyline class="lk pub" points="162,44 204,44"/><polygon class="ah pub" points="204.0,44.0 197.0,40.4 197.0,47.6"/><text class="lb pub" x="183" y="36" text-anchor="middle">고정 IP</text></svg><figcaption>고객사에는 출구 IP 하나만 등록한다</figcaption></figure>
+    <p>은행·병원처럼 접속 IP를 allowlist로 묶는 고객사에 붙을 때, subnet router·app connector·exit node 중 하나를 중앙 출구로 두고 그 IP만 등록한다.</p>
+    <div class="feats"><a href="#f-exit" title="주요 기능에서 보기">Exit node</a><a href="#f-appconn" title="주요 기능에서 보기">App connector</a></div>
+    <a class="srcl" href="https://tailscale.com/blog/patterns-from-the-field-use-cases">Patterns from the field ↗</a>
+  </article>
+
+  <article class="box case" id="case-aperture" data-cat="org ai">
+    <div class="case-hd"><h3>LLM API 키 한곳에서 관리</h3><span class="cat">회사 인프라 · AI</span></div>
+    <figure class="cd"><svg viewBox="0 0 260 92" role="img" aria-label="API 키는 게이트웨이에만 있고 개발자에게는 없다"><g class="nd"><rect x="2" y="8" width="62" height="26" rx="7"/><text x="33" y="21">개발자</text></g><g class="nd"><rect x="2" y="50" width="62" height="26" rx="7"/><text x="33" y="63">개발자</text></g><text class="lb mu" x="33" y="88" text-anchor="middle">키 없음</text><g class="nd ts"><rect x="92" y="22" width="76" height="42" rx="7"/><text x="130" y="37">Aperture</text><text class="sub" x="130" y="50">키 보관</text></g><g class="nd"><rect x="196" y="22" width="62" height="42" rx="7"/><text x="227" y="37">LLM API</text><text class="sub" x="227" y="50">OpenAI 등</text></g><polyline class="lk tn" points="64,21 92,36"/><polygon class="ah tn" points="92.0,36.0 87.5,29.5 84.1,35.9"/><polyline class="lk tn" points="64,63 92,50"/><polygon class="ah tn" points="92.0,50.0 84.1,49.7 87.2,56.2"/><polyline class="lk pub" points="168,43 196,43"/><polygon class="ah pub" points="196.0,43.0 189.0,39.4 189.0,46.6"/><text class="lb pub" x="182" y="14" text-anchor="middle">키를 붙여 요청</text></svg><figcaption>API 키는 게이트웨이에만 있고 개발자에게는 없다</figcaption></figure>
+    <p>Tailscale의 Aperture는 tailnet 안의 AI 게이트웨이다. 개발자에게 OpenAI·Anthropic 키를 나눠 주지 않고 게이트웨이가 키를 붙여 요청을 보낸다. tailnet 신원으로 사용자별 모델 권한과 예산을 건다. 아직 알파 단계다.</p>
+    <div class="feats"><span>Aperture</span><span>tailnet 신원</span></div>
+    <a class="srcl" href="https://tailscale.com/docs/aperture/what-is-aperture">What is Aperture? ↗</a>
+  </article>
+
+  <article class="box case" id="case-dexory" data-cat="robot">
+    <div class="case-hd"><h3>Dexory · 창고 재고 로봇</h3><span class="cat">로봇·IoT</span></div>
+    <figure class="cd"><svg viewBox="0 0 260 124" role="img" aria-label="내부 IP 대역이 같은 로봇들도 하나씩 구분해 접근한다 (4via6)"><g class="nd"><rect x="2" y="48" width="62" height="28" rx="7"/><text x="33" y="62">엔지니어</text></g><g class="rg"><rect x="96" y="4" width="162" height="56" rx="9"/><text x="103" y="17" text-anchor="start">로봇 A</text></g><text class="lb mu" x="252" y="17" text-anchor="end">내부 대역 같음</text><g class="nd ts"><rect x="104" y="26" width="80" height="30" rx="7"/><text x="144" y="35">메인 PC</text><text class="sub" x="144" y="48">subnet router</text></g><g class="nd"><rect x="196" y="28" width="56" height="26" rx="7"/><text x="224" y="41">카메라</text></g><g class="rg"><rect x="96" y="64" width="162" height="56" rx="9"/><text x="103" y="77" text-anchor="start">로봇 B</text></g><text class="lb mu" x="252" y="77" text-anchor="end">내부 대역 같음</text><g class="nd ts"><rect x="104" y="86" width="80" height="30" rx="7"/><text x="144" y="95">메인 PC</text><text class="sub" x="144" y="108">subnet router</text></g><g class="nd"><rect x="196" y="88" width="56" height="26" rx="7"/><text x="224" y="101">카메라</text></g><polyline class="lk tn" points="64,58 104,41"/><polygon class="ah tn" points="104.0,41.0 96.1,40.4 99.0,47.1"/><polyline class="lk tn" points="64,66 104,101"/><polygon class="ah tn" points="104.0,101.0 101.1,93.7 96.4,99.1"/><polyline class="lk pub" points="184,41 196,41"/><polyline class="lk pub" points="184,101 196,101"/></svg><figcaption>내부 IP 대역이 같은 로봇들도 하나씩 구분해 접근한다 (4via6)</figcaption></figure>
+    <p>로봇마다 메인 컴퓨터에 Tailscale을 올리고 4via6 subnet router로 로봇 내부 기기의 IP 대역이 로봇끼리 겹치는 문제를 풀었다. 엔지니어는 특정 로봇의 카메라·센서에 이름으로 접근하고, 모든 노드는 회사 SSO로 인증한다.</p>
+    <div class="feats"><span>4via6</span><a href="#f-subnet" title="주요 기능에서 보기">Subnet router</a><span>SSO</span></div>
+    <a class="srcl" href="https://tailscale.com/customers/dexory">고객 사례: Dexory ↗</a>
+  </article>
+
+  <article class="box case" id="case-kabam" data-cat="robot">
+    <div class="case-hd"><h3>KABAM Robotics · 보안·시설 로봇</h3><span class="cat">로봇·IoT</span></div>
+    <figure class="cd"><svg viewBox="0 0 260 100" role="img" aria-label="셀룰러·위성으로 붙는 로봇에도 같은 망으로 배포한다"><text class="lb tn" x="4" y="22" text-anchor="start">업데이트·배포</text><g class="nd"><rect x="2" y="30" width="72" height="40" rx="7"/><text x="38" y="44">배포 기기</text><text class="sub" x="38" y="57">Ansible</text></g><g class="nd"><rect x="176" y="4" width="82" height="26" rx="7"/><text x="217" y="17">로봇 · 셀룰러</text></g><g class="nd"><rect x="176" y="37" width="82" height="26" rx="7"/><text x="217" y="50">로봇 · 위성</text></g><g class="nd"><rect x="176" y="70" width="82" height="26" rx="7"/><text x="217" y="83">로봇 · 셀룰러</text></g><polyline class="lk tn" points="74,44 176,17"/><polygon class="ah tn" points="176.0,17.0 168.3,15.3 170.2,22.3"/><polyline class="lk tn" points="74,50 176,50"/><polygon class="ah tn" points="176.0,50.0 169.0,46.4 169.0,53.6"/><polyline class="lk tn" points="74,56 176,83"/><polygon class="ah tn" points="176.0,83.0 170.2,77.7 168.3,84.7"/></svg><figcaption>셀룰러·위성으로 붙는 로봇에도 같은 망으로 배포한다</figcaption></figure>
+    <p>셀룰러·위성으로 붙는 로봇의 연결 문제 때문에 도입했고, 지금은 모든 로봇에 Tailscale을 설치해 출하한다. 원격 소프트웨어 업데이트와 Ansible 배포도 이 망으로 한다.</p>
+    <div class="feats"><span>메시 연결</span><span>Ansible</span></div>
+    <a class="srcl" href="https://tailscale.com/customers/kabam-robotics">고객 사례: KABAM Robotics ↗</a>
+  </article>
+
+  <article class="box case" id="case-avride" data-cat="robot">
+    <div class="case-hd"><h3>Avride · 자율주행차·배달 로봇</h3><span class="cat">로봇·IoT</span></div>
+    <figure class="cd"><svg viewBox="0 0 260 96" role="img" aria-label="SSH 키 대신 tailnet 신원으로 차량에 접속한다"><g class="nd"><rect x="2" y="28" width="66" height="28" rx="7"/><text x="35" y="42">엔지니어</text></g><g class="nd"><rect x="184" y="8" width="74" height="26" rx="7"/><text x="221" y="21">자율주행차</text></g><g class="nd"><rect x="184" y="56" width="74" height="26" rx="7"/><text x="221" y="69">배달 로봇</text></g><polyline class="lk tn" points="68,38 184,21"/><polygon class="ah tn" points="184.0,21.0 176.6,18.5 177.6,25.6"/><polyline class="lk tn" points="68,46 184,69"/><polygon class="ah tn" points="184.0,69.0 177.8,64.1 176.4,71.2"/><text class="lb tn" x="128" y="46" text-anchor="middle">Tailscale SSH</text><g class="nd dim"><rect x="2" y="68" width="66" height="22" rx="7"/><text x="35" y="79">SSH 키 파일</text></g><path class="xm" d="M71.0 74.0L81.0 84.0M81.0 74.0L71.0 84.0"/><text class="lb mu" x="86" y="80" text-anchor="start">따로 관리하지 않음</text></svg><figcaption>SSH 키 대신 tailnet 신원으로 차량에 접속한다</figcaption></figure>
+    <p>엔지니어가 차량에 접속할 때 Tailscale SSH를 써서 SSH 키를 따로 관리하지 않는다. 인증과 암호화는 tailnet이 맡는다.</p>
+    <div class="feats"><a href="#f-ssh" title="주요 기능에서 보기">Tailscale SSH</a></div>
+    <a class="srcl" href="https://tailscale.com/customers/avride">고객 사례: Avride ↗</a>
+  </article>
+
+  <article class="box case" id="case-finter" data-cat="robot">
+    <div class="case-hd"><h3>Finter · 도로 IoT 카메라</h3><span class="cat">로봇·IoT</span></div>
+    <figure class="cd"><svg viewBox="0 0 260 100" role="img" aria-label="키를 사람이 나눠 주던 일을 Tailscale 제어 서버가 맡는다"><g class="rg"><rect x="2" y="4" width="124" height="92" rx="9"/><text x="9" y="17" text-anchor="start">전: 키를 직접 배포</text></g><g class="nd"><rect x="34" y="26" width="60" height="24" rx="7"/><text x="64" y="38">운영자</text></g><g class="nd"><rect x="6" y="66" width="56" height="24" rx="7"/><text x="34" y="78">4G 카메라</text></g><g class="nd"><rect x="66" y="66" width="56" height="24" rx="7"/><text x="94" y="78">4G 카메라</text></g><polyline class="lk pub" points="56,50 36,66"/><polygon class="ah pub" points="36.0,66.0 43.7,64.4 39.2,58.8"/><polyline class="lk pub" points="72,50 92,66"/><polygon class="ah pub" points="92.0,66.0 88.8,58.8 84.3,64.4"/><g class="rg"><rect x="134" y="4" width="124" height="92" rx="9"/><text x="141" y="17" text-anchor="start">후: 자동 배포·교체</text></g><g class="nd ctl"><rect x="166" y="26" width="60" height="24" rx="7"/><text x="196" y="38">제어 서버</text></g><g class="nd"><rect x="138" y="66" width="56" height="24" rx="7"/><text x="166" y="78">4G 카메라</text></g><g class="nd"><rect x="198" y="66" width="56" height="24" rx="7"/><text x="226" y="78">4G 카메라</text></g><polyline class="lk ctl" points="188,50 168,66"/><polygon class="ah ctl" points="168.0,66.0 175.7,64.4 171.2,58.8"/><polyline class="lk ctl" points="204,50 224,66"/><polygon class="ah ctl" points="224.0,66.0 220.8,58.8 216.3,64.4"/></svg><figcaption>키를 사람이 나눠 주던 일을 Tailscale 제어 서버가 맡는다</figcaption></figure>
+    <p>노르웨이 유료도로에 설치한 4G 카메라 장비를 ZeroTier와 직접 운영하던 WireGuard에서 Tailscale로 옮겼다. 키 배포와 교체를 Tailscale이 자동으로 한다.</p>
+    <div class="feats"><span>4G</span><span>키 자동 교체</span></div>
+    <a class="srcl" href="https://tailscale.com/customers/finter">고객 사례: Finter ↗</a>
+  </article>
+
+</div>
+
+<h2 id="order">추천 순서</h2>
+<div class="order">
+  <div class="stp">① 휴대폰 설치</div><span class="arrow">→</span>
+  <div class="stp">② HTTPS 켜고 Mac mini에서 Serve 하나</div><span class="arrow">→</span>
+  <div class="stp">③ Mac mini Exit node</div><span class="arrow">→</span>
+  <div class="stp">④ 필요하면 ACL로 기기별 제한</div>
+</div>
+
+<h2 id="pricing">요금과 알아 둘 점</h2>
+<div class="box">
+  <ul style="margin:0;padding-left:18px;">
+    <li><b>Personal 플랜은 무료</b>다. 사용자 6명까지, 사용자 기기는 무제한이며 비상업적 용도 한정이다 (2026년 4월 가격 개편 기준).</li>
+    <li>제어 서버는 Tailscale 회사가 운영한다. 기기 목록과 정책 같은 메타데이터는 그쪽에 있고, 트래픽 내용은 종단 간 암호화돼 보지 못한다.</li>
+    <li>macOS 앱은 App Store판, Standalone판, 오픈소스 <code>tailscaled</code>판 세 가지다. Funnel과 Tailscale SSH 서버는 <code>tailscaled</code>판에서만 된다.</li>
+  </ul>
+</div>
+
+<h2 id="terms">자주 나오는 용어</h2>
+<p class="lead" style="margin-bottom:10px;">본문에서 <span class="term-sample">이렇게</span> 표시한 용어를 누르면 이 표의 그 줄로 온다. 화면 아래에 뜨는 <b>← 읽던 곳으로</b>를 누르면 보던 자리로 돌아간다.</p>
+<div class="box" id="termsbox" style="padding:6px 6px;">
+<table>
+  <tr><th>용어</th><th>뜻</th></tr>
+  <tr id="term-tailnet"><td>tailnet</td><td>내 Tailscale 네트워크 하나. 기기, 사용자, 접근 정책의 묶음이다.</td></tr>
+  <tr id="term-100x"><td>100.x.y.z</td><td>기기마다 붙는 주소(100.64.0.0/10 대역). Wi-Fi를 바꾸거나 LTE로 옮겨도 그대로다.</td></tr>
+  <tr id="term-magicdns"><td>MagicDNS</td><td>IP 대신 기기 이름으로 접속한다. <code>ping mac-mini</code>처럼 쓴다. 전체 이름은 <code>기기이름.&lt;tailnet&gt;.ts.net</code>.</td></tr>
+  <tr id="term-derp"><td>DERP</td><td>Tailscale이 여러 지역에 운영하는 중계 서버. 직접 연결 협상을 돕고, 마지막 수단으로 트래픽을 중계한다. 암호화된 패킷만 넘겨 준다.</td></tr>
+  <tr id="term-peer"><td>Peer Relay</td><td>직접 연결이 안 될 때 tailnet 안의 내 기기 하나가 트래픽을 중계하는 기능. 쓸 수 있는 Peer Relay가 있으면 DERP보다 먼저 쓴다. DERP보다 지연이 적고 처리량이 커서 큰 파일 전송 같은 일에 유리하다. 중계 기기는 iOS·Apple TV·Android가 아닌 기기에서 <code>tailscale set --relay-server-port</code>로 켜고, 정책 파일 grant로 누가 쓸지 정한다. 중계를 거쳐도 WireGuard 종단 간 암호화는 그대로다.</td></tr>
+  <tr id="term-nat"><td>NAT traversal</td><td>공유기(NAT)·방화벽 뒤에 있는 두 기기가 포트를 열지 않고 직접 연결하는 기법. 방화벽은 안에서 먼저 보낸 패킷의 답장만 들여보내므로, 두 기기가 서로에게 동시에 패킷을 보내 양쪽에 길을 연다. 각자 STUN으로 자기 공인 IP·포트를 알아내고, 그 주소를 제어 서버와 DERP를 통해 서로 알린다. 끝내 안 되면 Peer Relay나 DERP로 중계한다.</td></tr>
+</table>
+</div>
+
+<h2 id="refs">참고</h2>
+<p class="vendor" style="margin-bottom:6px;">실제 사용 사례의 출처는 각 카드에 달았다.</p>
+<ul class="src">
+  <li><a href="https://www.wireguard.com/">WireGuard</a> · <a href="https://www.wireguard.com/protocol/">Protocol &amp; Cryptography</a> · <a href="https://www.wireguard.com/papers/wireguard.pdf">WireGuard 백서(PDF)</a> · <a href="https://kernelnewbies.org/Linux_5.6">Linux 5.6</a> · <a href="https://tailscale.com/blog/how-tailscale-works">How Tailscale works</a> · <a href="https://tailscale.com/blog/how-nat-traversal-works">How NAT traversal works</a></li>
+  <li><a href="https://tailscale.com/docs/reference/connection-types">Connection types</a> · <a href="https://tailscale.com/docs/reference/derp-servers">DERP servers</a> · <a href="https://tailscale.com/docs/features/peer-relay">Tailscale Peer Relays</a></li>
+  <li><a href="https://tailscale.com/docs/features/tailscale-funnel">Tailscale Funnel</a> · <a href="https://tailscale.com/docs/reference/tailscale-cli/funnel">tailscale funnel CLI</a> · <a href="https://tailscale.com/docs/use-cases/application-testing/share-local-dev-server-with-team">tailscale serve 예시</a></li>
+  <li><a href="https://tailscale.com/docs/features/tailscale-ssh">Tailscale SSH</a> · <a href="https://tailscale.com/docs/features/exit-nodes/configure">Exit node 설정</a> · <a href="https://tailscale.com/docs/concepts/macos-variants">macOS 세 가지 변형</a></li>
+  <li><a href="https://tailscale.com/features">Features</a> · <a href="https://tailscale.com/docs/features">Docs: Features</a> · <a href="https://tailscale.com/docs/features/app-connectors">App connectors</a> · <a href="https://tailscale.com/docs/features/tailscale-ssh/tailscale-ssh-session-recording">SSH session recording</a> · <a href="https://tailscale.com/docs/privileged-access-management">Tailscale PAM</a> · <a href="https://tailscale.com/docs/kubernetes-operator/install-operator">Kubernetes operator 설치</a></li>
+  <li><a href="https://tailscale.com/pricing">Pricing</a> · <a href="https://tailscale.com/blog/pricing-v4">2026 가격 개편 공지</a></li>
+</ul>
+
+</div>
+<script>
+// 블로그 글에 iframe 으로 들어가면 iframe 이 내용 높이만큼 늘어나고 스크롤은 블로그 창이 한다.
+// 화면 계산(보이는지, 가운데에 가까운지)과 스크롤을 그 창 기준으로 한다. 단독으로 열면 이 창 그대로다.
+window.tsView = (function () {
+  var host = window, frame = null;
+  try {
+    if (window.frameElement && window.parent !== window && window.parent.document) { frame = window.frameElement; host = window.parent; }
+  } catch (e) { host = window; frame = null; }
+  var HEAD = frame ? 80 : 16; // 블로그 상단 헤더에 가리지 않게 띄우는 여백
+  function off() { return frame ? frame.getBoundingClientRect().top : 0; }
+  var V = {
+    host: host,
+    framed: !!frame,
+    rect: function (el) { var r = el.getBoundingClientRect(), o = off(); return { top: r.top + o, bottom: r.bottom + o }; },
+    height: function () { return host.innerHeight; },
+    y: function () { return host.scrollY; },
+    scrollTo: function (y, smooth) { host.scrollTo({ top: y, behavior: smooth ? 'smooth' : 'auto' }); },
+    scrollToEl: function (el, smooth) { V.scrollTo(V.y() + V.rect(el).top - HEAD, smooth); },
+    // 블로그 안에서는 iframe 안 #링크가 블로그 창 주소만 바꾼다
+    hash: function () {
+      var h = location.hash;
+      if (!h && frame) { try { h = host.location.hash; } catch (e) {} }
+      return decodeURIComponent((h || '').slice(1));
+    },
+    // 이 창과 블로그 창에 함께 건다. 블로그 창 쪽은 이 문서가 사라지면 뗀다
+    on: function (type, fn, opt) {
+      window.addEventListener(type, fn, opt);
+      if (host === window) return;
+      function w(e) {
+        if (!window.frameElement) { host.removeEventListener(type, w, opt); return; }
+        fn(e);
+      }
+      host.addEventListener(type, w, opt);
+      window.addEventListener('pagehide', function () { host.removeEventListener(type, w, opt); });
+    },
+    // iframe 높이가 맞춰진 뒤에 한다 (블로그가 load 때 높이를 맞춘다)
+    afterLoad: function (fn) {
+      if (document.readyState === 'complete') setTimeout(fn, 200);
+      else window.addEventListener('load', function () { setTimeout(fn, 200); });
+    }
+  };
+  // 블로그 창 주소의 #조각이 바뀌면(주소창에서 고친 경우) 이 문서의 hashchange 처리도 돌린다
+  if (frame) {
+    var relay = function () {
+      if (!window.frameElement) { host.removeEventListener('hashchange', relay); return; }
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    };
+    host.addEventListener('hashchange', relay);
+    window.addEventListener('pagehide', function () { host.removeEventListener('hashchange', relay); });
+  }
+  return V;
+})();
+</script>
+<script>
+// 단계형 그림이 여럿일 때 ←·→ 키는 화면 가운데에 가장 가까운 그림 하나만 넘긴다
+window.tsKeys = (function () {
+  var list = [];
+  var V = window.tsView;
+  function dist(el) {
+    var r = V.rect(el), h = V.height();
+    if (r.bottom < 80 || r.top > h - 80) return Infinity;
+    return Math.abs((r.top + r.bottom) / 2 - h / 2);
+  }
+  V.on('keydown', function (e) {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    var t = e.target;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    var best = null, bd = Infinity;
+    list.forEach(function (s) { var d = dist(s.box); if (d < bd) { bd = d; best = s; } });
+    if (!best) return;
+    e.preventDefault();
+    best.step(e.key === 'ArrowRight' ? 1 : -1);
+  }, true);
+  return { add: function (box, step) { list.push({ box: box, step: step }); } };
+})();
+</script>
+<script>
+(function () {
+  var root = document.getElementById('cxFlow');
+  if (!root) return;
+  var box = root.querySelector('.cxbox');
+  var svg = root.querySelector('svg.cxf');
+  var items = svg.querySelectorAll('[data-s]');
+  var bar = root.querySelectorAll('.cxbar button');
+  var notes = root.querySelectorAll('.cxnote');
+  var nav = root.querySelector('.stepnav');
+  var prev = nav.querySelector('[data-nav="prev"]');
+  var next = nav.querySelector('[data-nav="next"]');
+  var allBtn = nav.querySelector('[data-nav="all"]');
+  var pos = nav.querySelector('.pos');
+  var last = notes.length - 1;
+  var cur = 'all';
+  function show(k) {
+    cur = k;
+    svg.setAttribute('data-step', k);
+    items.forEach(function (el) { el.classList.toggle('on', el.getAttribute('data-s').split(' ').indexOf(k) !== -1); });
+    bar.forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.k === k ? 'true' : 'false'); });
+    notes.forEach(function (n) { n.hidden = n.dataset.k !== k; });
+    var n = k === 'all' ? 0 : Number(k);
+    prev.disabled = n === 0;
+    next.disabled = n === last;
+    next.textContent = n === 0 ? '1단계부터 보기 →' : '다음 →';
+    pos.textContent = n === 0 ? '전체' : n + ' / ' + last;
+    allBtn.hidden = n === 0;
+  }
+  // 이전·다음·키보드로 넘길 때는 스크롤하지 않는다
+  function step(d) {
+    var n = cur === 'all' ? 0 : Number(cur);
+    var m = Math.min(last, Math.max(0, n + d));
+    if (m !== n) show(m === 0 ? 'all' : String(m));
+  }
+  bar.forEach(function (b) { b.addEventListener('click', function () { show(b.dataset.k); }); });
+  prev.addEventListener('click', function () { step(-1); if (prev.disabled) next.focus(); });
+  next.addEventListener('click', function () { step(1); if (next.disabled) prev.focus(); });
+  allBtn.addEventListener('click', function () { show('all'); next.focus(); });
+  if (window.tsKeys) window.tsKeys.add(box, step);
+  show('all');
+})();
+</script>
+<script>
+{
+  const chips = document.querySelectorAll('.chips button');
+  const cases = Array.from(document.querySelectorAll('.case'));
+  const has = (c, f) => f === 'all' || c.dataset.cat.split(' ').includes(f);
+  chips.forEach(b => {
+    const f = b.dataset.f;
+    b.querySelector('.n').textContent = cases.filter(c => has(c, f)).length;
+    b.addEventListener('click', () => {
+      chips.forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+      cases.forEach(c => { c.hidden = !has(c, f); });
+    });
+  });
+}
+</script>
+<script>
+(function () {
+  var root = document.getElementById('setupFlow');
+  if (!root) return;
+  var box = root.querySelector('.flowbox');
+  var svg = root.querySelector('svg.flow');
+  var items = svg.querySelectorAll('[data-s]');
+  var bar = root.querySelectorAll('.stepbar button');
+  var cards = root.querySelectorAll('.steps2 > li');
+  var nav = root.querySelector('.stepnav');
+  var prev = nav.querySelector('[data-nav="prev"]');
+  var next = nav.querySelector('[data-nav="next"]');
+  var allBtn = nav.querySelector('[data-nav="all"]');
+  var pos = nav.querySelector('.pos');
+  var last = cards.length;
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var cur = 'all';
+
+  // keep: 이전·다음·키보드로 넘길 때는 스크롤하지 않는다 (버튼이 제자리에 있어야 연달아 누를 수 있다)
+  function show(k, keep) {
+    cur = k;
+    svg.setAttribute('data-step', k);
+    items.forEach(function (el) {
+      el.classList.toggle('on', el.getAttribute('data-s').split(' ').indexOf(k) !== -1);
+    });
+    bar.forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.k === k ? 'true' : 'false'); });
+    cards.forEach(function (c, i) { c.hidden = k !== 'all' && String(i + 1) !== k; });
+    root.classList.toggle('stepping', k !== 'all');
+    var n = k === 'all' ? 0 : Number(k);
+    prev.disabled = n === 0;
+    next.disabled = n === last;
+    next.textContent = n === 0 ? '1단계부터 보기 →' : '다음 →';
+    pos.textContent = n === 0 ? '전체 흐름' : n + ' / ' + last;
+    allBtn.hidden = n === 0;
+    if (keep) return;
+    var V = window.tsView, r = V.rect(box);
+    if (r.top < 0 || r.top > V.height() - 120) V.scrollToEl(box, !reduce);
+  }
+
+  // 전체 흐름(0) ↔ 1 … last 사이를 한 칸씩 움직인다
+  function step(d) {
+    var n = cur === 'all' ? 0 : Number(cur);
+    var m = Math.min(last, Math.max(0, n + d));
+    if (m !== n) show(m === 0 ? 'all' : String(m), true);
+  }
+
+  bar.forEach(function (b) { b.addEventListener('click', function () { show(b.dataset.k); }); });
+  root.querySelectorAll('[data-go]').forEach(function (el) {
+    el.addEventListener('click', function () { if (cur !== el.dataset.go) show(el.dataset.go); });
+  });
+  prev.addEventListener('click', function () { step(-1); if (prev.disabled) next.focus(); });
+  next.addEventListener('click', function () { step(1); if (next.disabled) prev.focus(); });
+  allBtn.addEventListener('click', function () { show('all', true); next.focus(); });
+
+  // ←·→ 키는 공용 중재(tsKeys)가 화면 가운데에 가까운 그림에 넘겨 준다
+  if (window.tsKeys) window.tsKeys.add(box, step);
+
+  show('all', true);
+})();
+</script>
+<script>
+(function () {
+  var box = document.getElementById('fmapbox');
+  if (!box) return;
+  var svg = box.querySelector('svg.fmap');
+  var ovs = svg.querySelectorAll('.fo');
+  var chips = box.querySelectorAll('.fchips button');
+  var dets = box.querySelectorAll('.fdx');
+  var nav = box.querySelector('.fnav');
+  var prev = nav.querySelector('[data-nav="prev"]');
+  var next = nav.querySelector('[data-nav="next"]');
+  var allBtn = nav.querySelector('[data-nav="all"]');
+  var pos = nav.querySelector('.pos');
+  var order = [];
+  chips.forEach(function (b) { if (b.dataset.f !== 'all') order.push(b.dataset.f); });
+  var cur = 'all';
+  var wrap = box.querySelector('.fmapwrap');
+
+  // 좁은 화면에서 그림이 가로로 넘치면, 고른 기능이 보이게 그림만 옆으로 옮긴다
+  function center(f) {
+    if (wrap.scrollWidth <= wrap.clientWidth + 1) return;
+    var g = svg.querySelector('.fo[data-f="' + f + '"]');
+    if (!g) return;
+    var b = g.getBBox();
+    var k = svg.getBoundingClientRect().width / svg.viewBox.baseVal.width;
+    wrap.scrollLeft = (b.x + b.width / 2) * k - wrap.clientWidth / 2;
+  }
+
+  function show(f) {
+    cur = f;
+    svg.setAttribute('data-f', f);
+    ovs.forEach(function (g) { g.classList.toggle('on', g.dataset.f === f); });
+    chips.forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.f === f ? 'true' : 'false'); });
+    dets.forEach(function (d) { d.hidden = d.dataset.f !== f; });
+    var n = order.indexOf(f) + 1;
+    prev.disabled = n === 0;
+    next.disabled = n === order.length;
+    next.textContent = n === 0 ? '1번부터 보기 →' : '다음 →';
+    pos.textContent = n === 0 ? '전체' : n + ' / ' + order.length;
+    allBtn.hidden = n === 0;
+    center(f);
+  }
+  // 이전·다음·키보드: 스크롤하지 않는다
+  function step(d) {
+    var n = order.indexOf(cur) + 1;
+    var m = Math.min(order.length, Math.max(0, n + d));
+    if (m !== n) show(m === 0 ? 'all' : order[m - 1]);
+  }
+  chips.forEach(function (b) { b.addEventListener('click', function () { show(b.dataset.f); }); });
+  ovs.forEach(function (g) { g.addEventListener('click', function () { show(g.dataset.f); }); });
+  prev.addEventListener('click', function () { step(-1); if (prev.disabled) next.focus(); });
+  next.addEventListener('click', function () { step(1); if (next.disabled) prev.focus(); });
+  allBtn.addEventListener('click', function () { show('all'); next.focus(); });
+
+  // ←·→ 키는 공용 중재(tsKeys)가 화면 가운데에 가까운 그림에 넘겨 준다
+  if (window.tsKeys) window.tsKeys.add(box, step);
+
+  // 사례 카드 등에서 #f-<기능>으로 들어오면 그림에서 그 기능을 고른다
+  function pick(h) {
+    if (h.indexOf('f-') === 0 && order.indexOf(h.slice(2)) !== -1) show(h.slice(2));
+  }
+  function fromHash() { pick(window.tsView.hash()); }
+  window.addEventListener('hashchange', fromHash);
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[href^="#f-"]');
+    if (a) pick(decodeURIComponent(a.getAttribute('href').slice(1)));
+  }, true);
+  show('all');
+  fromHash();
+})();
+</script>
+<script>
+// 분야 필터로 숨겨진 사례 카드로 가는 링크면 필터를 풀고 보여 준다
+(function () {
+  function reveal(h) {
+    var el = h && document.getElementById(h);
+    if (el && el.classList.contains('case') && el.hidden) {
+      var all = document.querySelector('.chips button[data-f="all"]');
+      if (all) all.click();
+      return el;
+    }
+    return null;
+  }
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[href^="#"]');
+    if (a) reveal(decodeURIComponent(a.getAttribute('href').slice(1)));
+  }, true);
+  window.addEventListener('hashchange', function () {
+    var el = reveal(window.tsView.hash());
+    if (el) window.tsView.scrollToEl(el);
+  });
+  reveal(window.tsView.hash());
+})();
+</script>
+<script>
+// 목차·사례 칩 등에서 접힌 곳(섹션, 팀·회사 묶음, 기능 카드)으로 가면 펼친다
+(function () {
+  // 대상 자신과 그 위의 접힌 details(팀·회사 묶음, 기능 카드)를 모두 연다
+  function openTarget(id) {
+    var el = id && document.getElementById(id);
+    var changed = false;
+    for (var p = el; p; p = p.parentElement) {
+      if (p.tagName === 'DETAILS' && !p.open) { p.open = true; changed = true; }
+    }
+    return changed ? el : null;
+  }
+  var V = window.tsView, hit = null;
+  // 블로그 안에서는 iframe 의 :target 이 바뀌지 않으므로 도착한 곳에 .tgt 를 단다
+  function mark(id) {
+    var el = id && document.getElementById(id);
+    if (hit) hit.classList.remove('tgt');
+    hit = el || null;
+    if (hit) hit.classList.add('tgt');
+  }
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[href^="#"]');
+    if (!a) return;
+    var id = decodeURIComponent(a.getAttribute('href').slice(1));
+    openTarget(id);
+    mark(id);
+  }, true);
+  // 주소의 #조각으로 들어오면 펼치고 그 자리로 간다.
+  // 블로그 안에서는 목차 제목(블로그 창에 같은 id 앵커가 있음)만 블로그가 옮겨 주므로 나머지는 직접 옮긴다
+  function go(initial) {
+    var id = V.hash();
+    var el = id && document.getElementById(id);
+    if (!el) return;
+    var opened = openTarget(id);
+    mark(id);
+    var hostHas = false;
+    try { hostHas = V.framed && !!V.host.document.getElementById(id); } catch (e) {}
+    if (!opened && !(V.framed && !hostHas)) return;
+    if (initial) V.afterLoad(function () { V.scrollToEl(el); });
+    else V.scrollToEl(el);
+  }
+  window.addEventListener('hashchange', function () { go(false); });
+  go(true);
+})();
+</script>
+<script>
+// 용어 정리에 있는 말을 본문에서 찾아, 섹션(또는 단계별 설명)마다 처음 나오는 곳을 용어 표로 가는 링크로 만든다
+(function () {
+  var TERMS = [
+    { id: 'term-nat', re: 'NAT traversal' },
+    { id: 'term-tailnet', re: '(?<![A-Za-z])tailnet(?![A-Za-z])' },
+    { id: 'term-100x', re: '100\\.x(?:\\.y\\.z)?(?![A-Za-z])' },
+    { id: 'term-magicdns', re: '(?<![A-Za-z])MagicDNS(?![A-Za-z])' },
+    { id: 'term-derp', re: '(?<![A-Za-z])DERP(?![A-Za-z])' },
+    { id: 'term-peer', re: '(?<![A-Za-z])Peer Relays?(?![A-Za-z])' }
+  ];
+  var all = new RegExp(TERMS.map(function (t) { return '(' + t.re + ')'; }).join('|'), 'g');
+  var SKIP = 'a,button,code,pre,svg,h1,h2,h3,h4,summary,script,style,nav,.toc,#termsbox,.stepbar,.fchips,.feats,.chips,.tag,.aud,.stg,.where,.cat,.hk,.cd-legend,figcaption';
+  var PANEL = '.cxnote,.fdx,.steps2 > li';
+  var root = document.querySelector('.ts');
+  if (!root) return;
+  var done = {}; // 범위 키 → { 용어 id: true }
+  var sec = 0;
+  var walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+  var texts = [];
+  for (var n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (n.nodeType === 1) { if (n.tagName === 'H2') sec++; continue; }
+    if (!n.nodeValue || !all.test(n.nodeValue)) { all.lastIndex = 0; continue; }
+    all.lastIndex = 0;
+    var p = n.parentElement;
+    if (!p || p.closest(SKIP)) continue;
+    texts.push({ node: n, sec: sec });
+  }
+  var pid = 0;
+  texts.forEach(function (it) {
+    var p = it.node.parentElement;
+    var panel = p.closest(PANEL);
+    var key;
+    if (panel) { if (!panel.dataset.termScope) panel.dataset.termScope = 'p' + (++pid); key = panel.dataset.termScope; }
+    else key = 's' + it.sec;
+    var seen = done[key] || (done[key] = {});
+    var s = it.node.nodeValue, out = [], last = 0, m, changed = false;
+    all.lastIndex = 0;
+    while ((m = all.exec(s))) {
+      var k = 0; while (!m[k + 1]) k++;
+      var id = TERMS[k].id;
+      if (seen[id]) continue;
+      seen[id] = true; changed = true;
+      if (m.index > last) out.push(document.createTextNode(s.slice(last, m.index)));
+      var a = document.createElement('a');
+      a.className = 'term'; a.href = '#' + id; a.textContent = m[0];
+      a.title = '용어 정리에서 보기';
+      out.push(a);
+      last = m.index + m[0].length;
+    }
+    if (!changed) return;
+    if (last < s.length) out.push(document.createTextNode(s.slice(last)));
+    var frag = document.createDocumentFragment();
+    out.forEach(function (x) { frag.appendChild(x); });
+    it.node.parentNode.replaceChild(frag, it.node);
+  });
+
+})();
+</script>
+<script>
+// 페이지 안 링크(해 보기·사례·용어·기능)로 이동하면 화면 아래에 "← 읽던 곳으로"를 띄워, 누른 링크가 있던 자리로 돌려보낸다
+(function () {
+  var V = window.tsView;
+  var bar = document.createElement('div');
+  bar.className = 'backbar'; bar.hidden = true;
+  bar.innerHTML = '<button type="button" class="bb-go">← 읽던 곳으로</button><button type="button" class="bb-x" aria-label="닫기">✕</button>';
+  document.body.appendChild(bar);
+  if (V.framed) bar.classList.add('framed');
+  var from = null, fromTop = 0, fromY = 0, armed = false, away = false;
+  function onScreen(el) {
+    if (!el || !el.getClientRects().length) return false;
+    var r = V.rect(el);
+    return r.bottom > 0 && r.top < V.height();
+  }
+  // iframe 안에서는 position:fixed 가 iframe 전체를 기준으로 잡히므로, 블로그 창 화면 아래에 오게 직접 놓는다
+  function place() {
+    if (!V.framed || bar.hidden) return;
+    var root = document.documentElement;
+    var y = V.height() - V.rect(root).top - bar.offsetHeight - 18;
+    var max = root.getBoundingClientRect().height - bar.offsetHeight;
+    bar.style.top = Math.max(0, Math.min(max, y)) + 'px';
+  }
+  function setShown(v) { bar.hidden = !v; place(); }
+  // 링크가 화면 밖으로 나가면 띄우고, 직접 스크롤해서 다시 보이면 거둔다 (블로그 창은 부드럽게 스크롤한다)
+  function update() {
+    if (!armed) return;
+    if (!onScreen(from)) { away = true; if (bar.hidden) setShown(true); }
+    else if (away) { armed = false; setShown(false); }
+  }
+  // 접힌 곳을 펼치는 다른 클릭 처리보다 먼저(window capture) 링크 위치를 적어 둔다
+  window.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[href^="#"]');
+    if (!a || a.getAttribute('href').length < 2) return;
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    from = a; fromTop = V.rect(a).top; fromY = V.y(); armed = true; away = false;
+    setTimeout(update, 80);
+  }, true);
+  bar.querySelector('.bb-go').addEventListener('click', function () {
+    armed = false; setShown(false);
+    if (from && from.getClientRects().length) {
+      V.scrollTo(V.y() + V.rect(from).top - fromTop);
+      from.focus({ preventScroll: true });
+    } else {
+      V.scrollTo(fromY);
+    }
+  });
+  bar.querySelector('.bb-x').addEventListener('click', function () { armed = false; setShown(false); });
+  V.on('scroll', function () { update(); place(); }, { passive: true });
+  V.on('resize', place);
+})();
+</script>
+</body>
+</html>
