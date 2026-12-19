@@ -14,6 +14,5 @@
   // 테스트 주소 <이름>.<계정 하위 이름>.workers.dev
   "workers_dev": true,
   // 운영 주소. DNS 레코드(charts external-dns)가 proxied 일 때만 이 Route 로 들어온다.
-  // DNS only 인 동안은 방문자가 그대로 Netlify 로 간다.
   "routes": [{ "pattern": "blog.advenoh.pe.kr/*", "zone_name": "advenoh.pe.kr" }]
 }
