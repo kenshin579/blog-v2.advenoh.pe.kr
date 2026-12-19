@@ -111,7 +111,7 @@ npm run copy:assets         # 글 폴더의 이미지·슬라이드를 public/ �
 **Routing (Next.js App Router):**
 - 정적 내보내기라 모든 경로가 빌드 시 생성된다. `trailingSlash: true`
 - 한국어가 루트(`/`), 영문이 `/en/` 하위. 영문 라우트는 한국어 구조를 그대로 미러링한다
-- Netlify에서 `Accept-Language: en` 요청을 `/en/`으로 302 리다이렉트한다 (`netlify.toml`)
+- 브라우저 언어(`Accept-Language`)로 `/en/`에 보내는 서버 리다이렉트는 없다. 헤더 토글에서 고른 언어를 `localStorage`(`preferred-lang`)에 기억하고 `components/lang-redirect.tsx`가 그 언어 경로로 옮긴다
 
 **Styling:**
 - Tailwind CSS + shadcn/ui ("new-york" 스타일, `components.json`)
@@ -332,12 +332,12 @@ m = -\frac{n \ln p}{(\ln 2)^2}
 - `output: 'export'`이므로 결과물은 `out/` 디렉토리의 정적 파일
 - `npm start`는 `npx serve out -l 3000`으로 결과물을 미리보기한다
 
-**Deployment (Netlify):**
-- `netlify.toml`: `command = "npm run build"`, `publish = "out"`
-- Node 22, `NPM_FLAGS = "--legacy-peer-deps"`
-- deploy preview 컨텍스트는 빌드를 건너뛴다
-- `Accept-Language: en` 요청을 `/en/`으로 302 리다이렉트
-- 레거시 `-en` 접미사 URL은 `/en/{ko-slug}/`로 301 리다이렉트
+**Deployment (Cloudflare Workers):**
+- `main`에 push 되면 `.github/workflows/deploy.yml`이 빌드해서 Workers 정적 자산으로 올린다 (`wrangler-action`, 시크릿 `CLOUDFLARE_API_TOKEN`·`CLOUDFLARE_ACCOUNT_ID`)
+- Node 22, `npm ci --legacy-peer-deps` → `npm run build` → `out/`의 `__next.*.txt` 삭제(무료 플랜 파일 20,000개 한도) → `cloudflare/_headers`·`_redirects`를 `out/`에 복사 → `wrangler deploy`
+- 설정은 `wrangler.jsonc`: 운영 주소는 `routes`(`blog.advenoh.pe.kr/*`), 없는 주소는 `404.html`(`not_found_handling`)
+- 옛 주소(레거시 `-en` 접미사 글, 한글 폴더 이름 글)는 `cloudflare/_redirects`에서 새 주소로 301 리다이렉트
+- DNS 레코드는 charts 저장소 external-dns가 관리하며 proxied여야 Route로 들어온다
 
 **GitHub Actions (`.github/workflows/`):**
 - `auto-merge-pr.yml` - 매일 07:00 KST에 조건을 만족하는 PR 자동 머지

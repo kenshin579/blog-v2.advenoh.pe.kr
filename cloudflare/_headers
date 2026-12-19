@@ -1,4 +1,4 @@
-# 다른 사이트(피드 리더 등)가 브라우저에서 RSS를 읽을 수 있게 한다 (Netlify netlify.toml 에서 옮김)
+# 다른 사이트(피드 리더 등)가 브라우저에서 RSS를 읽을 수 있게 한다
 /rss.xml
   Access-Control-Allow-Origin: *
 

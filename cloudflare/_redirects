@@ -1,4 +1,4 @@
-# 옛 영어 글 주소 → 새 주소 (Netlify netlify.toml 에서 옮김)
+# 옛 영어 글 주소 → 새 주소
 # 브라우저는 한글 경로를 퍼센트 인코딩해서 보내므로 인코딩한 형태로 적는다
 # 한도: 고정 규칙 2,000개, 동적 규칙(splat·placeholder) 100개, 규칙 한 줄 1,000자. 고정 규칙을 동적 규칙보다 앞에 둔다
 /jaeger%EC%97%90-%EB%8C%80%ED%95%9C-%EC%86%8C%EA%B0%9C-en/ /en/jaeger-introduction/ 301
