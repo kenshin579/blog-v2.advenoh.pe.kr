@@ -22,7 +22,7 @@ description: Use when adding an interactive quiz section to a blog article (cont
 
 ## 대상 지정
 
-- **단일 글**: slug(`go/go-fx-의존성-주입`) 또는 `index.md` 경로
+- **단일 글**: slug(`go/go-fx-dependency-injection`) 또는 `index.md` 경로
 - 한 번에 **한 글만** 처리한다. 10문항을 본문 근거를 찾아 설계하는 작업이라, 배치로 돌리면 뒤쪽 글의 문항이 뻔해진다
 - **언어**: 한국어 `index.md`를 먼저 쓴다. 같은 폴더에 `index_en.md`가 **이미 있을 때만** 영문 세트를 만든다 — 없으면 만들지 않는다
 
@@ -83,4 +83,4 @@ npm run check:quiz -- {category}/{slug}
 
 - 규칙 전체: `references/quiz-rules.md`
 - 검증 스크립트: `scripts/check-quiz.ts` (`npm run check:quiz`)
-- 실제 예시: `contents/go/golang-generics-1-개요와-기본-문법/index.md`의 6장 — `check:quiz` 에러·경고 0으로 통과한다
+- 실제 예시: `contents/go/golang-generics-1-overview-and-syntax/index.md`의 6장 — `check:quiz` 에러·경고 0으로 통과한다

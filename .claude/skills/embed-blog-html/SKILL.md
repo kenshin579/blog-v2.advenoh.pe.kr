@@ -13,7 +13,7 @@ description: Use when turning an HTML page made with Claude (a local .html file,
 
 핵심 원칙: **뼈대는 템플릿에서 가져오고, 원본에서는 본문과 고유 컴포넌트만 옮긴다.** 색 토큰·타이포그래피·임베드 규칙은 `assets/blog-html-template.html`에 검증된 채로 있으므로 새로 쓰지 않는다. **문장은 블로그 문체("~다"체)로 바꾸되, 내용(사실·수치·주장)은 바꾸지 않는다.**
 
-표본: `contents/ai/superpowers에서-pstack으로-옮기기/` (원본은 민트·Space Grotesk 테마의 독립 페이지였다)
+표본: `contents/ai/superpowers-to-pstack-migration/` (원본은 민트·Space Grotesk 테마의 독립 페이지였다)
 
 ## When to Use
 
@@ -59,7 +59,7 @@ npm ci --legacy-peer-deps            # 빌드 확인에 필요 (약 650MB, 디�
 ### 2. 글 메타데이터를 정한다
 
 - **카테고리**: `ls contents`에서 고른다. 애매하면 사용자에게 묻는다
-- **글 폴더 이름**: 기존 글처럼 한국어 kebab-case (`superpowers에서-pstack으로-옮기기`)
+- **글 폴더 이름**: 영어 kebab-case (`superpowers-to-pstack-migration`). 폴더 이름이 그대로 글 주소가 된다
 - **위치**: 기본은 `contents/{카테고리}/{글폴더}/`에 바로 둔다. 사용자가 초안·리뷰를 원하면 `docs/start/{글폴더}/`
 - **title**: 원본 `<h1>` 그대로
 - **description**: 원본 리드에서 한두 문장으로 요약한다. 원본에 없는 사실을 지어내지 않는다

@@ -8,19 +8,19 @@
 
 ### 1) 슬래시로 호출
 ```
-/translate-article-en go/타입-변환-type-conversion
+/translate-article-en go/go-type-conversion
 ```
 
 ### 2) 자연어로 호출
 ```
-translate-article-en 스킬로 contents/go/jq-명령어-json-처리기-사용법 글을 영어로 번역해줘
+translate-article-en 스킬로 contents/go/jq-json-processor 글을 영어로 번역해줘
 ```
 
 ## 대상 지정 방법
 
 | 지정 | 예시 | 동작 |
 |------|------|------|
-| 글 slug | `go/타입-변환-type-conversion` | 해당 글 1건 번역 |
+| 글 slug | `go/go-type-conversion` | 해당 글 1건 번역 |
 | `index.md` 경로 | `contents/go/.../index.md` | 그 글 1건 번역 |
 | 카테고리 폴더 | `contents/mac` | 폴더 내 글 일괄 번역 — **한 번에 최대 5개** |
 

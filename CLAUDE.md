@@ -123,7 +123,10 @@ npm run copy:assets         # 글 폴더의 이미지·슬라이드를 public/ �
 
 ### Article Structure
 
-**Location:** `contents/{카테고리}/{글-제목}/index.md`
+**Location:** `contents/{카테고리}/{영어-slug}/index.md`
+
+**글 폴더 이름은 영어 kebab-case로 짓는다** (예: `cloudflare-homelab-migration`). 폴더 이름이 그대로 글 주소 `/{영어-slug}/`(영문판 `/en/{영어-slug}/`)가 된다. 한글은 제목(frontmatter `title`)에만 쓴다.
+발행된 글의 폴더 이름을 바꾸면 주소가 바뀐다. 옛 주소를 새 주소로 넘기는 301 규칙을 `cloudflare/_redirects`에 넣는다(한글은 퍼센트 인코딩, 고정 규칙 2,000개·동적 규칙 100개 한도).
 
 한 글은 폴더 하나다. 폴더 안에 들어가는 것들:
 
@@ -198,13 +201,13 @@ Markdown content...
 - **넓게 읽기에서는 iframe이 900px까지 넓어진다**(바깥 문단과 같은 폭). 카드·하위 절·FAQ 안에 감싼 문단이 많아 1200px까지 넓히면 줄이 너무 길어지므로 칸 끝까지 넓히지 않는다. 그림·격자는 720px과 900px 어느 쪽에서도 깨지지 않게 유동 폭으로 만들고, 문단에 `margin:0 auto` 같은 가운데 여백을 주지 않는다
 - 테마 토큰은 `:root`(라이트)와 `:root[data-theme=dark]`(다크)에 정의하고, `html[data-framed]`일 때 배경을 투명하게 둔다
 - **`html`/`body`에 `height:100%`나 `vh` 단위를 쓰지 않는다.** 높이 자동 맞춤이 `<html>` 박스 높이를 읽는다
-- 표본: `contents/ai/superpowers에서-pstack으로-옮기기/`
+- 표본: `contents/ai/superpowers-to-pstack-migration/`
 
 파일과 마커의 짝이 안 맞으면 빌드 시 경고가 나온다. `next dev`는 `/{글폴더}/blog/` 같은 디렉터리 주소를 서빙하지 않으므로(슬라이드도 같다) 임베드 확인은 `npm run build && npm start`로 한다.
 
 ### 퀴즈 (선택)
 
-글에 인터랙티브 퀴즈를 넣으려면 본문에 ` ```quiz ` 코드펜스를 열고 YAML로 문항을 적는다. 클라이언트에서 퀴즈 UI로 렌더되며, 보기를 고르면 즉시 판정·해설이 나오고 세트 단위로 점수가 집계된다. 표본: `contents/go/golang-generics-1-개요와-기본-문법/index.md`의 6장.
+글에 인터랙티브 퀴즈를 넣으려면 본문에 ` ```quiz ` 코드펜스를 열고 YAML로 문항을 적는다. 클라이언트에서 퀴즈 UI로 렌더되며, 보기를 고르면 즉시 판정·해설이 나오고 세트 단위로 점수가 집계된다. 표본: `contents/go/golang-generics-1-overview-and-syntax/index.md`의 6장.
 
 **퀴즈를 새로 쓰거나 고칠 때는 `generate-quiz` skill을 쓴다.** 형식·품질 규칙과 정답 노출 사례는 `.claude/skills/generate-quiz/references/quiz-rules.md`에, 검증은 `npm run check:quiz`에 있다.
 
@@ -216,7 +219,7 @@ Markdown content...
 - 코드를 먼저 작성하고 테스트 통과 확인 후 블로그 글 작성
 
 ### Adding New Articles
-1. `contents/{카테고리}/{글-제목}/index.md` 생성 (초안 단계라면 `docs/start/{글-제목}/index.md`)
+1. `contents/{카테고리}/{영어-slug}/index.md` 생성 (초안 단계라면 `docs/start/{영어-slug}/index.md`)
 2. YAML frontmatter 작성 (위 형식 참조)
 3. `npm run dev`로 확인. manifest는 자동 생성되므로 따로 등록할 곳이 없다
 
@@ -225,18 +228,18 @@ Markdown content...
 **Draft → Review → Merge Ready → Publish** 단계로 진행한다.
 
 **1단계: Draft 작성 (Claude Code 작업)**
-- `docs/start/{글-제목}/index.md`에 초안 작성 (**`contents/`에 직접 넣지 않는다**)
+- `docs/start/{영어-slug}/index.md`에 초안 작성 (**`contents/`에 직접 넣지 않는다**)
 - feature 브랜치에서 작업 후 PR 생성
 
 **2단계: PR Review & Merge**
 - PR 리뷰 후 merge
 
 **3단계: Merge Ready (리뷰 완료)**
-- 리뷰 완료된 글을 `docs/start/{글-제목}/` → `docs/merge_ready/{글-제목}/`으로 이동
+- 리뷰 완료된 글을 `docs/start/{영어-slug}/` → `docs/merge_ready/{영어-slug}/`으로 이동
 - `docs/start/`에는 아직 리뷰 중인 draft만 남긴다
 
 **4단계: Publish (발행)**
-- `docs/merge_ready/{글-제목}/` → `contents/{카테고리}/{글-제목}/`으로 이동
+- `docs/merge_ready/{영어-slug}/` → `contents/{카테고리}/{영어-slug}/`으로 이동
 - MergeReady label 추가 → 날짜에 맞게 자동 merge
 
 ## Diagram Style
@@ -348,7 +351,7 @@ m = -\frac{n \ln p}{(\ln 2)^2}
 
 **Verify encoding:**
 ```bash
-file -I contents/{카테고리}/{글-제목}/index.md
+file -I contents/{카테고리}/{영어-slug}/index.md
 # Expected: text/plain; charset=utf-8
 ```
 
