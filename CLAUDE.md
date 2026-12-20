@@ -234,7 +234,7 @@ Markdown content...
 
 **3단계: Publish (발행)**
 - 리뷰가 끝난 글을 `docs/start/{영어-slug}/` → `contents/{카테고리}/{영어-slug}/`으로 이동
-- MergeReady label 추가 → 날짜에 맞게 자동 merge
+- 발행할 날에 PR을 직접 머지한다 (`main`에 머지하면 배포된다)
 
 ## Diagram Style
 
@@ -334,7 +334,6 @@ m = -\frac{n \ln p}{(\ln 2)^2}
 - DNS 레코드는 charts 저장소 external-dns가 관리하며 proxied여야 Route로 들어온다
 
 **GitHub Actions (`.github/workflows/`):**
-- `auto-merge-pr.yml` - 매일 07:00 KST에 조건을 만족하는 PR 자동 머지
 - `label-merge-conflict.yml`, `fix-post-date.yml`
 - `biweekly-news.yml` - 격주 뉴스 글 생성
 - `generate-readme.yml`, `supabase-keepalive.yml`
