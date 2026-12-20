@@ -211,8 +211,6 @@ Markdown content...
 
 **퀴즈를 새로 쓰거나 고칠 때는 `generate-quiz` skill을 쓴다.** 형식·품질 규칙과 정답 노출 사례는 `.claude/skills/generate-quiz/references/quiz-rules.md`에, 검증은 `npm run check:quiz`에 있다.
 
-형식 예시와 필드 정의: `docs/superpowers/specs/2026-08-07-interactive-quiz-design.md`
-
 ### 샘플 코드 작성 규칙
 - 코드 관련 블로그 글의 샘플 코드는 블로그 내부가 아닌 `../tutorials-go/`에 작성
 - 블로그 글에서 GitHub 저장소 코드를 참조/링크하는 방식으로 연동
