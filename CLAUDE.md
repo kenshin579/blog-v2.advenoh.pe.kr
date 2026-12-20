@@ -77,7 +77,7 @@ npm run copy:assets         # 글 폴더의 이미지·슬라이드를 public/ �
   config.ts      # 블로그 메타데이터 (title, baseUrl, author)
 
 /contents        # 글 원본: {category}/{slug}/index.md
-/docs            # 초안 워크플로우 (start → merge_ready → done)
+/docs            # 발행 전 초안 (start, read)
 /public          # 정적 자산 + 빌드 산출물(content-manifest.json, search-index.json, rss.xml)
 /config          # popular-searches.ts, social.ts
 ```
@@ -223,7 +223,7 @@ Markdown content...
 
 #### 블로그 글 작성 워크플로우
 
-**Draft → Review → Merge Ready → Publish** 단계로 진행한다.
+**Draft → Review → Publish** 단계로 진행한다.
 
 **1단계: Draft 작성 (Claude Code 작업)**
 - `docs/start/{영어-slug}/index.md`에 초안 작성 (**`contents/`에 직접 넣지 않는다**)
@@ -232,12 +232,8 @@ Markdown content...
 **2단계: PR Review & Merge**
 - PR 리뷰 후 merge
 
-**3단계: Merge Ready (리뷰 완료)**
-- 리뷰 완료된 글을 `docs/start/{영어-slug}/` → `docs/merge_ready/{영어-slug}/`으로 이동
-- `docs/start/`에는 아직 리뷰 중인 draft만 남긴다
-
-**4단계: Publish (발행)**
-- `docs/merge_ready/{영어-slug}/` → `contents/{카테고리}/{영어-slug}/`으로 이동
+**3단계: Publish (발행)**
+- 리뷰가 끝난 글을 `docs/start/{영어-slug}/` → `contents/{카테고리}/{영어-slug}/`으로 이동
 - MergeReady label 추가 → 날짜에 맞게 자동 merge
 
 ## Diagram Style
