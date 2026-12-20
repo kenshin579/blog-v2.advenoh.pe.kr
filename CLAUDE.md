@@ -77,7 +77,7 @@ npm run copy:assets         # 글 폴더의 이미지·슬라이드를 public/ �
   config.ts      # 블로그 메타데이터 (title, baseUrl, author)
 
 /contents        # 글 원본: {category}/{slug}/index.md
-/docs            # 초안 워크플로우 (start → merge_ready → done)
+/docs            # 발행 전 초안 (start, read)
 /public          # 정적 자산 + 빌드 산출물(content-manifest.json, search-index.json, rss.xml)
 /config          # popular-searches.ts, social.ts
 ```
@@ -211,8 +211,6 @@ Markdown content...
 
 **퀴즈를 새로 쓰거나 고칠 때는 `generate-quiz` skill을 쓴다.** 형식·품질 규칙과 정답 노출 사례는 `.claude/skills/generate-quiz/references/quiz-rules.md`에, 검증은 `npm run check:quiz`에 있다.
 
-형식 예시와 필드 정의: `docs/superpowers/specs/2026-08-07-interactive-quiz-design.md`
-
 ### 샘플 코드 작성 규칙
 - 코드 관련 블로그 글의 샘플 코드는 블로그 내부가 아닌 `../tutorials-go/`에 작성
 - 블로그 글에서 GitHub 저장소 코드를 참조/링크하는 방식으로 연동
@@ -225,7 +223,7 @@ Markdown content...
 
 #### 블로그 글 작성 워크플로우
 
-**Draft → Review → Merge Ready → Publish** 단계로 진행한다.
+**Draft → Review → Publish** 단계로 진행한다.
 
 **1단계: Draft 작성 (Claude Code 작업)**
 - `docs/start/{영어-slug}/index.md`에 초안 작성 (**`contents/`에 직접 넣지 않는다**)
@@ -234,12 +232,8 @@ Markdown content...
 **2단계: PR Review & Merge**
 - PR 리뷰 후 merge
 
-**3단계: Merge Ready (리뷰 완료)**
-- 리뷰 완료된 글을 `docs/start/{영어-slug}/` → `docs/merge_ready/{영어-slug}/`으로 이동
-- `docs/start/`에는 아직 리뷰 중인 draft만 남긴다
-
-**4단계: Publish (발행)**
-- `docs/merge_ready/{영어-slug}/` → `contents/{카테고리}/{영어-slug}/`으로 이동
+**3단계: Publish (발행)**
+- 리뷰가 끝난 글을 `docs/start/{영어-slug}/` → `contents/{카테고리}/{영어-slug}/`으로 이동
 - MergeReady label 추가 → 날짜에 맞게 자동 merge
 
 ## Diagram Style

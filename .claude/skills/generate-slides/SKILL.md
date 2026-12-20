@@ -283,7 +283,6 @@ find .claude/skills/generate-slides/assets contents -name "slides.html" -o -name
 ## 참고
 
 - 슬라이드 임베드 규약: `CLAUDE.md`의 "슬라이드 데크" 절
-- 설계 배경: `docs/superpowers/specs/2026-07-26-slides-embed-design.md`, `2026-07-26-slides-theme-sync-design.md`
 - 실제 사례: `contents/go/go-fx-dependency-injection/slides.html` (32장), `contents/cloud/grafana-완벽-가이드-1-.../slides.html` (38장)
 - 영문 데크 실제 사례: `contents/go/go-fx-dependency-injection/slides_en.html` (한국어판과 32장 동일)
 - 번역 규칙 원본: `translate-article-en` 스킬
