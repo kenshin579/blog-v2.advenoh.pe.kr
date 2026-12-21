@@ -336,7 +336,7 @@ m = -\frac{n \ln p}{(\ln 2)^2}
 **GitHub Actions (`.github/workflows/`):**
 - `label-merge-conflict.yml`, `fix-post-date.yml`
 - `biweekly-news.yml` - 격주 뉴스 글 생성
-- `generate-readme.yml`, `supabase-keepalive.yml`
+- `supabase-keepalive.yml`
 
 ## Korean Content Encoding
 
