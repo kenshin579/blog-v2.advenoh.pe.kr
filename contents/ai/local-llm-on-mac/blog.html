@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mac에서 LLM 돌리기</title>
+<style>
+/* blog-v2 Bento 테마용 blog.html 뼈대. embed-blog-html 스킬이 복사해서 쓴다.
+   - 블로그 글 본문 칼럼(약 720px)에 iframe 으로 들어간다. 제목·날짜·태그는 블로그 히어로 카드가 보여준다
+   - 블로그 넓게 읽기(목차 접기)에서는 iframe 이 900px 까지 넓어진다. 그림·격자는 고정 px 폭 대신 유동 폭으로 만든다
+   - id 가 붙은 h2/h3 만 블로그 목차에 오른다. 자체 목차 nav 는 두지 않는다
+   - 임베드되면 html[data-framed] 가 붙는다. 배경을 투명하게 둬서 글 배경이 비치게 한다
+   - html/body 에 height:100% 나 vh 단위를 쓰지 않는다 (높이 자동 맞춤이 <html> 박스 높이를 읽는다)
+   - 글꼴은 블로그가 --font-sans / --font-mono 로 넘겨준다. :root 에서 이 두 변수를 직접 정의하지 않는다 */
+
+/* ---------- 테마 토큰 (app/globals.css 의 --bento-* 값과 같다) ---------- */
+:root{
+  color-scheme:light;
+  --bg:#F2EFEA;--card:#FFFFFF;--ink:#0F0F0F;--dim:#6B6B6B;
+  --line:rgb(15 15 15/.10);--line-soft:rgb(15 15 15/.06);
+  --accent:#16A968;--accent-ink:#0B7A48;--accent-soft:#CDEFDD;
+  --butter:#F5E6A8;--rose:#F5D5CB;--sage:#D9E4D4;--lavender:#E0D5F0;
+  --code-bg:#0F0F0F;--code-ink:#E8E6E1;--inline-code:rgb(15 15 15/.06);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme=light]){
+    color-scheme:dark;
+    --bg:#161512;--card:#1F1D1A;--ink:#F4F1EA;--dim:#8C857A;
+    --line:rgb(244 241 234/.12);--line-soft:rgb(244 241 234/.07);
+    --accent:#16A968;--accent-ink:#5BD39A;--accent-soft:#164C31;
+    --butter:#4A4220;--rose:#4A2F2F;--sage:#3A4A3A;--lavender:#3A3050;
+    --code-bg:#0B0B0B;--code-ink:#E8E6E1;--inline-code:rgb(255 255 255/.10);
+  }
+}
+:root[data-theme=dark]{
+  color-scheme:dark;
+  --bg:#161512;--card:#1F1D1A;--ink:#F4F1EA;--dim:#8C857A;
+  --line:rgb(244 241 234/.12);--line-soft:rgb(244 241 234/.07);
+  --accent:#16A968;--accent-ink:#5BD39A;--accent-soft:#164C31;
+  --butter:#4A4220;--rose:#4A2F2F;--sage:#3A4A3A;--lavender:#3A3050;
+  --code-bg:#0B0B0B;--code-ink:#E8E6E1;--inline-code:rgb(255 255 255/.10);
+}
+
+/* ---------- 기본 (블로그 .prose-bento 와 같은 타이포그래피) ---------- */
+*{box-sizing:border-box;min-width:0}
+html{background:var(--bg)}
+html[data-framed]{background:transparent}
+body{
+  margin:0 auto;max-width:760px;padding:32px 16px 48px;
+  color:var(--ink);
+  font:17px/1.75 var(--font-sans,"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif);
+  -webkit-font-smoothing:antialiased;overflow-x:clip;
+}
+[data-framed] body{max-width:none;padding:0}
+
+h2,h3{margin:0;color:var(--ink)}
+h2{font-size:1.875rem;font-weight:900;letter-spacing:-.035em;line-height:1.25;margin:0 0 .75rem;text-wrap:balance}
+h3{font-size:1.125rem;font-weight:800;letter-spacing:-.02em;line-height:1.35;margin-bottom:6px}
+p{margin:0 0 1.25rem}
+b,strong{font-weight:700}
+a{color:var(--accent-ink);text-underline-offset:2px;text-decoration-thickness:1px}
+a:hover{text-decoration-thickness:2px}
+ul,ol{padding-left:1.5rem;margin:0 0 1.25rem}
+li{margin-bottom:.5rem}
+li::marker{color:var(--dim)}
+code{font-family:var(--font-mono,"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace);font-size:.875em;padding:.125em .375em;border-radius:4px;background:var(--inline-code);overflow-wrap:anywhere}
+pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 var(--font-mono,"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace)}
+pre code{padding:0;background:none;font-size:inherit}
+
+section+section{margin-top:3rem}
+.intro{color:var(--dim)}
+
+/* ---------- 자주 쓰는 블록 ---------- */
+/* 흰 카드 (블로그 bento-card) */
+.card{background:var(--card);border-radius:20px;padding:20px}
+/* 요점 상자 */
+.note{padding:14px 16px;background:var(--accent-soft);border-radius:14px;font-size:15px;line-height:1.65}
+/* 주의 상자 */
+.warn{padding:20px 22px;border-radius:20px;background:var(--rose)}
+/* 강조 상자 (블로그 인용구 색) */
+.hi{padding:20px 22px;border-radius:20px;background:var(--butter)}
+/* 코드·명령 블록 (블로그 코드블록과 같은 어두운 카드) */
+.code{padding:16px 18px;border-radius:20px;background:var(--code-bg);color:var(--code-ink)}
+/* 2칸 격자 */
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+/* 알약 버튼 (선택형 토글) */
+.pill{font:inherit;font-size:14px;font-weight:600;min-height:40px;padding:6px 16px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.pill:hover{border-color:var(--ink)}
+.pill[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--card)}
+.pill:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+
+/* 표 (블로그 GFM 표) */
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;margin-top:16px;font-size:15px;line-height:1.6}
+thead{border-bottom:2px solid var(--line)}
+th,td{text-align:left;vertical-align:top;padding:10px 10px 10px 0}
+th{font-weight:700;font-size:13px;color:var(--dim)}
+tbody tr{border-bottom:1px solid var(--line-soft)}
+
+.refs{font-size:14px;color:var(--dim)}
+.refs h2{font-size:1.25rem}
+
+/* ---------- 이 글의 컴포넌트 ---------- */
+h2,h3{word-break:keep-all}
+.sm{font-size:15px;line-height:1.65;color:var(--dim)}
+.notes{padding-left:1.25rem}
+ul.gap{margin-top:16px}
+.notes li{margin-bottom:.375rem}
+.gap{margin-top:20px}
+h3.gap{margin-top:32px}
+.after{margin:12px 0 0}
+.card>:last-child,.note>:last-child{margin-bottom:0}
+.card p{font-size:15px;line-height:1.65;margin-bottom:12px}
+.who{font-weight:700}
+.tag{display:inline-block;font-size:12px;font-weight:700;letter-spacing:0;padding:2px 10px;margin-left:4px;border-radius:999px;background:var(--accent-soft);color:var(--ink);vertical-align:2px}
+.answers{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.answers li{background:var(--card);border-radius:20px;padding:18px 20px;margin:0;font-size:15px;line-height:1.65}
+.answers strong{display:block;font-size:17px;font-weight:800;letter-spacing:-.02em;margin-bottom:4px}
+.stackgap{display:grid;gap:14px;margin-top:20px}
+.stackgap.far{gap:28px;margin-top:28px}
+.charts{display:grid;gap:14px}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:14px}
+.fig{font-size:26px;font-weight:900;letter-spacing:-.035em;line-height:1.2;margin-bottom:8px;color:var(--accent-ink)}
+
+/* 메모리 선택 */
+.ctl{margin-bottom:14px}
+.lab{display:block;font-size:13px;font-weight:700;color:var(--dim);margin-bottom:6px}
+.pills{display:flex;flex-wrap:wrap;gap:6px}
+.card .sum{font-size:16px;margin:18px 0 14px}
+.sum b{font-size:22px;font-weight:900;letter-spacing:-.03em}
+.rows{display:grid;gap:12px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:baseline;font-size:14px;line-height:1.4}
+.row .nm{font-weight:700;overflow-wrap:anywhere}
+.row .nm small{font-size:13px;font-weight:400;color:var(--dim);margin-left:4px}
+.row .st{font-size:13px;text-align:right}
+.row .st.tight{font-weight:700}
+.row .st.no{color:var(--dim)}
+.bar{grid-column:1/-1;position:relative;height:12px;border-radius:999px;background:var(--line-soft)}
+.bar i{position:absolute;inset:0 auto 0 0;border-radius:999px;background:var(--accent)}
+.bar i.tight{background:var(--ink)}
+.bar i.no{background:repeating-linear-gradient(135deg,var(--dim) 0 3px,transparent 3px 7px)}
+.bar span{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink);box-shadow:0 0 0 2px var(--card)}
+@media (prefers-reduced-motion:no-preference){.bar i{transition:width .25s ease}}
+
+/* 범례 */
+.legend{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:13px;color:var(--dim);margin-top:16px}
+.legend.top{margin:0 0 12px}
+.legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:6px;vertical-align:-1px;background:var(--accent)}
+.legend .k-tight::before{background:var(--ink)}
+.legend .k-mid::before{background:var(--dim)}
+.legend .k-no::before{background:repeating-linear-gradient(135deg,var(--dim) 0 3px,transparent 3px 6px)}
+.legend .k-lim::before{width:2px;height:14px;border-radius:0;background:var(--ink);vertical-align:-2px}
+
+/* 가로 막대 비교 */
+.lv{display:grid;gap:8px}
+.lv>div{display:grid;grid-template-columns:minmax(0,13.5em) minmax(0,1fr) 3em;gap:12px;align-items:center;font-size:14px;line-height:1.35}
+.lv b{font-weight:600;overflow-wrap:anywhere}
+.lv .tr{display:block;height:14px;border-radius:999px;background:var(--line-soft);overflow:hidden}
+.lv .tr i{display:block;height:100%;border-radius:999px;background:var(--accent)}
+.lv .ref .tr i{background:var(--ink)}
+.lv .mid .tr i{background:var(--dim)}
+.lv .mid b{color:var(--dim)}
+.lv .v{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.lv.speed>div{grid-template-columns:3em minmax(0,1fr) 3.5em!important}
+
+/* 범위·메모리 막대 */
+.mt{position:relative;height:12px;border-radius:999px;background:var(--line-soft);margin:14px 0 8px}
+.mt i{position:absolute;top:0;bottom:0;background:var(--accent)}
+.mt i.k{background:var(--dim)}
+.mt i.one{border-radius:999px}
+.mt i.w{border-radius:999px 0 0 999px}
+.mt i.k{border-radius:0 999px 999px 0}
+.mt span{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink);box-shadow:0 0 0 2px var(--card)}
+.card .cap{display:flex;justify-content:space-between;gap:10px;font-size:13px;line-height:1.4;margin-bottom:12px;font-variant-numeric:tabular-nums}
+
+/* 순서 목록 */
+.flow{list-style:none;padding:0;margin:0;display:grid;gap:14px;counter-reset:f}
+.flow li{counter-increment:f;background:var(--card);border-radius:20px;padding:20px;margin:0}
+.flow h3::before{content:counter(f);display:inline-grid;place-items:center;width:26px;height:26px;margin-right:8px;border-radius:999px;background:var(--accent-soft);font-size:14px}
+.flow p{margin-bottom:12px}
+
+/* 그림 */
+figure{margin:0}
+figcaption{font-size:14px;line-height:1.65;color:var(--dim);margin-top:12px}
+.dg{display:block;width:100%;min-width:600px;height:auto;font-family:inherit}
+.dg.half{min-width:0;max-width:400px;margin:0 auto}
+.split{gap:28px}
+.dg.mesh{max-width:460px;min-width:0;margin:0 auto}
+
+/* 코드 복사 */
+.code{position:relative;padding-right:76px}
+.cp{position:absolute;top:10px;right:10px;font:inherit;font-size:12px;font-weight:600;line-height:1;min-height:32px;padding:0 12px;border-radius:999px;border:1px solid currentColor;background:var(--code-bg);color:var(--code-ink);cursor:pointer}
+.cp:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* 표 */
+.wide{min-width:640px}
+td:first-child{font-weight:600}
+.num td:nth-child(n+2){font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.cmp td{background:var(--accent-soft)}
+tr.cmp td:first-child{padding-left:10px;border-radius:10px 0 0 10px}
+tr.cmp td:last-child{border-radius:0 10px 10px 0}
+td.no{color:var(--dim)}
+td.tight{font-weight:700}
+
+@media (max-width:600px){
+  h2{font-size:1.5rem}
+  .grid2,.answers,.facts{grid-template-columns:minmax(0,1fr)}
+  .card,.flow li{padding:18px 16px}
+  .lv>div{grid-template-columns:minmax(0,9em) minmax(0,1fr) 2.8em;gap:8px;font-size:13px}
+  .code{padding:52px 16px 16px}
+}
+</style>
+</head>
+<body>
+
+<section>
+<p>Apple Silicon은 CPU와 GPU가 메모리 하나를 같이 쓴다. 그래서 어떤 모델을 돌릴 수 있는지는 메모리 크기가 정하고, 도구 하나만 설치하면 바로 돌려 볼 수 있다. 메모리가 모자라면 Mac 여러 대를 묶어 큰 모델을 나눠 올릴 수도 있다.</p>
+<p class="sm">직접 잰 값은 모두 메모리 48GB의 M4 Pro MacBook Pro(macOS 26.3.1)에서 쟀다. Ollama 설치 화면과 기본 명령은 <a href="/ollama-local-llm-server-on-mac/">Ollama로 LLM 서버 구축하기</a> 글에 따로 정리해 두었다.</p>
+<ul class="answers">
+<li><strong>어떻게 돌리나</strong>Ollama나 LM Studio를 설치하고 모델을 받으면 된다. 둘 다 Apple의 MLX 엔진으로 돌릴 수 있다</li>
+<li><strong>어떤 모델이 도나</strong>48GB Mac이면 내려받기 크기가 30GB보다 작은 모델이 편하다. Qwen 3.6·3.8, Gemma 4, gpt-oss-20b가 여기에 든다</li>
+<li><strong>클러스터가 되나</strong>된다. exo나 MLX distributed로 묶고, Thunderbolt 5와 macOS 26.2 이상이면 RDMA로 빠르게 묶을 수 있다</li>
+</ul>
+</section>
+
+<section>
+<h2 id="fit">내 Mac에 어떤 모델이 올라가나</h2>
+<p>메모리 크기와 묶을 대수를 고르면 모델마다 들어가는지 보여 준다. 막대 길이는 총 메모리에서 모델이 차지하는 몫이다.</p>
+<div class="card" id="fitBox">
+<div class="ctl"><span class="lab" id="memLab">Mac 한 대의 메모리</span><div class="pills" role="group" aria-labelledby="memLab"><button type="button" class="pill" data-m="8" aria-pressed="false">8GB</button><button type="button" class="pill" data-m="16" aria-pressed="false">16GB</button><button type="button" class="pill" data-m="24" aria-pressed="false">24GB</button><button type="button" class="pill" data-m="32" aria-pressed="false">32GB</button><button type="button" class="pill" data-m="36" aria-pressed="false">36GB</button><button type="button" class="pill" data-m="48" aria-pressed="true">48GB</button><button type="button" class="pill" data-m="64" aria-pressed="false">64GB</button><button type="button" class="pill" data-m="96" aria-pressed="false">96GB</button><button type="button" class="pill" data-m="128" aria-pressed="false">128GB</button><button type="button" class="pill" data-m="192" aria-pressed="false">192GB</button><button type="button" class="pill" data-m="256" aria-pressed="false">256GB</button><button type="button" class="pill" data-m="512" aria-pressed="false">512GB</button></div></div>
+<div class="ctl"><span class="lab" id="cntLab">Mac 대수</span><div class="pills" role="group" aria-labelledby="cntLab"><button type="button" class="pill" data-n="1" aria-pressed="true">1대</button><button type="button" class="pill" data-n="2" aria-pressed="false">2대</button><button type="button" class="pill" data-n="4" aria-pressed="false">4대</button></div></div>
+<p class="sum" id="fitSum" aria-live="polite">총 메모리 <b>48GB</b> · GPU 한도 <b>37.4GB</b></p>
+<div class="rows">
+<div class="row" data-s="7.5"><span class="nm">gemma4:e2b <small>4.6~7.5GB</small></span><span class="st ok">올라감 · 여유 30.5GB</span><div class="bar"><i class="ok" style="width:14.6%"></i><span style="left:78%"></span></div></div>
+<div class="row" data-s="8"><span class="nm">gemma4:12b <small>7.7~8.0GB</small></span><span class="st ok">올라감 · 여유 30.0GB</span><div class="bar"><i class="ok" style="width:15.5%"></i><span style="left:78%"></span></div></div>
+<div class="row" data-s="14"><span class="nm">gpt-oss:20b <small>14GB</small></span><span class="st ok">올라감 · 여유 24.4GB</span><div class="bar"><i class="ok" style="width:27.2%"></i><span style="left:78%"></span></div></div>
+<div class="row" data-s="19"><span class="nm">gemma4:26b <small>16~19GB</small></span><span class="st ok">올라감 · 여유 19.7GB</span><div class="bar"><i class="ok" style="width:36.9%"></i><span style="left:78%"></span></div></div>
+<div class="row" data-s="19"><span class="nm">qwen3.6:27b <small>18~19GB</small></span><span class="st ok">올라감 · 여유 19.7GB</span><div class="bar"><i class="ok" style="width:36.9%"></i><span style="left:78%"></span></div></div>
+<div class="row" data-s="19"><span class="nm">qwen3.8:27b <small>18~19GB</small></span><span class="st ok">올라감 · 여유 19.7GB</span><div class="bar"><i class="ok" style="width:36.9%"></i><span style="left:78%"></span></div></div>
+<div class="row" data-s="20"><span class="nm">gemma4:31b <small>19~20GB</small></span><span class="st ok">올라감 · 여유 18.8GB</span><div class="bar"><i class="ok" style="width:38.8%"></i><span style="left:78%"></span></div></div>
+<div class="row" data-s="23"><span class="nm">qwen3.6:35b <small>23GB</small></span><span class="st ok">올라감 · 여유 16.0GB</span><div class="bar"><i class="ok" style="width:44.6%"></i><span style="left:78%"></span></div></div>
+<div class="row" data-s="37"><span class="nm">qwen4:35b-a3b <small>37GB</small></span><span class="st tight">빠듯 · 여유 3.0GB</span><div class="bar"><i class="tight" style="width:71.8%"></i><span style="left:78%"></span></div></div>
+<div class="row" data-s="65"><span class="nm">gpt-oss:120b <small>65GB</small></span><span class="st no">안 됨 · 13GB 모자람</span><div class="bar"><i class="no" style="width:100%"></i><span style="left:78%"></span></div></div>
+<div class="row" data-s="114"><span class="nm">qwen4:35b-a3b-bf16 <small>114GB</small></span><span class="st no">안 됨 · 59GB 모자람</span><div class="bar"><i class="no" style="width:100%"></i><span style="left:78%"></span></div></div>
+</div>
+<div class="legend"><span class="k-ok">올라감</span><span class="k-tight">빠듯</span><span class="k-no">안 됨</span><span class="k-lim">GPU 한도</span></div>
+</div>
+<ul class="sm notes gap">
+<li>크기는 Ollama 라이브러리의 내려받기 크기이고, 범위로 적힌 모델은 큰 쪽으로 계산했다. 실제로는 컨텍스트(KV 캐시) 몫이 더 들어서, 한도까지 여유가 4GB보다 적으면 "빠듯"으로 표시했다</li>
+<li>GPU 한도는 Metal이 알려 주는 권장값(<code>recommendedMaxWorkingSetSize</code>)이다. 48GB는 직접 쟀고, 나머지는 GitHub 이슈에 올라온 로그에서 옮겼다. 총 메모리에서 차지하는 비율은 8GB 67%, 16·24GB 74%, 32~48GB 78%, 64·96GB 81%, 128·192GB 84%, 256GB 81%, 512GB 91%다. macOS 버전과 설정에 따라 다를 수 있다</li>
+<li>Mac의 메모리와 GPU 한도는 2진 단위(GiB)이고 내려받기 크기는 10진 단위(GB)다. 여유를 계산할 때는 내려받기 크기를 2진 단위로 바꿨다. 예를 들어 23GB 모델은 21.4로 계산한다</li>
+<li>2대·4대는 같은 메모리의 Mac을 묶었다고 보고 더한 이론값이다</li>
+</ul>
+<p class="sm">내 Mac의 한도(GiB)는 아래 명령으로 잰다. Xcode 명령줄 도구가 필요하다.</p>
+<div class="code"><pre><code>echo 'import Metal; print(Double(MTLCreateSystemDefaultDevice()!.recommendedMaxWorkingSetSize)/1073741824)' | swift -</code></pre></div>
+</section>
+
+<section>
+<h2 id="how">런타임이 모델을 통합 메모리에 올리고 GPU가 계산한다</h2>
+<p>로컬 LLM은 세 부분으로 나뉜다. 모델 파일(가중치), 그 파일을 읽어 돌리는 런타임, 그리고 런타임이 여는 API를 부르는 앱이다.</p>
+<figure class="card">
+<div class="scroll">
+<svg class="dg" viewBox="0 0 720 330" role="img" aria-label="런타임이 모델 파일을 내려받아 통합 메모리에 올리고 GPU가 Metal로 계산한다. 앱은 localhost API로 런타임을 부른다">
+<defs><marker id="mkA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--ink)"/></marker></defs>
+<rect x="10" y="16" width="170" height="92" rx="14" fill="var(--bg)"/>
+<rect x="275" y="16" width="170" height="92" rx="14" fill="var(--accent-soft)"/>
+<rect x="540" y="16" width="170" height="92" rx="14" fill="var(--bg)"/>
+<rect x="110" y="184" width="500" height="138" rx="18" fill="var(--bg)"/>
+<rect x="126" y="200" width="214" height="78" rx="12" fill="var(--card)"/>
+<rect x="352" y="200" width="112" height="78" rx="12" fill="var(--card)"/>
+<rect x="476" y="200" width="118" height="78" rx="12" fill="var(--accent-soft)"/>
+<g stroke="var(--ink)" stroke-width="2" fill="none" marker-end="url(#mkA)">
+<line x1="184" y1="70" x2="271" y2="70"/>
+<line x1="449" y1="70" x2="536" y2="70" marker-start="url(#mkA)"/>
+<line x1="320" y1="112" x2="240" y2="196"/>
+<line x1="532" y1="196" x2="404" y2="113"/>
+</g>
+<g fill="var(--ink)" font-size="13" text-anchor="middle">
+<text x="95" y="48" font-size="16" font-weight="800">모델 파일</text>
+<text x="95" y="72">GGUF 또는 MLX 가중치</text>
+<text x="95" y="92">Hugging Face · Ollama</text>
+<text x="360" y="48" font-size="16" font-weight="800">런타임</text>
+<text x="360" y="72">Ollama · LM Studio</text>
+<text x="360" y="92">mlx-lm · llama.cpp · exo</text>
+<text x="625" y="48" font-size="16" font-weight="800">앱</text>
+<text x="625" y="72">채팅 화면 · curl</text>
+<text x="625" y="92">코딩 도구 · 내 서비스</text>
+<text x="227" y="58">내려받기</text>
+<text x="492" y="58">localhost API</text>
+<text x="262" y="150" text-anchor="end">가중치 적재</text>
+<text x="500" y="150" text-anchor="start">토큰 생성</text>
+<text x="233" y="235" font-size="15" font-weight="700">모델 가중치</text>
+<text x="233" y="257">내려받기 크기만큼</text>
+<text x="408" y="235" font-size="15" font-weight="700">KV 캐시</text>
+<text x="408" y="257">컨텍스트만큼</text>
+<text x="535" y="235" font-size="15" font-weight="700" fill="var(--accent-ink)">GPU</text>
+<text x="535" y="257">Metal 계산</text>
+<text x="360" y="306" font-size="15" font-weight="800">통합 메모리 (CPU와 GPU가 함께 쓴다)</text>
+</g>
+</svg>
+</div>
+<figcaption>가중치를 GPU 전용 메모리로 복사하지 않고 같은 메모리에서 바로 계산한다. 그래서 Mac에서 "VRAM"은 통합 메모리 중 GPU가 쓸 수 있는 몫을 뜻한다.</figcaption>
+</figure>
+<div class="grid2 gap">
+<div class="card">
+<h3>MLX와 llama.cpp, 두 엔진</h3>
+<p><b>MLX</b>는 Apple이 만든 Apple Silicon용 머신러닝 프레임워크다. Ollama는 2026년 3월 0.19부터 MLX 엔진을 붙였고, LM Studio도 MLX와 llama.cpp를 함께 쓴다.</p>
+<p><b>llama.cpp</b>는 C++로 짠 추론 엔진이고, Mac에서는 Metal로 GPU를 쓴다. 모델 형식은 GGUF다.</p>
+</div>
+<div class="card">
+<h3>양자화와 MoE</h3>
+<p><b>양자화</b>는 가중치를 16비트에서 4~8비트로 줄이는 것이다. 4비트면 대략 파라미터 수 × 0.5바이트에 부가 정보가 조금 더 붙는다. 그래서 27B 모델이 18~19GB로 줄어든다.</p>
+<p><b>MoE</b>(Mixture of Experts)는 토큰마다 일부 전문가만 계산한다. 이름의 <code>35B-A3B</code>는 전체 35B 중 3B만 쓴다는 뜻이다. 메모리는 전체 크기만큼 들지만, 토큰마다 읽는 양이 적어 같은 크기의 dense 모델보다 빠르다.</p>
+</div>
+</div>
+</section>
+
+<section>
+<h2 id="start">Ollama로 시작한다</h2>
+<p>처음이면 Ollama를 권한다. 명령 하나로 모델을 받아 돌리고, OpenAI 호환 API도 바로 열린다. 화면에서 고르는 쪽이 편하면 LM Studio를 쓴다.</p>
+<ol class="flow">
+<li><h3>설치: 앱 또는 스크립트</h3>
+<p class="sm">ollama.com에서 dmg를 받거나 아래 스크립트를 쓴다.</p>
+<div class="code"><pre><code>curl -fsSL https://ollama.com/install.sh | sh</code></pre></div></li>
+<li><h3>실행: MLX 태그 모델</h3>
+<p class="sm">태그 끝의 <code>-mlx</code>가 MLX 엔진용이라는 표시다. 이 모델은 23GB라 48GB Mac에 넉넉히 들어간다. 메모리가 작으면 위 막대에서 맞는 모델을 고른다.</p>
+<div class="code"><pre><code>ollama run qwen3.6:35b-mlx</code></pre></div></li>
+<li><h3>호출: OpenAI 호환 API</h3>
+<p class="sm">기본 포트는 11434다. API 키는 아무 값이나 넣어도 된다.</p>
+<div class="code"><pre><code>curl http://localhost:11434/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{"model":"qwen3.6:35b-mlx",
+       "messages":[{"role":"user","content":"안녕"}]}'</code></pre></div></li>
+</ol>
+<div class="stackgap far">
+<div>
+<h3>LM Studio</h3>
+<p class="sm">앱을 한 번 연 뒤부터 <code>lms</code> CLI를 쓸 수 있다. 서버 주소는 <code>http://localhost:1234/v1</code>이다.</p>
+<div class="code"><pre><code>lms get            # 모델 검색·내려받기
+lms load openai/gpt-oss-20b
+lms server start</code></pre></div>
+</div>
+<div>
+<h3>mlx-lm (Python)</h3>
+<p class="sm">MLX를 직접 다룬다. 양자화 변환, 파인튜닝, 여러 대 분산까지 여기서 한다.</p>
+<div class="code"><pre><code>pip install mlx-lm
+mlx_lm.generate --model mistralai/Mistral-7B-Instruct-v0.3 --prompt "hello"
+mlx_lm.chat</code></pre></div>
+</div>
+</div>
+</section>
+
+<section>
+<h2 id="tools">도구는 쓰는 방식이 다르고 엔진은 겹친다</h2>
+<div class="scroll">
+<table class="wide">
+<thead><tr><th>도구</th><th>쓰는 방식</th><th>엔진</th><th>기본 API</th><th>여러 대</th></tr></thead>
+<tbody>
+<tr><td>Ollama</td><td>CLI와 메뉴 막대 앱</td><td>llama.cpp, MLX(<code>-mlx</code> 태그)</td><td><code>:11434/v1</code> OpenAI 호환</td><td>확인한 문서에 없음</td></tr>
+<tr><td>LM Studio</td><td>GUI 앱과 <code>lms</code> CLI, 앱 없는 <code>llmster</code></td><td>MLX, llama.cpp</td><td><code>:1234/v1</code> OpenAI 호환</td><td>LM Link: 내 기기에 올린 모델을 다른 기기에서 부름</td></tr>
+<tr><td>mlx-lm</td><td>Python CLI·라이브러리</td><td>MLX</td><td><code>mlx_lm.server</code>, <code>:8080/v1</code> OpenAI와 비슷한 형식</td><td><code>mlx.launch</code>로 분산</td></tr>
+<tr><td>llama.cpp</td><td>C++ CLI</td><td>Metal, GGUF</td><td><code>llama-server</code></td><td>RPC 백엔드(실험 단계)</td></tr>
+<tr><td>exo</td><td>macOS 앱 또는 소스</td><td>MLX</td><td><code>:52415</code> OpenAI·Claude·Ollama 형식</td><td>핵심 기능. 자동 발견·자동 분할</td></tr>
+</tbody>
+</table>
+</div>
+<p class="sm gap">LM Studio는 Apple Silicon과 macOS 14 이상이 필요하다. Ollama의 MLX 엔진은 3월에 발표할 때 32GB가 넘는 통합 메모리를 요구했다. exo 앱은 macOS 15.1 이상에서 돈다. mlx-lm 문서는 <code>mlx_lm.server</code>에 기본적인 보안 검사만 있으니 운영 환경에 쓰지 말라고 적어 두었다.</p>
+</section>
+
+<section>
+<h2 id="models">48GB Mac에는 30B급 4비트 모델이 맞는다</h2>
+<p>48GB MacBook Pro에서 잰 GPU 권장 한도는 <b>37.4GB</b>다. 모델 가중치와 KV 캐시가 이 안에 들어가야 GPU로 돈다. macOS와 다른 앱도 메모리를 쓰므로 가중치는 20GB대가 편하다.</p>
+<div class="scroll">
+<table class="wide">
+<thead><tr><th>모델 (Ollama 태그)</th><th>크기</th><th>구조</th><th>48GB Mac에서</th></tr></thead>
+<tbody>
+<tr><td><code>gemma4:e2b</code></td><td>4.6~7.5GB</td><td>Gemma 4 소형</td><td class="ok">올라감 · 여유 30.5GB</td></tr>
+<tr><td><code>gemma4:12b</code></td><td>7.7~8.0GB</td><td>Gemma 4 12B</td><td class="ok">올라감 · 여유 30.0GB</td></tr>
+<tr><td><code>gpt-oss:20b</code></td><td>14GB</td><td>MoE 21B, 활성 3.6B</td><td class="ok">올라감 · 여유 24.4GB</td></tr>
+<tr><td><code>gemma4:26b</code></td><td>16~19GB</td><td>MoE 25.2B, 활성 3.8B</td><td class="ok">올라감 · 여유 19.7GB</td></tr>
+<tr><td><code>qwen3.6:27b</code></td><td>18~19GB</td><td>dense 27B</td><td class="ok">올라감 · 여유 19.7GB</td></tr>
+<tr><td><code>qwen3.8:27b</code></td><td>18~19GB</td><td>27B</td><td class="ok">올라감 · 여유 19.7GB</td></tr>
+<tr><td><code>gemma4:31b</code></td><td>19~20GB</td><td>dense 30.7B</td><td class="ok">올라감 · 여유 18.8GB</td></tr>
+<tr><td><code>qwen3.6:35b</code></td><td>23GB</td><td>MoE 35B, 활성 3B</td><td class="ok">올라감 · 여유 16.0GB</td></tr>
+<tr><td><code>qwen4:35b-a3b</code></td><td>37GB</td><td>35B-A3B, 컨텍스트 1M</td><td class="tight">빠듯 · 여유 3.0GB</td></tr>
+<tr><td><code>gpt-oss:120b</code></td><td>65GB</td><td>MoE 117B, 활성 5.1B</td><td class="no">안 됨 · 13GB 모자람</td></tr>
+<tr><td><code>qwen4:35b-a3b-bf16</code></td><td>114GB</td><td>양자화하지 않은 bf16 원본</td><td class="no">안 됨 · 59GB 모자람</td></tr>
+</tbody>
+</table>
+</div>
+<p class="sm gap">크기와 태그는 2026-12-20에 Ollama 라이브러리에서, 파라미터 수와 라이선스는 Hugging Face 모델 카드에서 확인했다. gpt-oss·Qwen 3.6·Gemma 4는 Apache 2.0이다.</p>
+<h3>무엇부터 써 볼까</h3>
+<ul>
+<li><b>빠른 범용</b>: <code>qwen3.6:35b-mlx</code>. MoE라 토큰마다 3B만 계산한다</li>
+<li><b>최신 Qwen 27B</b>: <code>qwen3.8:27b-mlx</code>(19GB)</li>
+<li><b>가볍게</b>: <code>gpt-oss:20b</code>(14GB)나 <code>gemma4:12b-mlx</code>(7.7GB)</li>
+<li><b>무겁게</b>: <code>gemma4:31b</code>(dense 30.7B)</li>
+</ul>
+<p class="sm">크기와 구조를 보고 고른 의견이다. 품질은 직접 써 보고 정한다.</p>
+<h3>GPU 한도 올리기</h3>
+<p>GPU 한도는 sysctl로 늘릴 수 있다. 값은 MB 단위이고, 0이면 기본값이라는 뜻이다.</p>
+<div class="code"><pre><code>sysctl iogpu.wired_limit_mb            # 0이면 기본값
+sudo sysctl iogpu.wired_limit_mb=40960 # 예: 40GB</code></pre></div>
+<p class="sm gap">재부팅하면 기본값으로 돌아간다. macOS가 쓸 메모리는 넉넉히 남긴다. 48GB Mac에서 <code>qwen4:35b-a3b</code>(37GB)는 기본 한도까지 여유가 3GB뿐이라, 컨텍스트를 길게 잡으려면 한도를 올려야 한다.</p>
+</section>
+
+<section>
+<h2 id="levels">30B급 로컬 모델은 시험 문제에서는 상위 모델에 가깝고, 긴 에이전트 작업에서는 크게 뒤진다</h2>
+<p>아래 점수는 대부분 각 회사가 모델 카드에 실은 값이다. 측정 조건(생각 모드, 추론 강도, 도구 사용)이 회사마다 달라서 1~2점 차이는 따지지 않고 큰 흐름만 본다.</p>
+<div class="legend top"><span class="k-ok">로컬 모델</span><span class="k-tight">비교용 상용 모델</span><span class="k-mid">참고용 오픈 모델</span></div>
+<div class="charts">
+<div class="card">
+<h3>GPQA Diamond</h3>
+<p class="sm">대학원 수준의 과학 객관식 시험이다. 지식과 추론을 본다.</p>
+<div class="lv" role="group" aria-label="GPQA Diamond 점수">
+<div class="ref"><b>Opus 4.6 Max</b><span class="tr"><i style="width:91.3%"></i></span><span class="v">91.3</span></div>
+<div><b>qwen3.8:27b</b><span class="tr"><i style="width:89.2%"></i></span><span class="v">89.2</span></div>
+<div><b>qwen3.6:27b</b><span class="tr"><i style="width:87.8%"></i></span><span class="v">87.8</span></div>
+<div class="ref"><b>Claude 4.5 Opus</b><span class="tr"><i style="width:87%"></i></span><span class="v">87.0</span></div>
+<div><b>qwen4:35b-a3b</b><span class="tr"><i style="width:86.9%"></i></span><span class="v">86.9</span></div>
+<div><b>qwen3.6:35b</b><span class="tr"><i style="width:86%"></i></span><span class="v">86.0</span></div>
+<div><b>gemma4:31b</b><span class="tr"><i style="width:84.3%"></i></span><span class="v">84.3</span></div>
+<div><b>gemma4:26b</b><span class="tr"><i style="width:82.3%"></i></span><span class="v">82.3</span></div>
+<div><b>gpt-oss:120b</b><span class="tr"><i style="width:80.1%"></i></span><span class="v">80.1</span></div>
+<div><b>gemma4:12b</b><span class="tr"><i style="width:78.8%"></i></span><span class="v">78.8</span></div>
+<div><b>gpt-oss:20b</b><span class="tr"><i style="width:71.5%"></i></span><span class="v">71.5</span></div>
+<div><b>gemma4:e2b</b><span class="tr"><i style="width:43.4%"></i></span><span class="v">43.4</span></div>
+</div>
+</div>
+<div class="card">
+<h3>SWE-bench Verified</h3>
+<p class="sm">실제 GitHub 저장소의 버그를 고치는 코딩 에이전트 시험이다.</p>
+<div class="lv" role="group" aria-label="SWE-bench Verified 점수">
+<div class="ref"><b>Claude 4.5 Opus</b><span class="tr"><i style="width:80.9%"></i></span><span class="v">80.9</span></div>
+<div><b>qwen3.6:27b</b><span class="tr"><i style="width:77.2%"></i></span><span class="v">77.2</span></div>
+<div><b>qwen3.6:35b</b><span class="tr"><i style="width:73.4%"></i></span><span class="v">73.4</span></div>
+<div><b>gpt-oss:120b</b><span class="tr"><i style="width:62.4%"></i></span><span class="v">62.4</span></div>
+<div><b>gpt-oss:20b</b><span class="tr"><i style="width:60.7%"></i></span><span class="v">60.7</span></div>
+<div><b>gemma4:31b</b><span class="tr"><i style="width:52%"></i></span><span class="v">52.0</span></div>
+<div><b>gemma4:26b</b><span class="tr"><i style="width:17.4%"></i></span><span class="v">17.4</span></div>
+</div>
+<p class="sm after">qwen3.8:27b는 이 시험 대신 더 어려운 SWE-bench Pro 점수를 실었다. 61.7로 qwen3.6:27b(53.5)보다 높다.</p>
+</div>
+<div class="card">
+<h3>Artificial Analysis 지수</h3>
+<p class="sm">지식 업무·코딩·과학·일반 네 분야의 시험 9개를 묶은 종합 지수(v5.1.1)다. 이 글에서 다루는 로컬 모델 중에는 Qwen4만 값이 있다.</p>
+<div class="lv" role="group" aria-label="Artificial Analysis 지수">
+<div class="ref"><b>Claude Opus 5.6 Max</b><span class="tr"><i style="width:92.9%"></i></span><span class="v">65</span></div>
+<div class="mid"><b>Kimi K3.1 Pro (최상위 오픈)</b><span class="tr"><i style="width:61.4%"></i></span><span class="v">43</span></div>
+<div><b>qwen4:35b-a3b (Xhigh)</b><span class="tr"><i style="width:34.3%"></i></span><span class="v">24</span></div>
+<div class="mid"><b>오픈 4B~40B 중앙값</b><span class="tr"><i style="width:24.3%"></i></span><span class="v">17</span></div>
+<div><b>qwen4:35b-a3b (생각 끔)</b><span class="tr"><i style="width:20%"></i></span><span class="v">14</span></div>
+</div>
+<p class="sm after">여기서는 최상위 상용 모델이 Qwen4보다 세 배 가까이 높다. 단답형 시험 점수가 비슷해도 길고 복잡한 작업에서는 격차가 크다.</p>
+</div>
+</div>
+<p class="sm gap">Claude 4.5 Opus와 Opus 4.6 Max 값은 Qwen 모델 카드가 비교표에 실은 것이다. Gemma 4의 SWE-bench Verified도 Gemma 카드에는 없고 Qwen 3.6 카드에 실린 값이다. gpt-oss는 추론 강도 high로 도구 없이 잰 값이다. qwen4는 카드 수치가 그림으로만 있어 Hugging Face 허브에 표시된 GPQA만 실었다.</p>
+
+<h3 id="levels-tiers">등급별로 보면</h3>
+<p class="sm">막대는 그 등급 모델들의 GPQA Diamond 범위(0~100)이고, 세로선은 Claude 4.5 Opus(87.0)다. 쓰임새 설명은 점수를 보고 쓴 의견이다.</p>
+<div class="grid2">
+<div class="card"><h3>소형 · 8GB</h3><p class="who">gemma4:e2b</p><div class="mt" role="img" aria-label="GPQA Diamond 43.4"><i class="one" style="left:43.4%;width:2%"></i><span style="left:87%"></span></div>
+<p class="cap"><span>GPQA 43.4</span></p><p class="sm">짧은 요약·분류·번역 초안까지 맡긴다. 어려운 추론이나 코딩은 맡기지 않는다. 8GB Mac의 한도는 5.3GB라 4.6GB짜리 태그를 고른다.</p></div>
+<div class="card"><h3>중형 · 16~24GB</h3><p class="who">gemma4:12b · gpt-oss:20b</p><div class="mt" role="img" aria-label="GPQA Diamond 71.5~78.8"><i class="one" style="left:71.5%;width:7.3%"></i><span style="left:87%"></span></div>
+<p class="cap"><span>GPQA 71.5~78.8</span></p><p class="sm">일상 질문, 문서 요약, 간단한 스크립트에 쓴다. gpt-oss:20b는 SWE-bench가 60.7이라 코딩 에이전트로도 어느 정도 쓸 수 있다.</p></div>
+<div class="card"><h3>30B급 · 32~48GB</h3><p class="who">qwen3.6 · qwen3.8 · qwen4 · gemma4:26b/31b</p><div class="mt" role="img" aria-label="GPQA Diamond 82.3~89.2"><i class="one" style="left:82.3%;width:6.9%"></i><span style="left:87%"></span></div>
+<p class="cap"><span>GPQA 82.3~89.2</span></p><p class="sm">단답형 시험은 Claude 4.5 Opus 근처다. 코딩 보조까지 맡길 만하고, 코딩 에이전트는 Qwen이 Gemma보다 크게 앞선다.</p></div>
+<div class="card"><h3>대형 · 96GB 이상 또는 48GB 2대</h3><p class="who">gpt-oss:120b</p><div class="mt" role="img" aria-label="GPQA Diamond 80.1"><i class="one" style="left:80.1%;width:2%"></i><span style="left:87%"></span></div>
+<p class="cap"><span>GPQA 80.1</span></p><p class="sm">크다고 점수가 더 높지는 않다. 2025년 8월 모델이라 2026년에 나온 30B급보다 GPQA가 낮고, SWE-bench도 Qwen 3.6보다 낮다.</p></div>
+</div>
+
+<h3 class="gap">점수표</h3>
+<div class="scroll">
+<table class="wide num">
+<thead><tr><th>모델</th><th>출시</th><th>GPQA Diamond</th><th>LiveCodeBench v6</th><th>SWE-bench Verified</th><th>HLE</th><th>MMLU-Pro</th></tr></thead>
+<tbody>
+<tr><td>gemma4:e2b</td><td>2026</td><td>43.4</td><td>44.0</td><td>-</td><td>-</td><td>60.0</td></tr>
+<tr><td>gemma4:12b</td><td>2026</td><td>78.8</td><td>72.0</td><td>-</td><td>5.2</td><td>77.2</td></tr>
+<tr><td>gpt-oss:20b</td><td>2025-08</td><td>71.5</td><td>-</td><td>60.7</td><td>10.9</td><td>-</td></tr>
+<tr><td>gemma4:26b</td><td>2026</td><td>82.3</td><td>77.1</td><td>17.4</td><td>8.7</td><td>82.6</td></tr>
+<tr><td>qwen3.6:27b</td><td>2026-04</td><td>87.8</td><td>83.9</td><td>77.2</td><td>24.0</td><td>86.2</td></tr>
+<tr><td>qwen3.8:27b</td><td>2026-08</td><td>89.2</td><td>90.3</td><td>Pro 61.7</td><td>30.8</td><td>-</td></tr>
+<tr><td>gemma4:31b</td><td>2026</td><td>84.3</td><td>80.0</td><td>52.0</td><td>19.5</td><td>85.2</td></tr>
+<tr><td>qwen3.6:35b</td><td>2026-04</td><td>86.0</td><td>80.4</td><td>73.4</td><td>21.4</td><td>85.2</td></tr>
+<tr><td>qwen4:35b-a3b</td><td>2026-12</td><td>86.9</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
+<tr><td>gpt-oss:120b</td><td>2025-08</td><td>80.1</td><td>-</td><td>62.4</td><td>14.9</td><td>-</td></tr>
+<tr class="cmp"><td>Claude 4.5 Opus (비교)</td><td>-</td><td>87.0</td><td>84.8</td><td>80.9</td><td>30.8</td><td>89.5</td></tr>
+</tbody>
+</table>
+</div>
+<ul class="sm notes gap">
+<li>"-"는 카드에 값이 없다는 뜻이다. gpt-oss는 MMLU-Pro 대신 MMLU를 실었다(120b 90.0, 20b 85.3)</li>
+<li>HLE(Humanity's Last Exam)는 도구 없이 잰 값이고, qwen3.8의 HLE는 GPT-4o가 채점했다</li>
+<li>출시는 모델 카드의 인용 연월이다. Gemma 4는 기술 보고서 연도만 확인했다</li>
+<li>카드에는 채점한 정밀도가 적혀 있지 않다. Ollama로 받는 4비트판은 이보다 조금 낮을 수 있다</li>
+</ul>
+</section>
+
+<section>
+<h2 id="summarize">문서 요약은 gemma4:26b부터 써 본다</h2>
+<p>요약 모델은 세 가지로 고른다. 원문에 없는 내용을 지어내지 않는지(환각률), 긴 문서를 넣었을 때 메모리가 버티는지(KV 캐시), 긴 문서 속 내용을 제대로 찾아내는지(장문 성능)다. gemma4:26b는 이 글에서 다루는 모델 중 측정된 환각률이 가장 낮고, 긴 문서를 넣어도 메모리를 적게 쓴다.</p>
+<div class="charts">
+<div class="card">
+<h3>요약 환각률 (%)</h3>
+<p class="sm">문서를 요약시켰을 때 원문에 없는 내용이 섞인 비율이다. 낮을수록 좋다. Vectara 리더보드(HHEM-2.3, 2026-11-30 갱신) 값이다.</p>
+<div class="lv" role="group" aria-label="요약 환각률">
+<div class="mid"><b>Finix S1 32B (전체 1위)</b><span class="tr"><i style="width:12%"></i></span><span class="v">1.8</span></div>
+<div class="mid"><b>Gemma 3 12B (전 세대)</b><span class="tr"><i style="width:29.3%"></i></span><span class="v">4.4</span></div>
+<div class="mid"><b>Qwen3 8B (전 세대)</b><span class="tr"><i style="width:32%"></i></span><span class="v">4.8</span></div>
+<div><b>gemma4:26b</b><span class="tr"><i style="width:34.7%"></i></span><span class="v">5.2</span></div>
+<div class="ref"><b>GPT-6 Sol</b><span class="tr"><i style="width:43.3%"></i></span><span class="v">6.5</span></div>
+<div><b>gemma4:31b</b><span class="tr"><i style="width:49.3%"></i></span><span class="v">7.4</span></div>
+<div><b>qwen3.6:27b</b><span class="tr"><i style="width:66%"></i></span><span class="v">9.9</span></div>
+<div class="ref"><b>Claude Opus 5.5</b><span class="tr"><i style="width:66%"></i></span><span class="v">9.9</span></div>
+<div class="mid"><b>Qwen3.5 35B-A3B (전 세대)</b><span class="tr"><i style="width:70%"></i></span><span class="v">10.5</span></div>
+<div><b>gpt-oss:120b</b><span class="tr"><i style="width:94.7%"></i></span><span class="v">14.2</span></div>
+</div>
+<p class="sm after">전 세대의 작은 모델인 Gemma 3 12B와 Qwen3 8B는 gemma4:26b보다 더 낮다. qwen3.6:35b, qwen3.8, qwen4, gpt-oss:20b, gemma4:12b는 표에 없다. Qwen3.5 35B-A3B는 qwen3.6:35b의 전 세대다.</p>
+</div>
+<div class="card">
+<h3>128K 토큰을 넣을 때 KV 캐시 (GiB)</h3>
+<p class="sm">긴 문서를 넣으면 가중치와 별도로 드는 메모리다. 각 모델 config.json의 층 구성으로 계산한 f16 기준 값이다.</p>
+<div class="lv" role="group" aria-label="128K 토큰 KV 캐시">
+<div><b>gemma4:12b</b><span class="tr"><i style="width:20.9%"></i></span><span class="v">2.3</span></div>
+<div><b>qwen3.6:35b · qwen4</b><span class="tr"><i style="width:22.7%"></i></span><span class="v">2.5</span></div>
+<div><b>gemma4:26b</b><span class="tr"><i style="width:24.5%"></i></span><span class="v">2.7</span></div>
+<div><b>gpt-oss:20b</b><span class="tr"><i style="width:27.3%"></i></span><span class="v">3.0</span></div>
+<div><b>gpt-oss:120b</b><span class="tr"><i style="width:40.9%"></i></span><span class="v">4.5</span></div>
+<div><b>qwen3.6 · 3.8:27b</b><span class="tr"><i style="width:72.7%"></i></span><span class="v">8.0</span></div>
+<div><b>gemma4:31b</b><span class="tr"><i style="width:98.2%"></i></span><span class="v">10.8</span></div>
+</div>
+<p class="sm after">Qwen은 4층 중 3층이 길이와 무관한 선형 어텐션이고, Gemma는 6층 중 5층이 1024토큰 창만 본다. 그래서 같은 크기라도 차이가 크다. Gemma 4에는 K와 V를 같게 두는 설정(attention_k_eq_v)이 있어, 런타임이 이 설정을 살리면 이보다 작다.</p>
+</div>
+<div class="card">
+<h3>긴 문서에서 찾기 (MRCR v2, %)</h3>
+<p class="sm">128K 토큰 안에 흩어진 내용 8개를 찾아내는 시험이다. Gemma 4 카드에만 있다.</p>
+<div class="lv" role="group" aria-label="MRCR v2 128K 점수">
+<div><b>gemma4:31b</b><span class="tr"><i style="width:66.4%"></i></span><span class="v">66.4</span></div>
+<div><b>gemma4:26b</b><span class="tr"><i style="width:44.1%"></i></span><span class="v">44.1</span></div>
+<div><b>gemma4:12b</b><span class="tr"><i style="width:43.4%"></i></span><span class="v">43.4</span></div>
+<div><b>gemma4:e4b</b><span class="tr"><i style="width:25.4%"></i></span><span class="v">25.4</span></div>
+<div><b>gemma4:e2b</b><span class="tr"><i style="width:19.1%"></i></span><span class="v">19.1</span></div>
+<div class="mid"><b>Gemma 3 27B (전 세대)</b><span class="tr"><i style="width:13.5%"></i></span><span class="v">13.5</span></div>
+</div>
+<p class="sm after">Qwen과 gpt-oss 카드에는 장문 시험 점수가 없다. 한국어와 관련된 근거도 Gemma 4의 다국어 지식 시험(MMMLU) 점수인 26b 86.3, 31b 88.4뿐이다.</p>
+</div>
+</div>
+
+<h3 id="summarize-memory" class="gap">메모리별 추천</h3>
+<p class="sm">막대는 총 메모리에서 가중치와 128K 토큰 KV 캐시가 차지하는 몫이다. 가중치는 내려받기 크기를 2진 단위로 바꾼 값이다. 추천은 위 점수를 보고 고른 의견이다.</p>
+<div class="legend top"><span class="k-ok">가중치</span><span class="k-mid">KV 캐시</span><span class="k-lim">GPU 한도</span></div>
+<div class="grid2">
+<div class="card"><h3>16~24GB</h3><p class="who">gemma4:12b</p><div class="mt" role="img" aria-label="16GB Mac: 가중치 7.5GB와 KV 캐시 2.3GB가 한도 11.8GB 안에 든다"><i class="w" style="left:0;width:46.9%"></i><i class="k" style="left:46.9%;width:14.4%"></i><span style="left:74%"></span></div>
+<p class="cap"><span>7.5 + 2.3GB</span><span>16GB 기준 한도 11.8GB</span></p><p class="sm">128K 토큰을 넣어도 한도 안이다. 장문 찾기는 43.4로 26b와 비슷하다. 환각률은 아직 측정값이 없다.</p></div>
+<div class="card"><h3>32GB</h3><p class="who">gemma4:26b</p><div class="mt" role="img" aria-label="32GB Mac: 가중치 17.7GB와 KV 캐시 2.7GB가 한도 25.0GB 안에 든다"><i class="w" style="left:0;width:55.3%"></i><i class="k" style="left:55.3%;width:8.4%"></i><span style="left:78%"></span></div>
+<p class="cap"><span>17.7 + 2.7GB</span><span>32GB 기준 한도 25.0GB</span></p><p class="sm">환각률이 5.2%다. MoE라 토큰마다 3.8B만 계산해서 긴 입력을 읽는 데 유리하다.</p></div>
+<div class="card"><h3>48GB</h3><p class="who">gemma4:26b, 긴 문서는 gemma4:31b</p><div class="mt" role="img" aria-label="48GB Mac: 가중치 18.6GB와 KV 캐시 10.8GB가 한도 37.4GB 안에 든다"><i class="w" style="left:0;width:38.8%"></i><i class="k" style="left:38.8%;width:22.5%"></i><span style="left:78%"></span></div>
+<p class="cap"><span>31b: 18.6 + 10.8GB</span><span>48GB 기준 한도 37.4GB</span></p><p class="sm">평소에는 26b로 충분하다. 10만 토큰이 넘는 문서에서 여기저기 흩어진 내용을 묶어야 하면 31b가 낫다(장문 찾기 66.4 대 44.1).</p></div>
+<div class="card"><h3>64GB 이상</h3><p class="who">gemma4:31b · 256K 컨텍스트</p><div class="mt" role="img" aria-label="64GB Mac: 가중치 18.6GB와 KV 캐시 20.8GB가 한도 51.8GB 안에 든다"><i class="w" style="left:0;width:29.1%"></i><i class="k" style="left:29.1%;width:32.5%"></i><span style="left:81%"></span></div>
+<p class="cap"><span>18.6 + 20.8GB (256K)</span><span>64GB 기준 한도 51.8GB</span></p><p class="sm">최대 컨텍스트인 256K 토큰을 통째로 넣을 수 있다. 메모리가 빠듯하면 KV 캐시를 q8_0으로 줄인다.</p></div>
+</div>
+<p class="sm gap">qwen3.6:35b는 KV 캐시가 작아 256K를 넣어도 5GiB 정도라 아주 긴 입력에 유리하다. 다만 환각률 측정값이 없고, 전 세대인 Qwen3.5 35B-A3B는 10.5%였다. gpt-oss:120b는 14.2%라 요약에는 맞지 않는다.</p>
+
+<h3 id="summarize-context" class="gap">긴 문서를 넣기 전에 컨텍스트부터 늘린다</h3>
+<p>Ollama는 macOS에서 <code>launchctl setenv</code>로 서버 설정을 바꾸고 앱을 다시 켠다. 앱 설정의 슬라이더로도 바꿀 수 있다.</p>
+<div class="code"><pre><code># 서버 기본 컨텍스트를 128K로
+launchctl setenv OLLAMA_CONTEXT_LENGTH 131072
+# KV 캐시를 f16의 절반으로
+launchctl setenv OLLAMA_KV_CACHE_TYPE q8_0
+# ollama run 대화 안에서 바로 바꾸기
+/set parameter num_ctx 131072
+# 실제로 잡힌 컨텍스트 확인 (CONTEXT 열)
+ollama ps</code></pre></div>
+<p class="gap">LM Studio는 모델을 올릴 때 컨텍스트를 정한다. 메모리가 얼마나 들지 먼저 볼 수 있다.</p>
+<div class="code"><pre><code># 메모리 예상치만 보기
+lms load --estimate-only &lt;모델 키&gt; --context-length 131072
+# 128K로 올리기
+lms load &lt;모델 키&gt; --context-length 131072</code></pre></div>
+<div class="grid2 gap">
+<div class="card"><h3>기본 컨텍스트가 작을 수 있다</h3><p>Ollama FAQ는 4096토큰이라고 하고, 컨텍스트 문서는 GPU 메모리에 따라 4K·32K·256K라고 한다. Mac이 어느 구간인지는 문서에 없으니 <code>ollama ps</code>로 확인한다.</p></div>
+<div class="card"><h3>/v1 API로는 못 바꾼다</h3><p>OpenAI 호환 API에는 컨텍스트 크기 옵션이 없다. 서버 설정을 쓰거나 Ollama 자체 API의 <code>options.num_ctx</code>를 쓴다.</p></div>
+<div class="card"><h3>넘칠 때의 동작은 문서에 없다</h3><p>입력이 컨텍스트보다 길 때 어떻게 되는지는 Ollama 문서에 적혀 있지 않다. 문서 길이보다 넉넉히 잡고, 그래도 넘치는 문서는 나눠서 요약한 뒤 그 요약들을 다시 요약한다.</p></div>
+<div class="card"><h3>한국어 문서는 직접 비교한다</h3><p>Vectara README는 채점 모델이 아직 영어만 지원한다고 적어 두었다. 한국어 요약에서도 순서가 같을지는 확인되지 않았다. Gemma 4의 요약은 평균 67~76단어로 qwen3.6:27b(108단어)보다 짧은데, 짧을수록 지어낼 여지도 적을 수 있다.</p></div>
+</div>
+</section>
+
+<section>
+<h2 id="cluster">클러스터로 묶으면 메모리가 먼저 늘고, 속도는 RDMA가 있어야 는다</h2>
+<p>여러 Mac의 메모리를 합쳐 한 대에 들어가지 않는 모델을 나눠 올린다. 나누는 방식은 둘이고, 어느 방식이냐에 따라 연결 속도가 얼마나 중요한지가 달라진다.</p>
+<figure class="card">
+<div class="grid2 split">
+<svg class="dg half" viewBox="0 0 310 284" role="img" aria-label="파이프라인 분할은 층을 앞뒤로 나누고, 앞 Mac이 끝나면 결과를 한 번만 넘긴다">
+<defs><marker id="mkB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--ink)"/></marker></defs>
+<text x="0" y="24" fill="var(--ink)" font-size="16" font-weight="800">파이프라인 분할</text>
+<g fill="var(--bg)"><rect x="0" y="50" width="118" height="190" rx="14"/><rect x="192" y="50" width="118" height="190" rx="14"/></g>
+<g fill="var(--ink)"><rect x="14" y="82" width="90" height="18" rx="4"/><rect x="14" y="108" width="90" height="18" rx="4"/><rect x="14" y="134" width="90" height="18" rx="4"/><rect x="14" y="160" width="90" height="18" rx="4"/></g>
+<g fill="var(--dim)"><rect x="206" y="82" width="90" height="18" rx="4"/><rect x="206" y="108" width="90" height="18" rx="4"/><rect x="206" y="134" width="90" height="18" rx="4"/><rect x="206" y="160" width="90" height="18" rx="4"/></g>
+<line x1="122" y1="130" x2="188" y2="130" stroke="var(--ink)" stroke-width="2" marker-end="url(#mkB)"/>
+<g fill="var(--ink)" font-size="13" text-anchor="middle">
+<text x="59" y="71" font-weight="700">Mac A</text><text x="251" y="71" font-weight="700">Mac B</text>
+<text x="59" y="202">1~40층</text><text x="251" y="202">41~80층</text>
+<text x="59" y="224">A가 끝나야</text><text x="251" y="224">B가 시작한다</text>
+<text x="155" y="118">한 번</text><text x="155" y="151">넘김</text>
+<text x="155" y="270">용량은 늘고 한 요청의 속도는 그대로다</text>
+</g>
+</svg>
+<svg class="dg half" viewBox="0 0 310 284" role="img" aria-label="텐서 분할은 층마다 반씩 나눠 동시에 계산하고, 매 층 결과를 주고받는다">
+<defs><marker id="mkC" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker></defs>
+<text x="0" y="24" fill="var(--ink)" font-size="16" font-weight="800">텐서 분할</text>
+<g fill="var(--bg)"><rect x="0" y="50" width="126" height="190" rx="14"/><rect x="184" y="50" width="126" height="190" rx="14"/></g>
+<g fill="var(--accent)"><rect x="16" y="82" width="44" height="18" rx="4"/><rect x="16" y="108" width="44" height="18" rx="4"/><rect x="16" y="134" width="44" height="18" rx="4"/><rect x="16" y="160" width="44" height="18" rx="4"/><rect x="250" y="82" width="44" height="18" rx="4"/><rect x="250" y="108" width="44" height="18" rx="4"/><rect x="250" y="134" width="44" height="18" rx="4"/><rect x="250" y="160" width="44" height="18" rx="4"/></g>
+<g stroke="var(--accent)" stroke-width="2.5"><line x1="65" y1="91" x2="245" y2="91" marker-start="url(#mkC)" marker-end="url(#mkC)"/><line x1="65" y1="117" x2="245" y2="117" marker-start="url(#mkC)" marker-end="url(#mkC)"/><line x1="65" y1="143" x2="245" y2="143" marker-start="url(#mkC)" marker-end="url(#mkC)"/><line x1="65" y1="169" x2="245" y2="169" marker-start="url(#mkC)" marker-end="url(#mkC)"/></g>
+<g fill="var(--ink)" font-size="13" text-anchor="middle">
+<text x="63" y="71" font-weight="700">Mac A</text><text x="247" y="71" font-weight="700">Mac B</text>
+<text x="155" y="42" font-weight="700" fill="var(--accent-ink)">매 층 교환</text>
+<text x="63" y="202">층마다 왼쪽 절반</text><text x="247" y="202">층마다 오른쪽 절반</text>
+<text x="63" y="224">둘이 동시에 계산</text><text x="247" y="224">지연에 민감</text>
+<text x="155" y="270" fill="var(--accent-ink)" font-weight="700">용량도 속도도 늘지만 RDMA가 필요하다</text>
+</g>
+</svg>
+</div>
+<figcaption>파이프라인 분할은 Wi-Fi로도 돌지만 한 요청을 더 빠르게 처리하지는 못한다. 텐서 분할은 층마다 결과를 주고받으므로 지연이 짧은 연결, 곧 Thunderbolt 5 RDMA에서 효과가 난다. exo는 두 방식을 모두 지원한다.</figcaption>
+</figure>
+<figure class="card gap">
+<div class="scroll">
+<svg class="dg mesh" viewBox="0 0 420 292" role="img" aria-label="RDMA 클러스터는 Thunderbolt 5 케이블로 모든 Mac 쌍을 직접 잇는다. 스위치는 없다">
+<g stroke="var(--ink)" stroke-width="2.5"><line x1="90" y1="60" x2="330" y2="60"/><line x1="90" y1="220" x2="330" y2="220"/><line x1="90" y1="60" x2="90" y2="220"/><line x1="330" y1="60" x2="330" y2="220"/></g>
+<g stroke="var(--accent)" stroke-width="2.5"><line x1="90" y1="60" x2="330" y2="220"/><line x1="330" y1="60" x2="90" y2="220"/></g>
+<g fill="var(--accent-soft)"><rect x="36" y="34" width="108" height="52" rx="12"/><rect x="276" y="34" width="108" height="52" rx="12"/><rect x="36" y="194" width="108" height="52" rx="12"/><rect x="276" y="194" width="108" height="52" rx="12"/></g>
+<rect x="136" y="116" width="148" height="48" rx="10" fill="var(--card)"/>
+<g fill="var(--ink)" font-size="15" text-anchor="middle">
+<text x="90" y="65" font-size="17" font-weight="700">Mac 1</text><text x="330" y="65" font-size="17" font-weight="700">Mac 2</text><text x="90" y="225" font-size="17" font-weight="700">Mac 3</text><text x="330" y="225" font-size="17" font-weight="700">Mac 4</text>
+<text x="210" y="50">TB5 케이블</text>
+<text x="210" y="136" fill="var(--accent-ink)" font-weight="700">대각선도 직접 연결</text><text x="210" y="156">4대 = 케이블 6개</text>
+<text x="210" y="278">TB5 스위치가 없어 사실상 4대 안팎이다</text>
+</g>
+</svg>
+</div>
+<figcaption>RDMA 메시는 모든 쌍을 케이블로 잇는다. JACCL은 이웃끼리만 잇는 링 구성(<code>jaccl-ring</code>)도 지원한다.</figcaption>
+</figure>
+
+<div class="facts">
+<div class="card"><div class="fig">32 tok/s</div><p class="sm">Qwen3 235B, Mac Studio M3 Ultra 4대(총 1.5TB), exo RDMA. Jeff Geerling이 출시 전 소프트웨어로 재서 2025-12-18에 공개한 값이다.</p></div>
+<div class="card"><div class="fig">약 30 tok/s</div><p class="sm">Kimi K2 Thinking(1T, 활성 32B), 같은 4대 클러스터. DeepSeek V3.1 671B도 돌렸다.</p></div>
+<div class="card"><div class="fig">거의 3배</div><p class="sm">Qwen 3.6 27B를 M3 Ultra 4대와 1대로 비교한 값이다. Apple WWDC26 세션 233에 나온다.</p></div>
+</div>
+
+<div class="card gap">
+<h3>텐서 분할의 속도 향상 (exo README)</h3>
+<div class="lv speed" role="group" aria-label="exo 텐서 분할 속도 향상">
+<div><b>1대</b><span class="tr"><i style="width:31.2%"></i></span><span class="v">1.0배</span></div>
+<div><b>2대</b><span class="tr"><i style="width:56.2%"></i></span><span class="v">1.8배</span></div>
+<div><b>4대</b><span class="tr"><i style="width:100%"></i></span><span class="v">3.2배</span></div>
+</div>
+<p class="sm after">README에 어떤 모델인지는 적혀 있지 않다. 반대로 llama.cpp RPC는 Geerling의 측정에서 노드를 늘릴수록 오히려 느려졌다.</p>
+</div>
+
+<h3 id="cluster-rdma" class="gap">RDMA로 묶는 조건</h3>
+<ul>
+<li>Apple 문서(TN3205)가 적은 조건은 Thunderbolt 5를 갖춘 Apple Silicon Mac과 macOS 26.2 이상이다. exo는 모든 Mac의 macOS 빌드가 정확히 같아야 한다고 적어 두었다</li>
+<li>복구 모드 터미널에서 <code>rdma_ctl enable</code>을 실행하고 재부팅한다. 원격으로는 켤 수 없다. WWDC26 세션은 설정 앱의 "Enable RDMA over Thunderbolt"도 보여 준다</li>
+<li>Thunderbolt Bridge를 끄고 케이블마다 서브넷을 따로 잡는다. exo 앱과 <code>mlx.distributed_config --auto-setup</code>이 대신 해 준다</li>
+<li>RDMA가 없어도 exo는 같은 Wi-Fi·이더넷·Thunderbolt IP로 묶인다. 대신 느리다</li>
+</ul>
+
+<h3 id="cluster-ways" class="gap">묶는 방법 셋</h3>
+<div class="stackgap">
+<div class="card"><h3>exo <span class="tag">가장 쉬움</span></h3>
+<p class="sm">각 Mac에 설치하고 켜면 서로 찾아 붙는다. 클러스터 이름(기본값 <code>exo</code>)이 같으면 된다. 대시보드는 <code>localhost:52415</code>에서 연다.</p>
+<div class="code"><pre><code>brew install --cask exo</code></pre></div></div>
+<div class="card"><h3>MLX distributed <span class="tag">직접 제어</span></h3>
+<p class="sm">ssh로 각 Mac을 돌며 연결을 확인하고 hostfile을 만든 뒤 <code>mlx.launch</code>로 띄운다. <code>--auto-setup</code>은 비밀번호 없는 sudo가 필요하다.</p>
+<div class="code"><pre><code>mlx.distributed_config --verbose \
+  --hosts mac1,mac2 --over thunderbolt \
+  --backend jaccl --auto-setup --output hosts.json
+mlx.launch --verbose --backend jaccl \
+  --hostfile hosts.json -- \
+  python -m mlx_lm chat \
+  --model mlx-community/DeepSeek-R1-0528-4bit</code></pre></div></div>
+<div class="card"><h3>llama.cpp RPC <span class="tag">실험 단계</span></h3>
+<p class="sm">워커마다 <code>-DGGML_RPC=ON</code>으로 빌드해 <code>ggml-rpc-server</code>를 띄우고, 메인에서 <code>--rpc</code>로 붙는다. README는 공개된 네트워크에서 절대 실행하지 말라고 경고한다.</p>
+<div class="code"><pre><code>llama-cli -hf ggml-org/gemma-3-1b-it-GGUF -ngl 99 \
+  --rpc 192.168.88.10:50052,192.168.88.11:50052</code></pre></div></div>
+</div>
+
+<div class="note gap">
+<b>48GB M4 Pro MacBook Pro 두 대를 묶는다면</b><br>
+GPU 한도의 합이 약 75GB라 <code>gpt-oss:120b</code>(65GB)가 계산으로는 들어간다. 위 막대에서 48GB와 2대를 고르면 볼 수 있다. Thunderbolt 5 포트가 있어 TN3205의 RDMA 조건에도 맞는다. 다만 실제로 묶어 돌려 보지는 않았다.
+</div>
+</section>
+
+<section>
+<h2 id="pitfalls">헷갈리기 쉬운 점</h2>
+<div class="grid2">
+<div class="card"><h3>내려받기 크기와 필요한 메모리는 다르다</h3><p>컨텍스트를 길게 잡을수록 KV 캐시가 늘어난다. Ollama는 OpenAI 호환 API로 컨텍스트 크기를 바꿀 수 없고, 모델별로는 Modelfile의 <code>PARAMETER num_ctx</code>로 정한다.</p></div>
+<div class="card"><h3>48GB가 모두 GPU 몫은 아니다</h3><p>48GB Mac의 GPU 권장 한도는 37.4GB다. 이 값을 넘는 모델은 느려지거나 올라가지 않는다. 한도는 sysctl로 올릴 수 있지만, macOS 몫까지 쓰면 시스템이 느려진다.</p></div>
+<div class="card"><h3>클러스터가 먼저 늘리는 것은 용량이다</h3><p>한 대에 들어가는 모델을 여러 대로 나누면 파이프라인 분할에서는 빨라지지 않는다. 속도 향상은 텐서 분할과 RDMA를 함께 쓸 때 나온다.</p></div>
+<div class="card"><h3>RDMA는 Thunderbolt 5 전용이다</h3><p>Thunderbolt 4인 M3 Max에서 MLX RDMA가 거부됐다는 사용자 보고도 있다. Thunderbolt 4 Mac은 TCP로 묶는다.</p></div>
+<div class="card"><h3>Mac과 Linux는 한 exo 클러스터로 못 묶는다</h3><p>서로 다른 MLX 빌드를 써서 붙지 않는다. Linux용 exo는 아직 CPU로만 돈다.</p></div>
+<div class="card"><h3>Ollama의 MLX는 태그로 고른다</h3><p>모델 페이지에서 MLX 표시가 붙은 태그(<code>-mlx</code>, <code>nvfp4</code> 등)가 MLX 엔진으로 돈다. 같은 모델이라도 태그를 고르지 않으면 MLX판이 아닐 수 있다.</p></div>
+</div>
+<h3 id="unknown" class="gap">확인하지 못한 것</h3>
+<ul class="sm notes">
+<li>실제 생성 속도(tok/s)와, 4비트판의 점수가 모델 카드보다 얼마나 낮은지는 직접 재지 않았다</li>
+<li>KV 캐시 크기는 config.json으로 계산한 이론값이다. Ollama와 LM Studio가 실제로 잡는 양은 재지 않았다</li>
+<li>Ollama의 MLX 엔진이 지금 기본값인지, 아직 preview인지는 문서에서 찾지 못했다</li>
+<li>RDMA를 켜는 방법이 복구 모드 명령에서 설정 앱으로 바뀐 것인지는 확인하지 못했다. 두 방법이 서로 다른 출처에 나온다</li>
+</ul>
+</section>
+
+<section class="refs">
+<h2 id="refs">참고</h2>
+<ul>
+<li>Ollama: <a href="https://ollama.com/blog/mlx-apple-silicon">MLX on Apple Silicon (2026-03)</a> · <a href="https://ollama.com/blog/mlx-performance">MLX performance (2026-06)</a> · <a href="https://ollama.com/download/mac">다운로드</a> · <a href="https://docs.ollama.com/api/openai-compatibility">OpenAI 호환 API</a> · <a href="https://docs.ollama.com/context-length">컨텍스트 길이</a> · <a href="https://docs.ollama.com/faq">FAQ</a></li>
+<li>Ollama 라이브러리: <a href="https://ollama.com/library/qwen3.6">qwen3.6</a> · <a href="https://ollama.com/library/qwen3.8">qwen3.8</a> · <a href="https://ollama.com/library/qwen4">qwen4</a> · <a href="https://ollama.com/library/gemma4">gemma4</a> · <a href="https://ollama.com/library/gpt-oss">gpt-oss</a></li>
+<li>LM Studio: <a href="https://lmstudio.ai/docs/app/system-requirements">시스템 요구사항</a> · <a href="https://lmstudio.ai/docs/cli">lms CLI</a> · <a href="https://lmstudio.ai/docs/cli/local-models/load">lms load</a> · <a href="https://lmstudio.ai/docs/lmlink">LM Link</a></li>
+<li>MLX: <a href="https://github.com/ml-explore/mlx-lm">mlx-lm README</a> · <a href="https://github.com/ml-explore/mlx-lm/blob/main/mlx_lm/SERVER.md">mlx_lm.server</a> · <a href="https://ml-explore.github.io/mlx/build/html/usage/distributed.html">MLX distributed</a> · <a href="https://ml-explore.github.io/mlx/build/html/python/_autosummary/mlx.core.set_wired_limit.html">set_wired_limit</a></li>
+<li>모델 카드: <a href="https://huggingface.co/Qwen/Qwen3.6-27B">Qwen3.6-27B</a> · <a href="https://huggingface.co/Qwen/Qwen3.6-35B-A3B">Qwen3.6-35B-A3B</a> · <a href="https://huggingface.co/Qwen/Qwen3.8-27B">Qwen3.8-27B</a> · <a href="https://huggingface.co/Qwen/Qwen4-35B-A3B">Qwen4-35B-A3B</a> · <a href="https://huggingface.co/google/gemma-4-31B">gemma-4-31B</a> · <a href="https://huggingface.co/openai/gpt-oss-20b">gpt-oss-20b</a> · <a href="https://huggingface.co/openai/gpt-oss-120b">gpt-oss-120b</a> · <a href="https://arxiv.org/abs/2508.10925">gpt-oss 모델 카드 논문</a></li>
+<li>config.json: <a href="https://huggingface.co/Qwen/Qwen3.6-35B-A3B/blob/main/config.json">Qwen3.6-35B-A3B</a> · <a href="https://huggingface.co/google/gemma-4-26B-A4B/blob/main/config.json">gemma-4-26B-A4B</a> · <a href="https://huggingface.co/google/gemma-4-31B/blob/main/config.json">gemma-4-31B</a> · <a href="https://huggingface.co/openai/gpt-oss-20b/blob/main/config.json">gpt-oss-20b</a></li>
+<li>벤치마크: <a href="https://artificialanalysis.ai/leaderboards/models">Artificial Analysis 리더보드</a> · <a href="https://artificialanalysis.ai/methodology/intelligence-benchmarking">지수 구성</a> · <a href="https://artificialanalysis.ai/models/qwen4-35b-a3b">Qwen4 35B A3B</a> · <a href="https://github.com/vectara/hallucination-leaderboard">Vectara 요약 환각률 리더보드</a></li>
+<li>클러스터: <a href="https://github.com/exo-explore/exo">exo README</a> · <a href="https://developer.apple.com/documentation/technotes/tn3205-low-latency-communication-with-rdma-over-thunderbolt">Apple TN3205</a> · <a href="https://developer.apple.com/videos/play/wwdc2026/233/">WWDC26 세션 233</a> · <a href="https://jeffgeerling.com/blog/2025/15-tb-vram-on-mac-studio-rdma-over-thunderbolt-5">Jeff Geerling의 Mac Studio 4대 측정</a> · <a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/rpc/README.md">llama.cpp RPC README</a> · <a href="https://discussions.apple.com/thread/256279343">M3 Max TB4 RDMA 미지원 보고</a></li>
+<li>GPU 한도: <a href="https://osxdaily.com/2025/05/07/how-to-increase-vram-allocation-on-apple-silicon-mac/">OSXDaily의 한도 올리기</a>, 로그 출처 <a href="https://github.com/geerlingguy/ai-benchmarks/issues/55">8GB</a> · <a href="https://github.com/ollama/ollama/issues/13460">16·32GB</a> · <a href="https://github.com/ollama/ollama/issues/19757">24GB</a> · <a href="https://github.com/ollama/ollama/issues/19905">36GB</a> · <a href="https://github.com/lmstudio-ai/lmstudio-bug-tracker/issues/1728">64GB</a> · <a href="https://github.com/mdegans/drama_llama/issues/125">96GB</a> · <a href="https://github.com/ggml-org/llama.cpp/issues/20085">128GB</a> · <a href="https://github.com/ollama/ollama/issues/12847">192GB</a> · <a href="https://github.com/ollama/ollama/issues/12845">256·512GB</a></li>
+</ul>
+</section>
+
+<script>
+(function () {
+  // 메모리(GB)별 Metal recommendedMaxWorkingSetSize(GiB)
+  var LIM = {8: 5.33, 16: 11.84, 24: 17.76, 32: 24.96, 36: 28.08, 48: 37.44, 64: 51.84, 96: 77.76, 128: 107.52, 192: 161.28, 256: 208, 512: 464};
+  var GIB = 1.073741824; // 내려받기 크기(10진 GB)를 GiB로 바꾼다
+  var KEY = 'llm-mac-fit', state = { n: 1, m: 48 };
+  var box = document.getElementById('fitBox'), sum = document.getElementById('fitSum');
+  var mems = box.querySelectorAll('[data-m]'), cnts = box.querySelectorAll('[data-n]'), rows = box.querySelectorAll('.row');
+  function judge(s, lim, tot) {
+    if (lim - s >= 4) return ['ok', '올라감 · 여유 ' + (lim - s).toFixed(1) + 'GB'];
+    if (s <= tot) return ['tight', s <= lim ? '빠듯 · 여유 ' + (lim - s).toFixed(1) + 'GB' : '빠듯 · 한도 넘음'];
+    return ['no', '안 됨 · ' + Math.ceil(s - tot) + 'GB 모자람'];
+  }
+  function draw() {
+    var tot = state.m * state.n, lim = LIM[state.m] * state.n;
+    sum.innerHTML = (state.n > 1 ? state.n + '대 합산 ' : '총 메모리 ') + '<b>' + tot + 'GB</b> · GPU 한도 <b>' + lim.toFixed(1) + 'GB</b>';
+    rows.forEach(function (r) {
+      var s = +r.dataset.s / GIB, j = judge(s, lim, tot), st = r.querySelector('.st'), bar = r.querySelector('.bar i');
+      st.className = 'st ' + j[0]; st.textContent = j[1];
+      bar.className = j[0]; bar.style.width = Math.min(s / tot, 1) * 100 + '%';
+      r.querySelector('.bar span').style.left = lim / tot * 100 + '%';
+    });
+    mems.forEach(function (b) { b.setAttribute('aria-pressed', String(+b.dataset.m === state.m)); });
+    cnts.forEach(function (b) { b.setAttribute('aria-pressed', String(+b.dataset.n === state.n)); });
+  }
+  function pick(k, v) {
+    state[k] = v; draw();
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+  }
+  mems.forEach(function (b) { b.addEventListener('click', function () { pick('m', +b.dataset.m); }); });
+  cnts.forEach(function (b) { b.addEventListener('click', function () { pick('n', +b.dataset.n); }); });
+  try {
+    var s = JSON.parse(localStorage.getItem(KEY) || '{}');
+    if (LIM[s.m]) state.m = s.m;
+    if ([1, 2, 4].indexOf(s.n) !== -1) state.n = s.n;
+  } catch (e) {}
+  draw();
+
+  document.querySelectorAll('.code').forEach(function (c) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'cp'; b.textContent = '복사';
+    b.addEventListener('click', function () {
+      var done = function (t) { b.textContent = t; setTimeout(function () { b.textContent = '복사'; }, 1600); };
+      try { navigator.clipboard.writeText(c.querySelector('pre').textContent).then(function () { done('복사됨'); }, function () { done('선택해 복사'); }); }
+      catch (e) { done('선택해 복사'); }
+    });
+    c.appendChild(b);
+  });
+})();
+</script>
+
+</body>
+</html>
