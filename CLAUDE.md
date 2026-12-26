@@ -345,7 +345,7 @@ m = -\frac{n \ln p}{(\ln 2)^2}
 
 **GitHub Actions (`.github/workflows/`):**
 - `preview.yml` - PR마다 미리보기 주소(`pr-<번호>-blog-v2.….workers.dev`)를 만들어 댓글로 달고, PR을 닫으면 지운다. 주소는 누구나 열 수 있지만 검색에는 잡히지 않는다. 빌드 단계는 `deploy.yml`과 같게 유지한다
-- `label-merge-conflict.yml`, `fix-post-date.yml`
+- `label-merge-conflict.yml`
 - `biweekly-news.yml` - 격주 뉴스 글 생성
 - `supabase-keepalive.yml`
 
