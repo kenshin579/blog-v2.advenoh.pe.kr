@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Running LLMs on a Mac</title>
+<style>
+/* blog.html skeleton for the blog-v2 Bento theme. The embed-blog-html skill copies it.
+   - It goes into the post body column (about 720px) as an iframe. The blog's hero card shows the title, date, and tags
+   - In the blog's wide reading mode (TOC collapsed) the iframe grows to 900px. Build figures and grids with fluid widths, not fixed px widths
+   - Only h2/h3 with an id appear in the blog's TOC. Do not add a TOC nav here
+   - When embedded, html[data-framed] is set. Keep the background transparent so the post background shows through
+   - Do not use height:100% or vh units on html/body (auto height reads the height of the <html> box)
+   - The blog passes fonts in through --font-sans / --font-mono. Do not define these two variables directly in :root */
+
+/* ---------- Theme tokens (same as the --bento-* values in app/globals.css) ---------- */
+:root{
+  color-scheme:light;
+  --bg:#F2EFEA;--card:#FFFFFF;--ink:#0F0F0F;--dim:#6B6B6B;
+  --line:rgb(15 15 15/.10);--line-soft:rgb(15 15 15/.06);
+  --accent:#16A968;--accent-ink:#0B7A48;--accent-soft:#CDEFDD;
+  --butter:#F5E6A8;--rose:#F5D5CB;--sage:#D9E4D4;--lavender:#E0D5F0;
+  --code-bg:#0F0F0F;--code-ink:#E8E6E1;--inline-code:rgb(15 15 15/.06);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme=light]){
+    color-scheme:dark;
+    --bg:#161512;--card:#1F1D1A;--ink:#F4F1EA;--dim:#8C857A;
+    --line:rgb(244 241 234/.12);--line-soft:rgb(244 241 234/.07);
+    --accent:#16A968;--accent-ink:#5BD39A;--accent-soft:#164C31;
+    --butter:#4A4220;--rose:#4A2F2F;--sage:#3A4A3A;--lavender:#3A3050;
+    --code-bg:#0B0B0B;--code-ink:#E8E6E1;--inline-code:rgb(255 255 255/.10);
+  }
+}
+:root[data-theme=dark]{
+  color-scheme:dark;
+  --bg:#161512;--card:#1F1D1A;--ink:#F4F1EA;--dim:#8C857A;
+  --line:rgb(244 241 234/.12);--line-soft:rgb(244 241 234/.07);
+  --accent:#16A968;--accent-ink:#5BD39A;--accent-soft:#164C31;
+  --butter:#4A4220;--rose:#4A2F2F;--sage:#3A4A3A;--lavender:#3A3050;
+  --code-bg:#0B0B0B;--code-ink:#E8E6E1;--inline-code:rgb(255 255 255/.10);
+}
+
+/* ---------- Base (same typography as the blog's .prose-bento) ---------- */
+*{box-sizing:border-box;min-width:0}
+html{background:var(--bg)}
+html[data-framed]{background:transparent}
+body{
+  margin:0 auto;max-width:760px;padding:32px 16px 48px;
+  color:var(--ink);
+  font:17px/1.75 var(--font-sans,"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif);
+  -webkit-font-smoothing:antialiased;overflow-x:clip;
+}
+[data-framed] body{max-width:none;padding:0}
+
+h2,h3{margin:0;color:var(--ink)}
+h2{font-size:1.875rem;font-weight:900;letter-spacing:-.035em;line-height:1.25;margin:0 0 .75rem;text-wrap:balance}
+h3{font-size:1.125rem;font-weight:800;letter-spacing:-.02em;line-height:1.35;margin-bottom:6px}
+p{margin:0 0 1.25rem}
+b,strong{font-weight:700}
+a{color:var(--accent-ink);text-underline-offset:2px;text-decoration-thickness:1px}
+a:hover{text-decoration-thickness:2px}
+ul,ol{padding-left:1.5rem;margin:0 0 1.25rem}
+li{margin-bottom:.5rem}
+li::marker{color:var(--dim)}
+code{font-family:var(--font-mono,"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace);font-size:.875em;padding:.125em .375em;border-radius:4px;background:var(--inline-code);overflow-wrap:anywhere}
+pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 var(--font-mono,"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace)}
+pre code{padding:0;background:none;font-size:inherit}
+
+section+section{margin-top:3rem}
+.intro{color:var(--dim)}
+
+/* ---------- Common blocks ---------- */
+/* White card (the blog's bento-card) */
+.card{background:var(--card);border-radius:20px;padding:20px}
+/* Key point box */
+.note{padding:14px 16px;background:var(--accent-soft);border-radius:14px;font-size:15px;line-height:1.65}
+/* Warning box */
+.warn{padding:20px 22px;border-radius:20px;background:var(--rose)}
+/* Highlight box (the blog's blockquote color) */
+.hi{padding:20px 22px;border-radius:20px;background:var(--butter)}
+/* Code and command block (dark card, same as the blog's code blocks) */
+.code{padding:16px 18px;border-radius:20px;background:var(--code-bg);color:var(--code-ink)}
+/* Two-column grid */
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+/* Pill button (selection toggle) */
+.pill{font:inherit;font-size:14px;font-weight:600;min-height:40px;padding:6px 16px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.pill:hover{border-color:var(--ink)}
+.pill[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--card)}
+.pill:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+
+/* Table (the blog's GFM table) */
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;margin-top:16px;font-size:15px;line-height:1.6}
+thead{border-bottom:2px solid var(--line)}
+th,td{text-align:left;vertical-align:top;padding:10px 10px 10px 0}
+th{font-weight:700;font-size:13px;color:var(--dim)}
+tbody tr{border-bottom:1px solid var(--line-soft)}
+
+.refs{font-size:14px;color:var(--dim)}
+.refs h2{font-size:1.25rem}
+
+/* ---------- Components for this post ---------- */
+h2,h3{word-break:keep-all}
+.sm{font-size:15px;line-height:1.65;color:var(--dim)}
+.notes{padding-left:1.25rem}
+ul.gap{margin-top:16px}
+.notes li{margin-bottom:.375rem}
+.gap{margin-top:20px}
+h3.gap{margin-top:32px}
+.after{margin:12px 0 0}
+.card>:last-child,.note>:last-child{margin-bottom:0}
+.card p{font-size:15px;line-height:1.65;margin-bottom:12px}
+.who{font-weight:700}
+.tag{display:inline-block;font-size:12px;font-weight:700;letter-spacing:0;padding:2px 10px;margin-left:4px;border-radius:999px;background:var(--accent-soft);color:var(--ink);vertical-align:2px}
+.answers{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.answers li{background:var(--card);border-radius:20px;padding:18px 20px;margin:0;font-size:15px;line-height:1.65}
+.answers strong{display:block;font-size:17px;font-weight:800;letter-spacing:-.02em;margin-bottom:4px}
+.stackgap{display:grid;gap:14px;margin-top:20px}
+.stackgap.far{gap:28px;margin-top:28px}
+.charts{display:grid;gap:14px}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:14px}
+.fig{font-size:26px;font-weight:900;letter-spacing:-.035em;line-height:1.2;margin-bottom:8px;color:var(--accent-ink)}
+
+/* Memory picker */
+.ctl{margin-bottom:14px}
+.lab{display:block;font-size:13px;font-weight:700;color:var(--dim);margin-bottom:6px}
+.pills{display:flex;flex-wrap:wrap;gap:6px}
+.card .sum{font-size:16px;margin:18px 0 14px}
+.sum b{font-size:22px;font-weight:900;letter-spacing:-.03em}
+.rows{display:grid;gap:12px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:baseline;font-size:14px;line-height:1.4}
+.row .nm{font-weight:700;overflow-wrap:anywhere}
+.row .nm small{font-size:13px;font-weight:400;color:var(--dim);margin-left:4px}
+.row .st{font-size:13px;text-align:right}
+.row .st.tight{font-weight:700}
+.row .st.no{color:var(--dim)}
+.bar{grid-column:1/-1;position:relative;height:12px;border-radius:999px;background:var(--line-soft)}
+.bar i{position:absolute;inset:0 auto 0 0;border-radius:999px;background:var(--accent)}
+.bar i.tight{background:var(--ink)}
+.bar i.no{background:repeating-linear-gradient(135deg,var(--dim) 0 3px,transparent 3px 7px)}
+.bar span{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink);box-shadow:0 0 0 2px var(--card)}
+@media (prefers-reduced-motion:no-preference){.bar i{transition:width .25s ease}}
+
+/* Legend */
+.legend{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:13px;color:var(--dim);margin-top:16px}
+.legend.top{margin:0 0 12px}
+.legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:6px;vertical-align:-1px;background:var(--accent)}
+.legend .k-tight::before{background:var(--ink)}
+.legend .k-mid::before{background:var(--dim)}
+.legend .k-no::before{background:repeating-linear-gradient(135deg,var(--dim) 0 3px,transparent 3px 6px)}
+.legend .k-lim::before{width:2px;height:14px;border-radius:0;background:var(--ink);vertical-align:-2px}
+
+/* Horizontal bar comparison */
+.lv{display:grid;gap:8px}
+.lv>div{display:grid;grid-template-columns:minmax(0,13.5em) minmax(0,1fr) 3em;gap:12px;align-items:center;font-size:14px;line-height:1.35}
+.lv b{font-weight:600;overflow-wrap:anywhere}
+.lv .tr{display:block;height:14px;border-radius:999px;background:var(--line-soft);overflow:hidden}
+.lv .tr i{display:block;height:100%;border-radius:999px;background:var(--accent)}
+.lv .ref .tr i{background:var(--ink)}
+.lv .mid .tr i{background:var(--dim)}
+.lv .mid b{color:var(--dim)}
+.lv .v{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.lv.speed>div{grid-template-columns:3em minmax(0,1fr) 3.5em!important}
+
+/* Range and memory bars */
+.mt{position:relative;height:12px;border-radius:999px;background:var(--line-soft);margin:14px 0 8px}
+.mt i{position:absolute;top:0;bottom:0;background:var(--accent)}
+.mt i.k{background:var(--dim)}
+.mt i.one{border-radius:999px}
+.mt i.w{border-radius:999px 0 0 999px}
+.mt i.k{border-radius:0 999px 999px 0}
+.mt span{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink);box-shadow:0 0 0 2px var(--card)}
+.card .cap{display:flex;justify-content:space-between;gap:10px;font-size:13px;line-height:1.4;margin-bottom:12px;font-variant-numeric:tabular-nums}
+
+/* Ordered steps */
+.flow{list-style:none;padding:0;margin:0;display:grid;gap:14px;counter-reset:f}
+.flow li{counter-increment:f;background:var(--card);border-radius:20px;padding:20px;margin:0}
+.flow h3::before{content:counter(f);display:inline-grid;place-items:center;width:26px;height:26px;margin-right:8px;border-radius:999px;background:var(--accent-soft);font-size:14px}
+.flow p{margin-bottom:12px}
+
+/* Figures */
+figure{margin:0}
+figcaption{font-size:14px;line-height:1.65;color:var(--dim);margin-top:12px}
+.dg{display:block;width:100%;min-width:600px;height:auto;font-family:inherit}
+.dg.half{min-width:0;max-width:400px;margin:0 auto}
+.split{gap:28px}
+.dg.mesh{max-width:460px;min-width:0;margin:0 auto}
+
+/* Code copy */
+.code{position:relative;padding-right:76px}
+.cp{position:absolute;top:10px;right:10px;font:inherit;font-size:12px;font-weight:600;line-height:1;min-height:32px;padding:0 12px;border-radius:999px;border:1px solid currentColor;background:var(--code-bg);color:var(--code-ink);cursor:pointer}
+.cp:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* Tables */
+.wide{min-width:640px}
+td:first-child{font-weight:600}
+.num td:nth-child(n+2){font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.cmp td{background:var(--accent-soft)}
+tr.cmp td:first-child{padding-left:10px;border-radius:10px 0 0 10px}
+tr.cmp td:last-child{border-radius:0 10px 10px 0}
+td.no{color:var(--dim)}
+td.tight{font-weight:700}
+
+@media (max-width:600px){
+  h2{font-size:1.5rem}
+  .grid2,.answers,.facts{grid-template-columns:minmax(0,1fr)}
+  .card,.flow li{padding:18px 16px}
+  .lv>div{grid-template-columns:minmax(0,9em) minmax(0,1fr) 2.8em;gap:8px;font-size:13px}
+  .code{padding:52px 16px 16px}
+}
+</style>
+</head>
+<body>
+
+<section>
+<p>On Apple Silicon, the CPU and GPU share a single pool of memory. So the memory size decides which models you can run, and installing one tool is enough to try them right away. If you run short of memory, you can also link several Macs and split a larger model across them.</p>
+<p class="sm">All values I measured myself come from an M4 Pro MacBook Pro with 48GB of memory (macOS 26.3.1). The Ollama installation screens and basic commands are covered separately in <a href="/ollama-local-llm-server-on-mac/">Building an LLM Server with Ollama</a>.</p>
+<ul class="answers">
+<li><strong>How do I run one?</strong>Install Ollama or LM Studio and download a model. Both can run models on Apple's MLX engine</li>
+<li><strong>Which models run?</strong>On a 48GB Mac, models with a download size under 30GB are comfortable. Qwen 3.6 and 3.8, Gemma 4, and gpt-oss-20b all qualify</li>
+<li><strong>Can I cluster Macs?</strong>Yes. Link them with exo or MLX distributed. With Thunderbolt 5 and macOS 26.2 or later, you can use RDMA for a fast link</li>
+</ul>
+</section>
+
+<section>
+<h2 id="fit">Which models fit on your Mac</h2>
+<p>Pick a memory size and the number of Macs to link, and the chart shows whether each model fits. The length of a bar is the share of total memory the model takes up.</p>
+<div class="card" id="fitBox">
+<div class="ctl"><span class="lab" id="memLab">Memory per Mac</span><div class="pills" role="group" aria-labelledby="memLab"><button type="button" class="pill" data-m="8" aria-pressed="false">8GB</button><button type="button" class="pill" data-m="16" aria-pressed="false">16GB</button><button type="button" class="pill" data-m="24" aria-pressed="false">24GB</button><button type="button" class="pill" data-m="32" aria-pressed="false">32GB</button><button type="button" class="pill" data-m="36" aria-pressed="false">36GB</button><button type="button" class="pill" data-m="48" aria-pressed="true">48GB</button><button type="button" class="pill" data-m="64" aria-pressed="false">64GB</button><button type="button" class="pill" data-m="96" aria-pressed="false">96GB</button><button type="button" class="pill" data-m="128" aria-pressed="false">128GB</button><button type="button" class="pill" data-m="192" aria-pressed="false">192GB</button><button type="button" class="pill" data-m="256" aria-pressed="false">256GB</button><button type="button" class="pill" data-m="512" aria-pressed="false">512GB</button></div></div>
+<div class="ctl"><span class="lab" id="cntLab">Number of Macs</span><div class="pills" role="group" aria-labelledby="cntLab"><button type="button" class="pill" data-n="1" aria-pressed="true">1 Mac</button><button type="button" class="pill" data-n="2" aria-pressed="false">2 Macs</button><button type="button" class="pill" data-n="4" aria-pressed="false">4 Macs</button></div></div>
+<p class="sum" id="fitSum" aria-live="polite">Total memory <b>48GB</b> · GPU limit <b>37.4GB</b></p>
+<div class="rows">
+<div class="row" data-s="7.5"><span class="nm">gemma4:e2b <small>4.6–7.5GB</small></span><span class="st ok">Fits · 30.5GB headroom</span><div class="bar"><i class="ok" style="width:14.6%"></i><span style="left:78%"></span></div></div>
+<div class="row" data-s="8"><span class="nm">gemma4:12b <small>7.7–8.0GB</small></span><span class="st ok">Fits · 30.0GB headroom</span><div class="bar"><i class="ok" style="width:15.5%"></i><span style="left:78%"></span></div></div>
+<div class="row" data-s="14"><span class="nm">gpt-oss:20b <small>14GB</small></span><span class="st ok">Fits · 24.4GB headroom</span><div class="bar"><i class="ok" style="width:27.2%"></i><span style="left:78%"></span></div></div>
+<div class="row" data-s="19"><span class="nm">gemma4:26b <small>16–19GB</small></span><span class="st ok">Fits · 19.7GB headroom</span><div class="bar"><i class="ok" style="width:36.9%"></i><span style="left:78%"></span></div></div>
+<div class="row" data-s="19"><span class="nm">qwen3.6:27b <small>18–19GB</small></span><span class="st ok">Fits · 19.7GB headroom</span><div class="bar"><i class="ok" style="width:36.9%"></i><span style="left:78%"></span></div></div>
+<div class="row" data-s="19"><span class="nm">qwen3.8:27b <small>18–19GB</small></span><span class="st ok">Fits · 19.7GB headroom</span><div class="bar"><i class="ok" style="width:36.9%"></i><span style="left:78%"></span></div></div>
+<div class="row" data-s="20"><span class="nm">gemma4:31b <small>19–20GB</small></span><span class="st ok">Fits · 18.8GB headroom</span><div class="bar"><i class="ok" style="width:38.8%"></i><span style="left:78%"></span></div></div>
+<div class="row" data-s="23"><span class="nm">qwen3.6:35b <small>23GB</small></span><span class="st ok">Fits · 16.0GB headroom</span><div class="bar"><i class="ok" style="width:44.6%"></i><span style="left:78%"></span></div></div>
+<div class="row" data-s="37"><span class="nm">qwen4:35b-a3b <small>37GB</small></span><span class="st tight">Tight · 3.0GB headroom</span><div class="bar"><i class="tight" style="width:71.8%"></i><span style="left:78%"></span></div></div>
+<div class="row" data-s="65"><span class="nm">gpt-oss:120b <small>65GB</small></span><span class="st no">Too big · 13GB short</span><div class="bar"><i class="no" style="width:100%"></i><span style="left:78%"></span></div></div>
+<div class="row" data-s="114"><span class="nm">qwen4:35b-a3b-bf16 <small>114GB</small></span><span class="st no">Too big · 59GB short</span><div class="bar"><i class="no" style="width:100%"></i><span style="left:78%"></span></div></div>
+</div>
+<div class="legend"><span class="k-ok">Fits</span><span class="k-tight">Tight</span><span class="k-no">Too big</span><span class="k-lim">GPU limit</span></div>
+</div>
+<ul class="sm notes gap">
+<li>Sizes are download sizes from the Ollama library. For models listed with a range, I used the larger end. In practice the context (KV cache) needs memory on top of that, so a model is marked "Tight" when it has less than 4GB of headroom below the limit</li>
+<li>The GPU limit is the recommended value reported by Metal (<code>recommendedMaxWorkingSetSize</code>). I measured the 48GB value myself and took the rest from logs posted in GitHub issues. As a share of total memory it is 67% for 8GB, 74% for 16 and 24GB, 78% for 32–48GB, 81% for 64 and 96GB, 84% for 128 and 192GB, 81% for 256GB, and 91% for 512GB. It can vary with the macOS version and settings</li>
+<li>Mac memory and the GPU limit are in binary units (GiB), while download sizes are in decimal units (GB). To calculate headroom, I converted download sizes to binary units. A 23GB model, for example, counts as 21.4</li>
+<li>The figures for 2 and 4 Macs are theoretical sums that assume linked Macs with the same amount of memory</li>
+</ul>
+<p class="sm">Use the command below to measure the limit (GiB) on your own Mac. It requires the Xcode command line tools.</p>
+<div class="code"><pre><code>echo 'import Metal; print(Double(MTLCreateSystemDefaultDevice()!.recommendedMaxWorkingSetSize)/1073741824)' | swift -</code></pre></div>
+</section>
+
+<section>
+<h2 id="how">The runtime loads the model into unified memory and the GPU does the computing</h2>
+<p>A local LLM setup has three parts: the model file (weights), the runtime that reads and runs that file, and the app that calls the API the runtime opens.</p>
+<figure class="card">
+<div class="scroll">
+<svg class="dg" viewBox="0 0 720 330" role="img" aria-label="The runtime downloads the model file and loads it into unified memory, and the GPU computes with Metal. Apps call the runtime through a localhost API">
+<defs><marker id="mkA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--ink)"/></marker></defs>
+<rect x="10" y="16" width="170" height="92" rx="14" fill="var(--bg)"/>
+<rect x="275" y="16" width="170" height="92" rx="14" fill="var(--accent-soft)"/>
+<rect x="540" y="16" width="170" height="92" rx="14" fill="var(--bg)"/>
+<rect x="110" y="184" width="500" height="138" rx="18" fill="var(--bg)"/>
+<rect x="126" y="200" width="214" height="78" rx="12" fill="var(--card)"/>
+<rect x="352" y="200" width="112" height="78" rx="12" fill="var(--card)"/>
+<rect x="476" y="200" width="118" height="78" rx="12" fill="var(--accent-soft)"/>
+<g stroke="var(--ink)" stroke-width="2" fill="none" marker-end="url(#mkA)">
+<line x1="184" y1="70" x2="271" y2="70"/>
+<line x1="449" y1="70" x2="536" y2="70" marker-start="url(#mkA)"/>
+<line x1="320" y1="112" x2="240" y2="196"/>
+<line x1="532" y1="196" x2="404" y2="113"/>
+</g>
+<g fill="var(--ink)" font-size="13" text-anchor="middle">
+<text x="95" y="48" font-size="16" font-weight="800">Model file</text>
+<text x="95" y="72">GGUF or MLX weights</text>
+<text x="95" y="92">Hugging Face · Ollama</text>
+<text x="360" y="48" font-size="16" font-weight="800">Runtime</text>
+<text x="360" y="72">Ollama · LM Studio</text>
+<text x="360" y="92">mlx-lm · llama.cpp · exo</text>
+<text x="625" y="48" font-size="16" font-weight="800">App</text>
+<text x="625" y="72">Chat UI · curl</text>
+<text x="625" y="92">Coding tools · your app</text>
+<text x="227" y="58">Download</text>
+<text x="492" y="58">localhost API</text>
+<text x="262" y="150" text-anchor="end">Load weights</text>
+<text x="500" y="150" text-anchor="start">Generate tokens</text>
+<text x="233" y="235" font-size="15" font-weight="700">Model weights</text>
+<text x="233" y="257">Same as the download size</text>
+<text x="408" y="235" font-size="15" font-weight="700">KV cache</text>
+<text x="408" y="257">Sized by context</text>
+<text x="535" y="235" font-size="15" font-weight="700" fill="var(--accent-ink)">GPU</text>
+<text x="535" y="257">Metal compute</text>
+<text x="360" y="306" font-size="15" font-weight="800">Unified memory (shared by the CPU and GPU)</text>
+</g>
+</svg>
+</div>
+<figcaption>The weights are not copied to dedicated GPU memory. The GPU computes on them directly in the same memory. So on a Mac, "VRAM" means the share of unified memory that the GPU can use.</figcaption>
+</figure>
+<div class="grid2 gap">
+<div class="card">
+<h3>Two engines: MLX and llama.cpp</h3>
+<p><b>MLX</b> is Apple's machine learning framework for Apple Silicon. Ollama added an MLX engine in version 0.19 in March 2026, and LM Studio uses both MLX and llama.cpp.</p>
+<p><b>llama.cpp</b> is an inference engine written in C++. On a Mac it uses the GPU through Metal. Its model format is GGUF.</p>
+</div>
+<div class="card">
+<h3>Quantization and MoE</h3>
+<p><b>Quantization</b> reduces the weights from 16 bits to 4–8 bits. At 4 bits, the size is roughly the parameter count × 0.5 bytes, plus a little extra metadata. That is how a 27B model shrinks to 18–19GB.</p>
+<p><b>MoE</b> (Mixture of Experts) computes only some of the experts for each token. The <code>35B-A3B</code> in a model name means that only 3B of the 35B total parameters are used. It takes up memory for the full size, but it reads less per token, so it is faster than a dense model of the same size.</p>
+</div>
+</div>
+</section>
+
+<section>
+<h2 id="start">Start with Ollama</h2>
+<p>If this is your first time, I recommend Ollama. One command downloads and runs a model, and an OpenAI-compatible API opens right away. If you prefer to pick models from a graphical interface, use LM Studio.</p>
+<ol class="flow">
+<li><h3>Install: app or script</h3>
+<p class="sm">Download the dmg from ollama.com or use the script below.</p>
+<div class="code"><pre><code>curl -fsSL https://ollama.com/install.sh | sh</code></pre></div></li>
+<li><h3>Run: a model with an MLX tag</h3>
+<p class="sm">The <code>-mlx</code> at the end of the tag marks a build for the MLX engine. This model is 23GB, so it fits easily on a 48GB Mac. If you have less memory, pick a model that fits from the chart above.</p>
+<div class="code"><pre><code>ollama run qwen3.6:35b-mlx</code></pre></div></li>
+<li><h3>Call: the OpenAI-compatible API</h3>
+<p class="sm">The default port is 11434. Any value works as the API key.</p>
+<div class="code"><pre><code>curl http://localhost:11434/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{"model":"qwen3.6:35b-mlx",
+       "messages":[{"role":"user","content":"Hello"}]}'</code></pre></div></li>
+</ol>
+<div class="stackgap far">
+<div>
+<h3>LM Studio</h3>
+<p class="sm">You can use the <code>lms</code> CLI once you have opened the app for the first time. The server address is <code>http://localhost:1234/v1</code>.</p>
+<div class="code"><pre><code>lms get            # search for and download models
+lms load openai/gpt-oss-20b
+lms server start</code></pre></div>
+</div>
+<div>
+<h3>mlx-lm (Python)</h3>
+<p class="sm">This works with MLX directly. It handles converting models to quantized versions, fine-tuning, and distributed runs across several machines.</p>
+<div class="code"><pre><code>pip install mlx-lm
+mlx_lm.generate --model mistralai/Mistral-7B-Instruct-v0.3 --prompt "hello"
+mlx_lm.chat</code></pre></div>
+</div>
+</div>
+</section>
+
+<section>
+<h2 id="tools">The tools are used differently, but their engines overlap</h2>
+<div class="scroll">
+<table class="wide">
+<thead><tr><th>Tool</th><th>How you use it</th><th>Engine</th><th>Default API</th><th>Multiple Macs</th></tr></thead>
+<tbody>
+<tr><td>Ollama</td><td>CLI and menu bar app</td><td>llama.cpp, MLX (<code>-mlx</code> tags)</td><td><code>:11434/v1</code> OpenAI-compatible</td><td>Not in the docs I checked</td></tr>
+<tr><td>LM Studio</td><td>GUI app and <code>lms</code> CLI, or <code>llmster</code> without the app</td><td>MLX, llama.cpp</td><td><code>:1234/v1</code> OpenAI-compatible</td><td>LM Link: call a model loaded on one of your devices from another device</td></tr>
+<tr><td>mlx-lm</td><td>Python CLI and library</td><td>MLX</td><td><code>mlx_lm.server</code>, <code>:8080/v1</code> similar to the OpenAI format</td><td>Distributed with <code>mlx.launch</code></td></tr>
+<tr><td>llama.cpp</td><td>C++ CLI</td><td>Metal, GGUF</td><td><code>llama-server</code></td><td>RPC backend (experimental)</td></tr>
+<tr><td>exo</td><td>macOS app or from source</td><td>MLX</td><td><code>:52415</code> OpenAI, Claude, and Ollama formats</td><td>Core feature. Automatic discovery and splitting</td></tr>
+</tbody>
+</table>
+</div>
+<p class="sm gap">LM Studio requires Apple Silicon and macOS 14 or later. When it was announced in March, Ollama's MLX engine required more than 32GB of unified memory. The exo app runs on macOS 15.1 or later. The mlx-lm docs say not to use <code>mlx_lm.server</code> in production because it has only basic security checks.</p>
+</section>
+
+<section>
+<h2 id="models">30B-class 4-bit models suit a 48GB Mac</h2>
+<p>The recommended GPU limit I measured on a 48GB MacBook Pro is <b>37.4GB</b>. The model weights and KV cache must fit within it to run on the GPU. macOS and other apps use memory too, so weights in the 20–30GB range are comfortable.</p>
+<div class="scroll">
+<table class="wide">
+<thead><tr><th>Model (Ollama tag)</th><th>Size</th><th>Architecture</th><th>On a 48GB Mac</th></tr></thead>
+<tbody>
+<tr><td><code>gemma4:e2b</code></td><td>4.6–7.5GB</td><td>Gemma 4, small</td><td class="ok">Fits · 30.5GB headroom</td></tr>
+<tr><td><code>gemma4:12b</code></td><td>7.7–8.0GB</td><td>Gemma 4 12B</td><td class="ok">Fits · 30.0GB headroom</td></tr>
+<tr><td><code>gpt-oss:20b</code></td><td>14GB</td><td>MoE 21B, 3.6B active</td><td class="ok">Fits · 24.4GB headroom</td></tr>
+<tr><td><code>gemma4:26b</code></td><td>16–19GB</td><td>MoE 25.2B, 3.8B active</td><td class="ok">Fits · 19.7GB headroom</td></tr>
+<tr><td><code>qwen3.6:27b</code></td><td>18–19GB</td><td>dense 27B</td><td class="ok">Fits · 19.7GB headroom</td></tr>
+<tr><td><code>qwen3.8:27b</code></td><td>18–19GB</td><td>27B</td><td class="ok">Fits · 19.7GB headroom</td></tr>
+<tr><td><code>gemma4:31b</code></td><td>19–20GB</td><td>dense 30.7B</td><td class="ok">Fits · 18.8GB headroom</td></tr>
+<tr><td><code>qwen3.6:35b</code></td><td>23GB</td><td>MoE 35B, 3B active</td><td class="ok">Fits · 16.0GB headroom</td></tr>
+<tr><td><code>qwen4:35b-a3b</code></td><td>37GB</td><td>35B-A3B, 1M context</td><td class="tight">Tight · 3.0GB headroom</td></tr>
+<tr><td><code>gpt-oss:120b</code></td><td>65GB</td><td>MoE 117B, 5.1B active</td><td class="no">Too big · 13GB short</td></tr>
+<tr><td><code>qwen4:35b-a3b-bf16</code></td><td>114GB</td><td>Original bf16, not quantized</td><td class="no">Too big · 59GB short</td></tr>
+</tbody>
+</table>
+</div>
+<p class="sm gap">I checked sizes and tags in the Ollama library on 2026-12-20, and parameter counts and licenses on the Hugging Face model cards. gpt-oss, Qwen 3.6, and Gemma 4 are Apache 2.0.</p>
+<h3>What to try first</h3>
+<ul>
+<li><b>Fast and general-purpose</b>: <code>qwen3.6:35b-mlx</code>. As an MoE model, it computes only 3B per token</li>
+<li><b>Latest Qwen 27B</b>: <code>qwen3.8:27b-mlx</code> (19GB)</li>
+<li><b>Light</b>: <code>gpt-oss:20b</code> (14GB) or <code>gemma4:12b-mlx</code> (7.7GB)</li>
+<li><b>Heavy</b>: <code>gemma4:31b</code> (dense 30.7B)</li>
+</ul>
+<p class="sm">These picks are my opinion, based on size and architecture. Judge the quality by trying them yourself.</p>
+<h3>Raising the GPU limit</h3>
+<p>You can raise the GPU limit with sysctl. The value is in MB, and 0 means the default.</p>
+<div class="code"><pre><code>sysctl iogpu.wired_limit_mb            # 0 means the default
+sudo sysctl iogpu.wired_limit_mb=40960 # e.g. 40GB</code></pre></div>
+<p class="sm gap">It goes back to the default after a reboot. Leave plenty of memory for macOS. On a 48GB Mac, <code>qwen4:35b-a3b</code> (37GB) has only 3GB of headroom below the default limit, so you need to raise the limit to use a long context.</p>
+</section>
+
+<section>
+<h2 id="levels">30B-class local models come close to top models on exam questions but fall far behind on long agentic tasks</h2>
+<p>Most of the scores below are the values each company published in its model cards. Test conditions (thinking mode, reasoning effort, tool use) differ by company, so I ignore gaps of 1–2 points and look only at the overall trend.</p>
+<div class="legend top"><span class="k-ok">Local models</span><span class="k-tight">Commercial models for comparison</span><span class="k-mid">Open models for reference</span></div>
+<div class="charts">
+<div class="card">
+<h3>GPQA Diamond</h3>
+<p class="sm">A graduate-level multiple-choice science exam. It tests knowledge and reasoning.</p>
+<div class="lv" role="group" aria-label="GPQA Diamond scores">
+<div class="ref"><b>Opus 4.6 Max</b><span class="tr"><i style="width:91.3%"></i></span><span class="v">91.3</span></div>
+<div><b>qwen3.8:27b</b><span class="tr"><i style="width:89.2%"></i></span><span class="v">89.2</span></div>
+<div><b>qwen3.6:27b</b><span class="tr"><i style="width:87.8%"></i></span><span class="v">87.8</span></div>
+<div class="ref"><b>Claude 4.5 Opus</b><span class="tr"><i style="width:87%"></i></span><span class="v">87.0</span></div>
+<div><b>qwen4:35b-a3b</b><span class="tr"><i style="width:86.9%"></i></span><span class="v">86.9</span></div>
+<div><b>qwen3.6:35b</b><span class="tr"><i style="width:86%"></i></span><span class="v">86.0</span></div>
+<div><b>gemma4:31b</b><span class="tr"><i style="width:84.3%"></i></span><span class="v">84.3</span></div>
+<div><b>gemma4:26b</b><span class="tr"><i style="width:82.3%"></i></span><span class="v">82.3</span></div>
+<div><b>gpt-oss:120b</b><span class="tr"><i style="width:80.1%"></i></span><span class="v">80.1</span></div>
+<div><b>gemma4:12b</b><span class="tr"><i style="width:78.8%"></i></span><span class="v">78.8</span></div>
+<div><b>gpt-oss:20b</b><span class="tr"><i style="width:71.5%"></i></span><span class="v">71.5</span></div>
+<div><b>gemma4:e2b</b><span class="tr"><i style="width:43.4%"></i></span><span class="v">43.4</span></div>
+</div>
+</div>
+<div class="card">
+<h3>SWE-bench Verified</h3>
+<p class="sm">A coding agent test that fixes bugs in real GitHub repositories.</p>
+<div class="lv" role="group" aria-label="SWE-bench Verified scores">
+<div class="ref"><b>Claude 4.5 Opus</b><span class="tr"><i style="width:80.9%"></i></span><span class="v">80.9</span></div>
+<div><b>qwen3.6:27b</b><span class="tr"><i style="width:77.2%"></i></span><span class="v">77.2</span></div>
+<div><b>qwen3.6:35b</b><span class="tr"><i style="width:73.4%"></i></span><span class="v">73.4</span></div>
+<div><b>gpt-oss:120b</b><span class="tr"><i style="width:62.4%"></i></span><span class="v">62.4</span></div>
+<div><b>gpt-oss:20b</b><span class="tr"><i style="width:60.7%"></i></span><span class="v">60.7</span></div>
+<div><b>gemma4:31b</b><span class="tr"><i style="width:52%"></i></span><span class="v">52.0</span></div>
+<div><b>gemma4:26b</b><span class="tr"><i style="width:17.4%"></i></span><span class="v">17.4</span></div>
+</div>
+<p class="sm after">Instead of this test, qwen3.8:27b reports a score on the harder SWE-bench Pro. Its 61.7 is higher than qwen3.6:27b (53.5).</p>
+</div>
+<div class="card">
+<h3>Artificial Analysis index</h3>
+<p class="sm">A composite index (v5.1.1) of nine tests in four areas: knowledge work, coding, science, and general. Of the local models covered in this post, only Qwen4 has a value.</p>
+<div class="lv" role="group" aria-label="Artificial Analysis index">
+<div class="ref"><b>Claude Opus 5.6 Max</b><span class="tr"><i style="width:92.9%"></i></span><span class="v">65</span></div>
+<div class="mid"><b>Kimi K3.1 Pro (top open model)</b><span class="tr"><i style="width:61.4%"></i></span><span class="v">43</span></div>
+<div><b>qwen4:35b-a3b (Xhigh)</b><span class="tr"><i style="width:34.3%"></i></span><span class="v">24</span></div>
+<div class="mid"><b>Median of open 4B–40B</b><span class="tr"><i style="width:24.3%"></i></span><span class="v">17</span></div>
+<div><b>qwen4:35b-a3b (thinking off)</b><span class="tr"><i style="width:20%"></i></span><span class="v">14</span></div>
+</div>
+<p class="sm after">Here the top commercial model scores nearly three times as high as Qwen4. Even when scores on short-answer tests are similar, the gap is wide on long, complex work.</p>
+</div>
+</div>
+<p class="sm gap">The Claude 4.5 Opus and Opus 4.6 Max values come from the comparison tables in the Qwen model cards. Likewise, the SWE-bench Verified values for Gemma 4 are not in the Gemma card; they come from the Qwen 3.6 card. The gpt-oss values were measured at high reasoning effort without tools. The qwen4 card shows its numbers only as an image, so I included only the GPQA score displayed on the Hugging Face Hub.</p>
+
+<h3 id="levels-tiers">By tier</h3>
+<p class="sm">Each bar shows the GPQA Diamond range (0–100) of the models in that tier, and the vertical line marks Claude 4.5 Opus (87.0). The usage notes are my opinion, based on the scores.</p>
+<div class="grid2">
+<div class="card"><h3>Small · 8GB</h3><p class="who">gemma4:e2b</p><div class="mt" role="img" aria-label="GPQA Diamond 43.4"><i class="one" style="left:43.4%;width:2%"></i><span style="left:87%"></span></div>
+<p class="cap"><span>GPQA 43.4</span></p><p class="sm">Use it for short summaries, classification, and first-draft translations, but not for hard reasoning or coding. The limit on an 8GB Mac is 5.3GB, so pick the 4.6GB tag.</p></div>
+<div class="card"><h3>Medium · 16–24GB</h3><p class="who">gemma4:12b · gpt-oss:20b</p><div class="mt" role="img" aria-label="GPQA Diamond 71.5~78.8"><i class="one" style="left:71.5%;width:7.3%"></i><span style="left:87%"></span></div>
+<p class="cap"><span>GPQA 71.5–78.8</span></p><p class="sm">Use these for everyday questions, document summaries, and simple scripts. gpt-oss:20b scores 60.7 on SWE-bench, so it is also usable as a coding agent to some extent.</p></div>
+<div class="card"><h3>30B-class · 32–48GB</h3><p class="who">qwen3.6 · qwen3.8 · qwen4 · gemma4:26b/31b</p><div class="mt" role="img" aria-label="GPQA Diamond 82.3~89.2"><i class="one" style="left:82.3%;width:6.9%"></i><span style="left:87%"></span></div>
+<p class="cap"><span>GPQA 82.3–89.2</span></p><p class="sm">On short-answer tests they are close to Claude 4.5 Opus. They are good enough to help with coding, and as coding agents Qwen is far ahead of Gemma.</p></div>
+<div class="card"><h3>Large · 96GB or more, or two 48GB Macs</h3><p class="who">gpt-oss:120b</p><div class="mt" role="img" aria-label="GPQA Diamond 80.1"><i class="one" style="left:80.1%;width:2%"></i><span style="left:87%"></span></div>
+<p class="cap"><span>GPQA 80.1</span></p><p class="sm">Bigger does not mean a higher score. This is an August 2025 model, so its GPQA is lower than the 30B-class models released in 2026, and its SWE-bench is lower than Qwen 3.6.</p></div>
+</div>
+
+<h3 class="gap">Score table</h3>
+<div class="scroll">
+<table class="wide num">
+<thead><tr><th>Model</th><th>Release</th><th>GPQA Diamond</th><th>LiveCodeBench v6</th><th>SWE-bench Verified</th><th>HLE</th><th>MMLU-Pro</th></tr></thead>
+<tbody>
+<tr><td>gemma4:e2b</td><td>2026</td><td>43.4</td><td>44.0</td><td>-</td><td>-</td><td>60.0</td></tr>
+<tr><td>gemma4:12b</td><td>2026</td><td>78.8</td><td>72.0</td><td>-</td><td>5.2</td><td>77.2</td></tr>
+<tr><td>gpt-oss:20b</td><td>2025-08</td><td>71.5</td><td>-</td><td>60.7</td><td>10.9</td><td>-</td></tr>
+<tr><td>gemma4:26b</td><td>2026</td><td>82.3</td><td>77.1</td><td>17.4</td><td>8.7</td><td>82.6</td></tr>
+<tr><td>qwen3.6:27b</td><td>2026-04</td><td>87.8</td><td>83.9</td><td>77.2</td><td>24.0</td><td>86.2</td></tr>
+<tr><td>qwen3.8:27b</td><td>2026-08</td><td>89.2</td><td>90.3</td><td>Pro 61.7</td><td>30.8</td><td>-</td></tr>
+<tr><td>gemma4:31b</td><td>2026</td><td>84.3</td><td>80.0</td><td>52.0</td><td>19.5</td><td>85.2</td></tr>
+<tr><td>qwen3.6:35b</td><td>2026-04</td><td>86.0</td><td>80.4</td><td>73.4</td><td>21.4</td><td>85.2</td></tr>
+<tr><td>qwen4:35b-a3b</td><td>2026-12</td><td>86.9</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
+<tr><td>gpt-oss:120b</td><td>2025-08</td><td>80.1</td><td>-</td><td>62.4</td><td>14.9</td><td>-</td></tr>
+<tr class="cmp"><td>Claude 4.5 Opus (for comparison)</td><td>-</td><td>87.0</td><td>84.8</td><td>80.9</td><td>30.8</td><td>89.5</td></tr>
+</tbody>
+</table>
+</div>
+<ul class="sm notes gap">
+<li>"-" means the card has no value. gpt-oss reports MMLU instead of MMLU-Pro (90.0 for 120b, 85.3 for 20b)</li>
+<li>HLE (Humanity's Last Exam) was measured without tools, and the qwen3.8 HLE was graded by GPT-4o</li>
+<li>Release is the year and month in the model card's citation. For Gemma 4, I could confirm only the year of the technical report</li>
+<li>The cards do not say what precision was used for scoring. The 4-bit versions you get through Ollama may score a little lower</li>
+</ul>
+</section>
+
+<section>
+<h2 id="summarize">For document summaries, start with gemma4:26b</h2>
+<p>I pick a summarization model on three points: whether it avoids making up things that are not in the source (hallucination rate), whether memory holds up when you feed it a long document (KV cache), and whether it reliably finds what is in a long document (long-context performance). gemma4:26b has the lowest measured hallucination rate of the models covered in this post, and it uses little memory even with long documents.</p>
+<div class="charts">
+<div class="card">
+<h3>Summary hallucination rate (%)</h3>
+<p class="sm">The share of summaries that contained something not in the source document. Lower is better. Values are from the Vectara leaderboard (HHEM-2.3, updated 2026-11-30).</p>
+<div class="lv" role="group" aria-label="Summary hallucination rate">
+<div class="mid"><b>Finix S1 32B (#1 overall)</b><span class="tr"><i style="width:12%"></i></span><span class="v">1.8</span></div>
+<div class="mid"><b>Gemma 3 12B (prev. gen)</b><span class="tr"><i style="width:29.3%"></i></span><span class="v">4.4</span></div>
+<div class="mid"><b>Qwen3 8B (prev. gen)</b><span class="tr"><i style="width:32%"></i></span><span class="v">4.8</span></div>
+<div><b>gemma4:26b</b><span class="tr"><i style="width:34.7%"></i></span><span class="v">5.2</span></div>
+<div class="ref"><b>GPT-6 Sol</b><span class="tr"><i style="width:43.3%"></i></span><span class="v">6.5</span></div>
+<div><b>gemma4:31b</b><span class="tr"><i style="width:49.3%"></i></span><span class="v">7.4</span></div>
+<div><b>qwen3.6:27b</b><span class="tr"><i style="width:66%"></i></span><span class="v">9.9</span></div>
+<div class="ref"><b>Claude Opus 5.5</b><span class="tr"><i style="width:66%"></i></span><span class="v">9.9</span></div>
+<div class="mid"><b>Qwen3.5 35B-A3B (prev. gen)</b><span class="tr"><i style="width:70%"></i></span><span class="v">10.5</span></div>
+<div><b>gpt-oss:120b</b><span class="tr"><i style="width:94.7%"></i></span><span class="v">14.2</span></div>
+</div>
+<p class="sm after">Gemma 3 12B and Qwen3 8B, small models from the previous generation, have even lower rates than gemma4:26b. qwen3.6:35b, qwen3.8, qwen4, gpt-oss:20b, and gemma4:12b are not on the leaderboard. Qwen3.5 35B-A3B is the previous generation of qwen3.6:35b.</p>
+</div>
+<div class="card">
+<h3>KV cache with 128K tokens of input (GiB)</h3>
+<p class="sm">This is the memory a long document needs on top of the weights. I calculated the values at f16 from the layer layout in each model's config.json.</p>
+<div class="lv" role="group" aria-label="KV cache at 128K tokens">
+<div><b>gemma4:12b</b><span class="tr"><i style="width:20.9%"></i></span><span class="v">2.3</span></div>
+<div><b>qwen3.6:35b · qwen4</b><span class="tr"><i style="width:22.7%"></i></span><span class="v">2.5</span></div>
+<div><b>gemma4:26b</b><span class="tr"><i style="width:24.5%"></i></span><span class="v">2.7</span></div>
+<div><b>gpt-oss:20b</b><span class="tr"><i style="width:27.3%"></i></span><span class="v">3.0</span></div>
+<div><b>gpt-oss:120b</b><span class="tr"><i style="width:40.9%"></i></span><span class="v">4.5</span></div>
+<div><b>qwen3.6 · 3.8:27b</b><span class="tr"><i style="width:72.7%"></i></span><span class="v">8.0</span></div>
+<div><b>gemma4:31b</b><span class="tr"><i style="width:98.2%"></i></span><span class="v">10.8</span></div>
+</div>
+<p class="sm after">In Qwen, 3 of every 4 layers use linear attention, whose cache does not depend on length. In Gemma, 5 of every 6 layers look only at a 1024-token window. That is why models of the same size differ so much. Gemma 4 also has a setting that keeps K and V identical (attention_k_eq_v), so the cache is smaller than this if the runtime makes use of it.</p>
+</div>
+<div class="card">
+<h3>Retrieval from long documents (MRCR v2, %)</h3>
+<p class="sm">This test asks the model to find 8 items scattered across 128K tokens. Only the Gemma 4 card reports it.</p>
+<div class="lv" role="group" aria-label="MRCR v2 128K scores">
+<div><b>gemma4:31b</b><span class="tr"><i style="width:66.4%"></i></span><span class="v">66.4</span></div>
+<div><b>gemma4:26b</b><span class="tr"><i style="width:44.1%"></i></span><span class="v">44.1</span></div>
+<div><b>gemma4:12b</b><span class="tr"><i style="width:43.4%"></i></span><span class="v">43.4</span></div>
+<div><b>gemma4:e4b</b><span class="tr"><i style="width:25.4%"></i></span><span class="v">25.4</span></div>
+<div><b>gemma4:e2b</b><span class="tr"><i style="width:19.1%"></i></span><span class="v">19.1</span></div>
+<div class="mid"><b>Gemma 3 27B (prev. gen)</b><span class="tr"><i style="width:13.5%"></i></span><span class="v">13.5</span></div>
+</div>
+<p class="sm after">The Qwen and gpt-oss cards have no long-context test scores. The only evidence related to Korean also comes from Gemma 4: its scores on a multilingual knowledge test (MMMLU), 86.3 for 26b and 88.4 for 31b.</p>
+</div>
+</div>
+
+<h3 id="summarize-memory" class="gap">Recommendations by memory size</h3>
+<p class="sm">Each bar shows the share of total memory taken by the weights and a 128K-token KV cache. The weights are download sizes converted to binary units. The recommendations are my opinion, based on the scores above.</p>
+<div class="legend top"><span class="k-ok">Weights</span><span class="k-mid">KV cache</span><span class="k-lim">GPU limit</span></div>
+<div class="grid2">
+<div class="card"><h3>16–24GB</h3><p class="who">gemma4:12b</p><div class="mt" role="img" aria-label="16GB Mac: 7.5GB of weights and a 2.3GB KV cache fit within the 11.8GB limit"><i class="w" style="left:0;width:46.9%"></i><i class="k" style="left:46.9%;width:14.4%"></i><span style="left:74%"></span></div>
+<p class="cap"><span>7.5 + 2.3GB</span><span>16GB Mac limit: 11.8GB</span></p><p class="sm">It stays within the limit even with 128K tokens. Its long-document retrieval score of 43.4 is close to 26b. There is no measured hallucination rate yet.</p></div>
+<div class="card"><h3>32GB</h3><p class="who">gemma4:26b</p><div class="mt" role="img" aria-label="32GB Mac: 17.7GB of weights and a 2.7GB KV cache fit within the 25.0GB limit"><i class="w" style="left:0;width:55.3%"></i><i class="k" style="left:55.3%;width:8.4%"></i><span style="left:78%"></span></div>
+<p class="cap"><span>17.7 + 2.7GB</span><span>32GB Mac limit: 25.0GB</span></p><p class="sm">Its hallucination rate is 5.2%. As an MoE model it computes only 3.8B per token, which helps when reading long inputs.</p></div>
+<div class="card"><h3>48GB</h3><p class="who">gemma4:26b, or gemma4:31b for long documents</p><div class="mt" role="img" aria-label="48GB Mac: 18.6GB of weights and a 10.8GB KV cache fit within the 37.4GB limit"><i class="w" style="left:0;width:38.8%"></i><i class="k" style="left:38.8%;width:22.5%"></i><span style="left:78%"></span></div>
+<p class="cap"><span>31b: 18.6 + 10.8GB</span><span>48GB Mac limit: 37.4GB</span></p><p class="sm">26b is enough for everyday use. If you need to pull together details scattered across a document of more than 100,000 tokens, 31b is better (long-document retrieval 66.4 vs. 44.1).</p></div>
+<div class="card"><h3>64GB or more</h3><p class="who">gemma4:31b · 256K context</p><div class="mt" role="img" aria-label="64GB Mac: 18.6GB of weights and a 20.8GB KV cache fit within the 51.8GB limit"><i class="w" style="left:0;width:29.1%"></i><i class="k" style="left:29.1%;width:32.5%"></i><span style="left:81%"></span></div>
+<p class="cap"><span>18.6 + 20.8GB (256K)</span><span>64GB Mac limit: 51.8GB</span></p><p class="sm">You can use the full maximum context of 256K tokens. If memory is tight, shrink the KV cache with q8_0.</p></div>
+</div>
+<p class="sm gap">qwen3.6:35b has a small KV cache, only about 5GiB even at 256K, so it does well with very long inputs. But there is no measured hallucination rate for it, and its previous generation, Qwen3.5 35B-A3B, came in at 10.5%. gpt-oss:120b is at 14.2%, so it is not a good fit for summaries.</p>
+
+<h3 id="summarize-context" class="gap">Raise the context before you feed in a long document</h3>
+<p>On macOS, change Ollama's server settings with <code>launchctl setenv</code> and restart the app. You can also use the slider in the app settings.</p>
+<div class="code"><pre><code># Set the server's default context to 128K
+launchctl setenv OLLAMA_CONTEXT_LENGTH 131072
+# Set the KV cache to half of f16
+launchctl setenv OLLAMA_KV_CACHE_TYPE q8_0
+# Change it on the spot inside an ollama run chat
+/set parameter num_ctx 131072
+# Check the context actually allocated (CONTEXT column)
+ollama ps</code></pre></div>
+<p class="gap">LM Studio sets the context when you load a model. You can check how much memory it will need first.</p>
+<div class="code"><pre><code># Show only the memory estimate
+lms load --estimate-only &lt;model-key&gt; --context-length 131072
+# Load with 128K
+lms load &lt;model-key&gt; --context-length 131072</code></pre></div>
+<div class="grid2 gap">
+<div class="card"><h3>The default context may be small</h3><p>The Ollama FAQ says 4096 tokens, while the context docs say 4K, 32K, or 256K depending on GPU memory. The docs do not say which bracket a Mac falls into, so check with <code>ollama ps</code>.</p></div>
+<div class="card"><h3>You cannot change it through the /v1 API</h3><p>The OpenAI-compatible API has no option for context size. Use the server settings, or <code>options.num_ctx</code> in Ollama's own API.</p></div>
+<div class="card"><h3>What happens on overflow is not documented</h3><p>The Ollama docs do not say what happens when the input is longer than the context. Set the context comfortably larger than the document. If a document still does not fit, summarize it in pieces and then summarize those summaries.</p></div>
+<div class="card"><h3>For Korean documents, compare for yourself</h3><p>The Vectara README says its scoring model supports only English for now. Whether the ranking holds for Korean summaries has not been confirmed. Gemma 4 summaries average 67–76 words, shorter than qwen3.6:27b (108 words), and a shorter summary may leave less room to make things up.</p></div>
+</div>
+</section>
+
+<section>
+<h2 id="cluster">Clustering adds memory first, and speed improves only with RDMA</h2>
+<p>A cluster combines the memory of several Macs to hold a model that does not fit on one. There are two ways to split a model, and the choice determines how much the connection speed matters.</p>
+<figure class="card">
+<div class="grid2 split">
+<svg class="dg half" viewBox="0 0 310 284" role="img" aria-label="Pipeline parallelism splits the layers into a front part and a back part, and the first Mac passes its result on just once when it finishes">
+<defs><marker id="mkB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--ink)"/></marker></defs>
+<text x="0" y="24" fill="var(--ink)" font-size="16" font-weight="800">Pipeline parallelism</text>
+<g fill="var(--bg)"><rect x="0" y="50" width="118" height="190" rx="14"/><rect x="192" y="50" width="118" height="190" rx="14"/></g>
+<g fill="var(--ink)"><rect x="14" y="82" width="90" height="18" rx="4"/><rect x="14" y="108" width="90" height="18" rx="4"/><rect x="14" y="134" width="90" height="18" rx="4"/><rect x="14" y="160" width="90" height="18" rx="4"/></g>
+<g fill="var(--dim)"><rect x="206" y="82" width="90" height="18" rx="4"/><rect x="206" y="108" width="90" height="18" rx="4"/><rect x="206" y="134" width="90" height="18" rx="4"/><rect x="206" y="160" width="90" height="18" rx="4"/></g>
+<line x1="122" y1="130" x2="188" y2="130" stroke="var(--ink)" stroke-width="2" marker-end="url(#mkB)"/>
+<g fill="var(--ink)" font-size="13" text-anchor="middle">
+<text x="59" y="71" font-weight="700">Mac A</text><text x="251" y="71" font-weight="700">Mac B</text>
+<text x="59" y="202">Layers 1–40</text><text x="251" y="202">Layers 41–80</text>
+<text x="59" y="224">A must finish</text><text x="251" y="224">before B starts</text>
+<text x="155" y="118">Passed</text><text x="155" y="151">once</text>
+<text x="155" y="270">More capacity, same speed per request</text>
+</g>
+</svg>
+<svg class="dg half" viewBox="0 0 310 284" role="img" aria-label="Tensor parallelism splits every layer in half, computes both halves at the same time, and exchanges results at every layer">
+<defs><marker id="mkC" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker></defs>
+<text x="0" y="24" fill="var(--ink)" font-size="16" font-weight="800">Tensor parallelism</text>
+<g fill="var(--bg)"><rect x="0" y="50" width="126" height="190" rx="14"/><rect x="184" y="50" width="126" height="190" rx="14"/></g>
+<g fill="var(--accent)"><rect x="16" y="82" width="44" height="18" rx="4"/><rect x="16" y="108" width="44" height="18" rx="4"/><rect x="16" y="134" width="44" height="18" rx="4"/><rect x="16" y="160" width="44" height="18" rx="4"/><rect x="250" y="82" width="44" height="18" rx="4"/><rect x="250" y="108" width="44" height="18" rx="4"/><rect x="250" y="134" width="44" height="18" rx="4"/><rect x="250" y="160" width="44" height="18" rx="4"/></g>
+<g stroke="var(--accent)" stroke-width="2.5"><line x1="65" y1="91" x2="245" y2="91" marker-start="url(#mkC)" marker-end="url(#mkC)"/><line x1="65" y1="117" x2="245" y2="117" marker-start="url(#mkC)" marker-end="url(#mkC)"/><line x1="65" y1="143" x2="245" y2="143" marker-start="url(#mkC)" marker-end="url(#mkC)"/><line x1="65" y1="169" x2="245" y2="169" marker-start="url(#mkC)" marker-end="url(#mkC)"/></g>
+<g fill="var(--ink)" font-size="13" text-anchor="middle">
+<text x="63" y="71" font-weight="700">Mac A</text><text x="247" y="71" font-weight="700">Mac B</text>
+<text x="155" y="42" font-weight="700" fill="var(--accent-ink)">Exchange at every layer</text>
+<text x="63" y="202">Left half per layer</text><text x="247" y="202">Right half per layer</text>
+<text x="63" y="224">Both run at once</text><text x="247" y="224">Latency-sensitive</text>
+<text x="155" y="270" fill="var(--accent-ink)" font-weight="700">More capacity and speed, but needs RDMA</text>
+</g>
+</svg>
+</div>
+<figcaption>Pipeline parallelism works even over Wi-Fi, but it cannot make a single request faster. Tensor parallelism exchanges results at every layer, so it pays off on a low-latency connection, namely Thunderbolt 5 RDMA. exo supports both.</figcaption>
+</figure>
+<figure class="card gap">
+<div class="scroll">
+<svg class="dg mesh" viewBox="0 0 420 292" role="img" aria-label="An RDMA cluster connects every pair of Macs directly with Thunderbolt 5 cables. There is no switch">
+<g stroke="var(--ink)" stroke-width="2.5"><line x1="90" y1="60" x2="330" y2="60"/><line x1="90" y1="220" x2="330" y2="220"/><line x1="90" y1="60" x2="90" y2="220"/><line x1="330" y1="60" x2="330" y2="220"/></g>
+<g stroke="var(--accent)" stroke-width="2.5"><line x1="90" y1="60" x2="330" y2="220"/><line x1="330" y1="60" x2="90" y2="220"/></g>
+<g fill="var(--accent-soft)"><rect x="36" y="34" width="108" height="52" rx="12"/><rect x="276" y="34" width="108" height="52" rx="12"/><rect x="36" y="194" width="108" height="52" rx="12"/><rect x="276" y="194" width="108" height="52" rx="12"/></g>
+<rect x="136" y="116" width="148" height="48" rx="10" fill="var(--card)"/>
+<g fill="var(--ink)" font-size="15" text-anchor="middle">
+<text x="90" y="65" font-size="17" font-weight="700">Mac 1</text><text x="330" y="65" font-size="17" font-weight="700">Mac 2</text><text x="90" y="225" font-size="17" font-weight="700">Mac 3</text><text x="330" y="225" font-size="17" font-weight="700">Mac 4</text>
+<text x="210" y="50">TB5 cable</text>
+<text x="210" y="136" fill="var(--accent-ink)" font-weight="700">Diagonals wired too</text><text x="210" y="156">4 Macs = 6 cables</text>
+<text x="210" y="278">With no TB5 switch, about 4 Macs is the practical limit</text>
+</g>
+</svg>
+</div>
+<figcaption>An RDMA mesh connects every pair with a cable. JACCL also supports a ring layout (<code>jaccl-ring</code>) that connects only neighbors.</figcaption>
+</figure>
+
+<div class="facts">
+<div class="card"><div class="fig">32 tok/s</div><p class="sm">Qwen3 235B on four Mac Studio M3 Ultras (1.5TB total), exo with RDMA. Jeff Geerling measured this with pre-release software and published it on 2025-12-18.</p></div>
+<div class="card"><div class="fig">~30 tok/s</div><p class="sm">Kimi K2 Thinking (1T, 32B active) on the same four-Mac cluster. It also ran DeepSeek V3.1 671B.</p></div>
+<div class="card"><div class="fig">Nearly 3x</div><p class="sm">Qwen 3.6 27B on four M3 Ultra Macs compared with one. This is from Apple's WWDC26 session 233.</p></div>
+</div>
+
+<div class="card gap">
+<h3>Tensor parallelism speedup by number of Macs (exo README)</h3>
+<div class="lv speed" role="group" aria-label="exo tensor parallelism speedup by number of Macs">
+<div><b>1</b><span class="tr"><i style="width:31.2%"></i></span><span class="v">1.0x</span></div>
+<div><b>2</b><span class="tr"><i style="width:56.2%"></i></span><span class="v">1.8x</span></div>
+<div><b>4</b><span class="tr"><i style="width:100%"></i></span><span class="v">3.2x</span></div>
+</div>
+<p class="sm after">The README does not say which model this was. llama.cpp RPC goes the other way: in Geerling's tests, it got slower as nodes were added.</p>
+</div>
+
+<h3 id="cluster-rdma" class="gap">Requirements for an RDMA cluster</h3>
+<ul>
+<li>Apple's document (TN3205) requires Apple Silicon Macs with Thunderbolt 5 and macOS 26.2 or later. exo adds that the macOS build must be exactly the same on every Mac</li>
+<li>Run <code>rdma_ctl enable</code> in Terminal in recovery mode and reboot. You cannot turn it on remotely. The WWDC26 session also shows "Enable RDMA over Thunderbolt" in the Settings app</li>
+<li>Turn off Thunderbolt Bridge and assign a separate subnet to each cable. The exo app and <code>mlx.distributed_config --auto-setup</code> do this for you</li>
+<li>Even without RDMA, exo can form a cluster over the same Wi-Fi, Ethernet, or Thunderbolt IP network. It is just slower</li>
+</ul>
+
+<h3 id="cluster-ways" class="gap">Three ways to build a cluster</h3>
+<div class="stackgap">
+<div class="card"><h3>exo <span class="tag">Easiest</span></h3>
+<p class="sm">Install and start it on each Mac, and they find and join each other. They only need the same cluster name (<code>exo</code> by default). Open the dashboard at <code>localhost:52415</code>.</p>
+<div class="code"><pre><code>brew install --cask exo</code></pre></div></div>
+<div class="card"><h3>MLX distributed <span class="tag">Direct control</span></h3>
+<p class="sm">The setup command goes through each Mac over ssh, checks the connections, and writes a hostfile. You then launch with <code>mlx.launch</code>. <code>--auto-setup</code> needs passwordless sudo.</p>
+<div class="code"><pre><code>mlx.distributed_config --verbose \
+  --hosts mac1,mac2 --over thunderbolt \
+  --backend jaccl --auto-setup --output hosts.json
+mlx.launch --verbose --backend jaccl \
+  --hostfile hosts.json -- \
+  python -m mlx_lm chat \
+  --model mlx-community/DeepSeek-R1-0528-4bit</code></pre></div></div>
+<div class="card"><h3>llama.cpp RPC <span class="tag">Experimental</span></h3>
+<p class="sm">On each worker, build with <code>-DGGML_RPC=ON</code> and start <code>ggml-rpc-server</code>, then connect from the main machine with <code>--rpc</code>. The README warns never to run it on an open network.</p>
+<div class="code"><pre><code>llama-cli -hf ggml-org/gemma-3-1b-it-GGUF -ngl 99 \
+  --rpc 192.168.88.10:50052,192.168.88.11:50052</code></pre></div></div>
+</div>
+
+<div class="note gap">
+<b>If you link two 48GB M4 Pro MacBook Pros</b><br>
+The combined GPU limit is about 75GB, so <code>gpt-oss:120b</code> (65GB) fits on paper. To see this, pick 48GB and 2 Macs in the chart above. These Macs have Thunderbolt 5 ports, so they also meet the RDMA requirements in TN3205. I have not actually linked two and run it, though.
+</div>
+</section>
+
+<section>
+<h2 id="pitfalls">Common points of confusion</h2>
+<div class="grid2">
+<div class="card"><h3>Download size is not the memory you need</h3><p>The longer the context, the larger the KV cache. In Ollama you cannot change the context size through the OpenAI-compatible API. To set it per model, use <code>PARAMETER num_ctx</code> in the Modelfile.</p></div>
+<div class="card"><h3>The GPU does not get all 48GB</h3><p>The recommended GPU limit on a 48GB Mac is 37.4GB. A model over this limit slows down or fails to load. You can raise the limit with sysctl, but if you use up the memory macOS needs, the whole system slows down.</p></div>
+<div class="card"><h3>What a cluster adds first is capacity</h3><p>If a model already fits on one Mac, splitting it across several with pipeline parallelism does not make it faster. The speedup comes from using tensor parallelism together with RDMA.</p></div>
+<div class="card"><h3>RDMA is for Thunderbolt 5 only</h3><p>One user reported that MLX RDMA was rejected on an M3 Max, which has Thunderbolt 4. Link Thunderbolt 4 Macs over TCP.</p></div>
+<div class="card"><h3>Mac and Linux cannot share an exo cluster</h3><p>They use different MLX builds, so they do not connect. exo for Linux still runs on the CPU only.</p></div>
+<div class="card"><h3>In Ollama, you choose MLX by tag</h3><p>Tags marked MLX on the model page (<code>-mlx</code>, <code>nvfp4</code>, and so on) run on the MLX engine. If you do not pick one of these tags, you may not get the MLX version, even for the same model.</p></div>
+</div>
+<h3 id="unknown" class="gap">What I could not confirm</h3>
+<ul class="sm notes">
+<li>I did not measure actual generation speed (tok/s), or how much lower the 4-bit versions score than the model cards</li>
+<li>The KV cache sizes are theoretical values calculated from config.json. I did not measure how much Ollama and LM Studio actually allocate</li>
+<li>I could not find in the docs whether Ollama's MLX engine is now the default or still in preview</li>
+<li>I could not confirm whether the way to turn on RDMA has moved from the recovery mode command to the Settings app. The two methods come from different sources</li>
+</ul>
+</section>
+
+<section class="refs">
+<h2 id="refs">References</h2>
+<ul>
+<li>Ollama: <a href="https://ollama.com/blog/mlx-apple-silicon">MLX on Apple Silicon (2026-03)</a> · <a href="https://ollama.com/blog/mlx-performance">MLX performance (2026-06)</a> · <a href="https://ollama.com/download/mac">Download</a> · <a href="https://docs.ollama.com/api/openai-compatibility">OpenAI-compatible API</a> · <a href="https://docs.ollama.com/context-length">Context length</a> · <a href="https://docs.ollama.com/faq">FAQ</a></li>
+<li>Ollama library: <a href="https://ollama.com/library/qwen3.6">qwen3.6</a> · <a href="https://ollama.com/library/qwen3.8">qwen3.8</a> · <a href="https://ollama.com/library/qwen4">qwen4</a> · <a href="https://ollama.com/library/gemma4">gemma4</a> · <a href="https://ollama.com/library/gpt-oss">gpt-oss</a></li>
+<li>LM Studio: <a href="https://lmstudio.ai/docs/app/system-requirements">System requirements</a> · <a href="https://lmstudio.ai/docs/cli">lms CLI</a> · <a href="https://lmstudio.ai/docs/cli/local-models/load">lms load</a> · <a href="https://lmstudio.ai/docs/lmlink">LM Link</a></li>
+<li>MLX: <a href="https://github.com/ml-explore/mlx-lm">mlx-lm README</a> · <a href="https://github.com/ml-explore/mlx-lm/blob/main/mlx_lm/SERVER.md">mlx_lm.server</a> · <a href="https://ml-explore.github.io/mlx/build/html/usage/distributed.html">MLX distributed</a> · <a href="https://ml-explore.github.io/mlx/build/html/python/_autosummary/mlx.core.set_wired_limit.html">set_wired_limit</a></li>
+<li>Model cards: <a href="https://huggingface.co/Qwen/Qwen3.6-27B">Qwen3.6-27B</a> · <a href="https://huggingface.co/Qwen/Qwen3.6-35B-A3B">Qwen3.6-35B-A3B</a> · <a href="https://huggingface.co/Qwen/Qwen3.8-27B">Qwen3.8-27B</a> · <a href="https://huggingface.co/Qwen/Qwen4-35B-A3B">Qwen4-35B-A3B</a> · <a href="https://huggingface.co/google/gemma-4-31B">gemma-4-31B</a> · <a href="https://huggingface.co/openai/gpt-oss-20b">gpt-oss-20b</a> · <a href="https://huggingface.co/openai/gpt-oss-120b">gpt-oss-120b</a> · <a href="https://arxiv.org/abs/2508.10925">gpt-oss model card paper</a></li>
+<li>config.json: <a href="https://huggingface.co/Qwen/Qwen3.6-35B-A3B/blob/main/config.json">Qwen3.6-35B-A3B</a> · <a href="https://huggingface.co/google/gemma-4-26B-A4B/blob/main/config.json">gemma-4-26B-A4B</a> · <a href="https://huggingface.co/google/gemma-4-31B/blob/main/config.json">gemma-4-31B</a> · <a href="https://huggingface.co/openai/gpt-oss-20b/blob/main/config.json">gpt-oss-20b</a></li>
+<li>Benchmarks: <a href="https://artificialanalysis.ai/leaderboards/models">Artificial Analysis leaderboard</a> · <a href="https://artificialanalysis.ai/methodology/intelligence-benchmarking">Index methodology</a> · <a href="https://artificialanalysis.ai/models/qwen4-35b-a3b">Qwen4 35B A3B</a> · <a href="https://github.com/vectara/hallucination-leaderboard">Vectara summary hallucination leaderboard</a></li>
+<li>Clusters: <a href="https://github.com/exo-explore/exo">exo README</a> · <a href="https://developer.apple.com/documentation/technotes/tn3205-low-latency-communication-with-rdma-over-thunderbolt">Apple TN3205</a> · <a href="https://developer.apple.com/videos/play/wwdc2026/233/">WWDC26 session 233</a> · <a href="https://jeffgeerling.com/blog/2025/15-tb-vram-on-mac-studio-rdma-over-thunderbolt-5">Jeff Geerling's tests on four Mac Studios</a> · <a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/rpc/README.md">llama.cpp RPC README</a> · <a href="https://discussions.apple.com/thread/256279343">Report that M3 Max TB4 does not support RDMA</a></li>
+<li>GPU limit: <a href="https://osxdaily.com/2025/05/07/how-to-increase-vram-allocation-on-apple-silicon-mac/">OSXDaily on raising the limit</a>, log sources: <a href="https://github.com/geerlingguy/ai-benchmarks/issues/55">8GB</a> · <a href="https://github.com/ollama/ollama/issues/13460">16 and 32GB</a> · <a href="https://github.com/ollama/ollama/issues/19757">24GB</a> · <a href="https://github.com/ollama/ollama/issues/19905">36GB</a> · <a href="https://github.com/lmstudio-ai/lmstudio-bug-tracker/issues/1728">64GB</a> · <a href="https://github.com/mdegans/drama_llama/issues/125">96GB</a> · <a href="https://github.com/ggml-org/llama.cpp/issues/20085">128GB</a> · <a href="https://github.com/ollama/ollama/issues/12847">192GB</a> · <a href="https://github.com/ollama/ollama/issues/12845">256 and 512GB</a></li>
+</ul>
+</section>
+
+<script>
+(function () {
+  // Metal recommendedMaxWorkingSetSize (GiB) by memory size (GB)
+  var LIM = {8: 5.33, 16: 11.84, 24: 17.76, 32: 24.96, 36: 28.08, 48: 37.44, 64: 51.84, 96: 77.76, 128: 107.52, 192: 161.28, 256: 208, 512: 464};
+  var GIB = 1.073741824; // Converts download sizes (decimal GB) to GiB
+  var KEY = 'llm-mac-fit', state = { n: 1, m: 48 };
+  var box = document.getElementById('fitBox'), sum = document.getElementById('fitSum');
+  var mems = box.querySelectorAll('[data-m]'), cnts = box.querySelectorAll('[data-n]'), rows = box.querySelectorAll('.row');
+  function judge(s, lim, tot) {
+    if (lim - s >= 4) return ['ok', 'Fits · ' + (lim - s).toFixed(1) + 'GB headroom'];
+    if (s <= tot) return ['tight', s <= lim ? 'Tight · ' + (lim - s).toFixed(1) + 'GB headroom' : 'Tight · over the limit'];
+    return ['no', 'Too big · ' + Math.ceil(s - tot) + 'GB short'];
+  }
+  function draw() {
+    var tot = state.m * state.n, lim = LIM[state.m] * state.n;
+    sum.innerHTML = (state.n > 1 ? state.n + ' Macs combined ' : 'Total memory ') + '<b>' + tot + 'GB</b> · GPU limit <b>' + lim.toFixed(1) + 'GB</b>';
+    rows.forEach(function (r) {
+      var s = +r.dataset.s / GIB, j = judge(s, lim, tot), st = r.querySelector('.st'), bar = r.querySelector('.bar i');
+      st.className = 'st ' + j[0]; st.textContent = j[1];
+      bar.className = j[0]; bar.style.width = Math.min(s / tot, 1) * 100 + '%';
+      r.querySelector('.bar span').style.left = lim / tot * 100 + '%';
+    });
+    mems.forEach(function (b) { b.setAttribute('aria-pressed', String(+b.dataset.m === state.m)); });
+    cnts.forEach(function (b) { b.setAttribute('aria-pressed', String(+b.dataset.n === state.n)); });
+  }
+  function pick(k, v) {
+    state[k] = v; draw();
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+  }
+  mems.forEach(function (b) { b.addEventListener('click', function () { pick('m', +b.dataset.m); }); });
+  cnts.forEach(function (b) { b.addEventListener('click', function () { pick('n', +b.dataset.n); }); });
+  try {
+    var s = JSON.parse(localStorage.getItem(KEY) || '{}');
+    if (LIM[s.m]) state.m = s.m;
+    if ([1, 2, 4].indexOf(s.n) !== -1) state.n = s.n;
+  } catch (e) {}
+  draw();
+
+  document.querySelectorAll('.code').forEach(function (c) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'cp'; b.textContent = 'Copy';
+    b.addEventListener('click', function () {
+      var done = function (t) { b.textContent = t; setTimeout(function () { b.textContent = 'Copy'; }, 1600); };
+      try { navigator.clipboard.writeText(c.querySelector('pre').textContent).then(function () { done('Copied'); }, function () { done('Select to copy'); }); }
+      catch (e) { done('Select to copy'); }
+    });
+    c.appendChild(b);
+  });
+})();
+</script>
+
+</body>
+</html>
