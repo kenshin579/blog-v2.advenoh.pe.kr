@@ -1,0 +1,1512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Introduction to Tailscale</title>
+<style>
+/* blog-v2 Bento 테마 (embed-blog-html 템플릿에서 가져온 토큰·기본값)
+   - 블로그 글 본문 칼럼(약 720px, 넓게 읽기 900px)에 iframe 으로 들어간다
+   - 임베드되면 html[data-framed] 가 붙고 배경을 투명하게 둔다
+   - html/body 에 height:100% 나 vh 단위를 쓰지 않는다
+   - 글꼴은 블로그가 --font-sans / --font-mono 로 넘겨준다 */
+:root{
+  color-scheme:light;
+  --bg:#F2EFEA;--card:#FFFFFF;--ink:#0F0F0F;--dim:#6B6B6B;
+  --line:rgb(15 15 15/.10);--line-soft:rgb(15 15 15/.06);
+  --accent:#16A968;--accent-ink:#0B7A48;--accent-soft:#CDEFDD;
+  --butter:#F5E6A8;--rose:#F5D5CB;--sage:#D9E4D4;--lavender:#E0D5F0;
+  --code-bg:#0F0F0F;--code-ink:#E8E6E1;--inline-code:rgb(15 15 15/.06);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme=light]){
+    color-scheme:dark;
+    --bg:#161512;--card:#1F1D1A;--ink:#F4F1EA;--dim:#8C857A;
+    --line:rgb(244 241 234/.12);--line-soft:rgb(244 241 234/.07);
+    --accent:#16A968;--accent-ink:#5BD39A;--accent-soft:#164C31;
+    --butter:#4A4220;--rose:#4A2F2F;--sage:#3A4A3A;--lavender:#3A3050;
+    --code-bg:#0B0B0B;--code-ink:#E8E6E1;--inline-code:rgb(255 255 255/.10);
+  }
+}
+:root[data-theme=dark]{
+  color-scheme:dark;
+  --bg:#161512;--card:#1F1D1A;--ink:#F4F1EA;--dim:#8C857A;
+  --line:rgb(244 241 234/.12);--line-soft:rgb(244 241 234/.07);
+  --accent:#16A968;--accent-ink:#5BD39A;--accent-soft:#164C31;
+  --butter:#4A4220;--rose:#4A2F2F;--sage:#3A4A3A;--lavender:#3A3050;
+  --code-bg:#0B0B0B;--code-ink:#E8E6E1;--inline-code:rgb(255 255 255/.10);
+}
+html{background:var(--bg)}
+html[data-framed]{background:transparent}
+  /* 이 글의 토큰: 면·글자·선은 블로그 토큰을 쓰고, 그림의 의미 색(터널·제어·중계·단계)만 따로 둔다 */
+  :root {
+    --ts-bg: var(--bg);
+    --ts-fg: var(--ink);
+    --ts-muted: var(--dim);
+    --ts-border: var(--line);
+    --ts-card: var(--card);
+    --ts-soft: var(--line-soft);
+    --ts-accent: light-dark(#2563eb, #74a4ff);
+    --ts-accent2: light-dark(#15803d, #4ade80);
+    --ts-accent3: light-dark(#c2410c, #f59e42);
+    --ts-primary: var(--ink);
+    --ts-primary-fg: var(--card);
+    --ts-radius: 14px;
+  }
+  * { box-sizing: border-box; min-width: 0; }
+  body {
+    margin: 0 auto; max-width: 760px; padding: 32px 16px 48px;
+    color: var(--ts-fg);
+    font-family: var(--font-sans, "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif);
+    font-size: 17px; line-height: 1.75;
+    -webkit-font-smoothing: antialiased;
+    word-break: keep-all; overflow-wrap: break-word;
+    overflow-x: clip;
+  }
+  [data-framed] body { max-width: none; padding: 0; }
+  .ts { font-size: 15px; line-height: 1.65; }
+  h2 { font-size: 1.875rem; font-weight: 900; letter-spacing: -.035em; line-height: 1.25; margin: 3rem 0 .75rem; text-wrap: balance; color: var(--ts-fg); }
+  @media (max-width: 600px) { h2 { font-size: 1.5rem; } .box { padding: 14px; } }
+  h3 { font-size: 15px; margin: 0; }
+  p { margin: 0 0 10px; }
+  .lead { color: var(--ts-fg); margin-bottom: 16px; font-size: 17px; line-height: 1.75; }
+  code, pre { font-family: var(--font-mono, "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace); font-size: 12.5px; }
+  code { background: var(--inline-code); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+  pre {
+    background: var(--code-bg); color: var(--code-ink); padding: 12px 14px; border-radius: 12px;
+    overflow-x: auto; margin: 8px 0 0; line-height: 1.5;
+  }
+  pre code { background: none; padding: 0; }
+  a { color: var(--accent-ink); text-underline-offset: 2px; text-decoration-thickness: 1px; }
+
+  .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+  .box {
+    border: 0; border-radius: 20px;
+    background: var(--ts-card); color: var(--ts-fg); padding: 20px;
+  }
+  .summary .k { font-size: 12px; color: var(--ts-muted); margin-bottom: 2px; }
+  .summary .v { font-weight: 600; }
+
+  .compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+  .compare h3 { margin-bottom: 6px; }
+  .compare ul { margin: 8px 0 0; padding-left: 18px; color: var(--ts-muted); }
+  svg { width: 100%; height: auto; display: block; }
+  svg text { font-family: inherit; }
+  .n rect { fill: var(--ts-card); stroke: var(--ts-border); stroke-width: 1.5; }
+  .n text { fill: var(--ts-fg); font-size: 12px; text-anchor: middle; dominant-baseline: middle; }
+  .n.hub rect { stroke: var(--ts-accent3); stroke-width: 2; }
+  .n.ctl rect { stroke: var(--ts-accent); stroke-dasharray: 4 3; }
+  .ln { stroke: var(--ts-muted); stroke-width: 1.6; fill: none; }
+  .ln.data { stroke: var(--ts-accent2); stroke-width: 2; }
+  .ln.hubl { stroke: var(--ts-accent3); stroke-width: 2; }
+  .ln.ctl { stroke: var(--ts-accent); stroke-dasharray: 4 4; stroke-width: 1.2; opacity: .8; }
+  .cap { fill: var(--ts-muted); font-size: 11px; text-anchor: middle; }
+
+  .steps { counter-reset: s; list-style: none; padding: 0; margin: 12px 0 0; }
+  .steps li { counter-increment: s; position: relative; padding-left: 32px; margin-bottom: 8px; }
+  .steps li::before {
+    content: counter(s); position: absolute; left: 0; top: 1px;
+    width: 22px; height: 22px; border-radius: 50%;
+    background: var(--ts-soft); color: var(--ts-fg);
+    font-size: 12px; font-weight: 600; text-align: center; line-height: 22px;
+  }
+
+
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--ts-border); vertical-align: top; }
+  th { color: var(--ts-muted); font-weight: 500; white-space: nowrap; }
+  td:first-child { font-weight: 600; white-space: nowrap; }
+
+  .status { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+  .st .k { font-size: 12px; color: var(--ts-muted); }
+  .st .v { font-weight: 600; margin-top: 2px; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+  .ok { background: var(--ts-accent2); }
+  .off { background: var(--ts-muted); }
+  .warn { background: var(--ts-accent3); }
+  .st .d { font-size: 12.5px; color: var(--ts-muted); margin-top: 4px; }
+
+  .group-title { display: flex; align-items: baseline; gap: 8px; margin: 22px 0 8px; }
+  .group-title span { color: var(--ts-muted); font-size: 13px; }
+  .ideas { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; }
+  .idea .hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .tag { font-size: 11.5px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--ts-border); color: var(--ts-muted); white-space: nowrap; }
+  .tag.e { border-color: var(--ts-accent2); color: var(--ts-accent2); }
+  .tag.m { border-color: var(--ts-accent); color: var(--ts-accent); }
+  .tag.h { border-color: var(--ts-accent3); color: var(--ts-accent3); }
+  .idea p { margin: 0 0 6px; }
+  .idea .mine { font-size: 13px; border-left: 3px solid var(--accent); padding-left: 8px; margin: 8px 0 0; }
+  .idea .warnline { font-size: 12.5px; color: var(--ts-muted); margin-top: 8px; }
+
+  .toc { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 18px 0 0; font-size: 13.5px; }
+  .toc a { color: var(--ts-muted); text-decoration: none; }
+  .toc a:hover { color: var(--ts-accent); text-decoration: underline; }
+  html { scroll-padding-top: 16px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
+  .chips button {
+    font: inherit; font-size: 13px; cursor: pointer; min-height: 40px;
+    border: 1px solid var(--ts-border); border-radius: 999px; padding: 8px 14px;
+    background: var(--ts-card); color: var(--ts-fg);
+  }
+  .chips button:hover { background: var(--ts-soft); }
+  .chips button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .chips button[aria-pressed="true"] { background: var(--ts-primary); color: var(--ts-primary-fg); border-color: var(--ts-primary); }
+  .chips .n { opacity: .6; margin-left: 5px; font-variant-numeric: tabular-nums; }
+  .cases { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 12px; }
+  .case { display: flex; flex-direction: column; gap: 6px; }
+  .case[hidden] { display: none; }
+  .case-hd { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .cat { font-size: 12px; color: var(--ts-muted); white-space: nowrap; }
+  .case p { margin: 0; font-size: 14px; }
+  .feats { display: flex; flex-wrap: wrap; gap: 4px; margin-top: auto; padding-top: 4px; }
+  .feats span { font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--ts-soft); color: var(--ts-fg); }
+  .srcl { font-size: 12.5px; }
+  .vendor { font-size: 12px; color: var(--ts-muted); }
+  .zone { fill: var(--ts-soft); stroke: var(--ts-border); stroke-width: 1.5; stroke-dasharray: 5 4; }
+  .zl { fill: var(--ts-fg); font-size: 13px; font-weight: 600; }
+  .n text.sub { fill: var(--ts-muted); font-size: 11px; }
+  .cl { fill: var(--ts-accent); font-size: 12px; text-anchor: middle; }
+  .dev rect { fill: var(--ts-card); stroke-width: 2; }
+  .dev.mini rect { stroke: var(--ts-accent3); }
+  .dev.book rect { stroke: var(--ts-accent); }
+  .dev .t1 { fill: var(--ts-fg); font-size: 13px; font-weight: 600; text-anchor: middle; }
+  .dev .t2 { fill: var(--ts-fg); font-size: 11px; text-anchor: middle; font-family: var(--font-mono, "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace); }
+  .dev .t3 { fill: var(--ts-muted); font-size: 11px; text-anchor: middle; }
+  .tun { stroke: var(--ts-accent2); stroke-width: 4; }
+  #tsArrow path { fill: var(--ts-accent2); }
+  .tl { fill: var(--ts-accent2); font-size: 12px; font-weight: 600; text-anchor: middle; }
+  .fnote { fill: var(--ts-muted); font-size: 11px; text-anchor: middle; }
+  .bl { fill: var(--ts-fg); font-size: 12px; text-anchor: middle; }
+  .steps2 { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 10px; }
+  .step { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; }
+  .step .num {
+    width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--ts-primary); color: var(--ts-primary-fg); font-weight: 700; font-size: 14px;
+  }
+  .step h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 6px; }
+  .step p { margin: 0 0 6px; }
+  .step ul { margin: 4px 0 6px; padding-left: 18px; }
+  .step li { margin-bottom: 6px; }
+  .step .warnline { font-size: 12.5px; color: var(--ts-muted); margin-top: 8px; }
+  .where { font-size: 11.5px; font-weight: 500; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
+  .where.both { color: var(--ts-accent2); }
+  .where.mini { color: var(--ts-accent3); }
+  .where.book { color: var(--ts-accent); }
+  .where.web { color: var(--ts-muted); }
+  .mt { margin-top: 4px; }
+  .mt td:first-child { font-weight: 500; white-space: normal; }
+  .order { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
+  .order .stp { border-radius: 14px; padding: 8px 14px; background: var(--ts-card); }
+  .order .arrow { color: var(--ts-muted); }
+  .src { font-size: 12.5px; color: var(--ts-muted); padding-left: 18px; }
+  .src li { margin-bottom: 3px; }
+  .ts [hidden] { display: none !important; }
+
+  /* 주요 기능 */
+  .feat-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px; align-items: start; }
+  .fg h3 { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; margin-bottom: 8px; }
+  .fg h3 span { font-size: 12px; color: var(--ts-muted); font-weight: 400; }
+  .fl { list-style: none; margin: 0; padding: 0; }
+  .fl li { padding: 9px 0; border-top: 1px solid var(--ts-border); }
+  .fl li:first-child { border-top: 0; padding-top: 0; }
+  .fl li:last-child { padding-bottom: 0; }
+  .fl .fn { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-weight: 600; font-size: 14.5px; }
+  .fl .fn a:not(.try) { color: var(--ts-fg); text-decoration-color: var(--ts-border); text-underline-offset: 3px; }
+  .fl .fn a:not(.try):hover { color: var(--accent-ink); text-decoration-color: currentColor; }
+  .fl .try { font-size: 12px; font-weight: 500; text-decoration: none; white-space: nowrap; }
+  .fl .try:hover { text-decoration: underline; }
+  .fl p { margin: 2px 0 0; font-size: 13.5px; color: var(--ts-muted); }
+
+  /* 시작하기: 단계별 강조 */
+  .stepbar { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+  .stepbar button {
+    font: inherit; font-size: 13.5px; cursor: pointer;
+    border: 1px solid var(--ts-border); border-radius: 999px; padding: 6px 13px; min-height: 36px;
+    background: var(--ts-card); color: var(--ts-fg);
+  }
+  .stepbar button b { font-weight: 700; margin-right: 2px; }
+  .stepbar button:hover { background: var(--ts-soft); }
+  .stepbar button:focus-visible, .stepnav button:focus-visible, .step button.num:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .stepbar button[aria-pressed="true"] { background: var(--ts-primary); color: var(--ts-primary-fg); border-color: var(--ts-primary); }
+
+  .flow [data-s] { transition: opacity .25s ease; }
+  .flow .hl:not(.on) { opacity: .16; }
+  .flow .aux:not(.on), .flow .ov:not(.on), .flow .bdg:not(.on) { opacity: 0; pointer-events: none; }
+  .flow:not([data-step="all"]) .dev.on rect { stroke-width: 3; }
+  .flow:not([data-step="all"]) .n.ctl.on rect { stroke-width: 2.4; stroke-dasharray: none; }
+  .flow[data-step="2"] .addr { opacity: .25; }
+  .flow[data-step="3"] .addr { fill: var(--ts-accent2); font-weight: 700; }
+  .flow[data-step="3"] .ln.ctl { stroke-width: 2; opacity: 1; animation: tsDash .8s linear infinite; }
+  .tunglow { stroke: var(--ts-accent2); stroke-opacity: .22; stroke-width: 14; stroke-linecap: round; }
+  .tunflow { stroke: var(--ts-card); stroke-width: 2; stroke-dasharray: 3 12; animation: tsFlow .9s linear infinite; }
+  .ovt { fill: var(--ts-fg); font-size: 11.5px; font-weight: 600; text-anchor: middle; }
+  .ovt.sub { fill: var(--ts-muted); font-weight: 400; font-size: 11px; }
+  .ovt.mono { font-family: var(--font-mono, "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace); font-weight: 500; }
+  .bdg { cursor: pointer; }
+  .bdg circle { fill: var(--ts-primary); stroke: var(--ts-card); stroke-width: 2; transition: fill .15s; }
+  .bdg text { fill: var(--ts-primary-fg); font-size: 11px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
+  .bdg:hover circle { fill: var(--ts-accent); }
+  @keyframes tsDash { to { stroke-dashoffset: -8; } }
+  @keyframes tsFlow { to { stroke-dashoffset: -15; } }
+
+  .step button.num { border: 0; padding: 0; cursor: pointer; font-family: inherit; }
+  .step button.num:hover { background: var(--ts-accent); }
+  #setupFlow.stepping .step button.num { cursor: default; }
+  #setupFlow.stepping .step button.num:hover { background: var(--ts-primary); }
+  .stepnav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--ts-border); }
+  .stepnav button {
+    font: inherit; font-size: 14px; cursor: pointer;
+    border: 1px solid var(--ts-border); border-radius: 999px; padding: 8px 16px; min-height: 44px;
+    background: var(--ts-card); color: var(--ts-fg);
+  }
+  .stepnav button:hover:not(:disabled) { background: var(--ts-soft); }
+  .stepnav button[data-nav="next"] { background: var(--ts-primary); color: var(--ts-primary-fg); border-color: var(--ts-primary); font-weight: 600; }
+  .stepnav button[data-nav="next"]:hover:not(:disabled) { background: var(--ts-primary); opacity: .88; }
+  .stepnav button:disabled { opacity: .4; cursor: default; }
+  .stepnav button[data-nav="all"] { margin-left: auto; }
+  .stepnav .pos { color: var(--ts-muted); font-size: 13px; min-width: 5em; text-align: center; font-variant-numeric: tabular-nums; }
+  @media (prefers-reduced-motion: reduce) {
+    .flow *, .flow [data-s] { animation: none !important; transition: none !important; }
+  }
+  .compare ul.wgl { list-style: none; padding: 0; color: var(--ts-muted); }
+  .wg .wgl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); column-gap: 28px; margin-top: 4px; }
+  .wgl li { padding: 7px 0; border-top: 1px solid var(--ts-border); }
+  .wgl b { color: var(--ts-fg); font-weight: 600; }
+  .cd-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--ts-muted); margin: 0 0 10px; }
+  .cd-legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .cd-legend svg { width: 26px; height: 12px; flex: none; }
+  .cd { margin: 2px 0; }
+  .cd svg { max-width: 340px; margin: 2px auto 0; }
+  .cd figcaption { font-size: 13.5px; font-weight: 600; color: var(--ts-fg); margin-top: 6px; }
+  .cd .nd rect, .cd-legend .nd rect { fill: var(--ts-card); stroke: var(--ts-border); stroke-width: 1.4; }
+  .cd .nd text { fill: var(--ts-fg); font-size: 11px; text-anchor: middle; dominant-baseline: middle; }
+  .cd .nd text.sub { fill: var(--ts-muted); font-size: 9.5px; }
+  .cd .nd.ts rect, .cd-legend .nd.ts rect { stroke: var(--ts-accent); stroke-width: 2; }
+  .cd .nd.ctl rect { stroke: var(--ts-accent); stroke-dasharray: 4 3; }
+  .cd .nd.dim rect, .cd-legend .nd.dim rect { fill: none; stroke-dasharray: 3 3; }
+  .cd .nd.dim text { fill: var(--ts-muted); }
+  .cd .rg rect, .cd-legend .rg rect { fill: var(--ts-soft); stroke: var(--ts-border); stroke-dasharray: 4 3; }
+  .cd .rg text { fill: var(--ts-muted); font-size: 10px; dominant-baseline: middle; }
+  .cd .lk, .cd-legend .lk { fill: none; stroke-width: 1.8; stroke-linejoin: round; }
+  .cd .lk.tn, .cd-legend .lk.tn { stroke: var(--ts-accent2); }
+  .cd .lk.tn2 { stroke: var(--ts-accent2); stroke-dasharray: 5 3; }
+  .cd .lk.no, .cd-legend .lk.no { stroke: var(--ts-accent3); stroke-dasharray: 4 3; }
+  .cd .lk.pub, .cd-legend .lk.pub { stroke: var(--ts-muted); stroke-width: 1.4; }
+  .cd .lk.ctl, .cd-legend .lk.ctl { stroke: var(--ts-accent); stroke-dasharray: 3 3; stroke-width: 1.4; }
+  .cd .ah.tn, .cd .ah.tn2 { fill: var(--ts-accent2); }
+  .cd .lk.ev, .cd-legend .lk.ev { stroke: var(--ts-fg); stroke-dasharray: 1 3.2; stroke-linecap: round; stroke-width: 2; }
+  .cd .ah.ev { fill: var(--ts-fg); }
+  .cd .lb.ev { fill: var(--ts-muted); }
+  .cd .ah.pub { fill: var(--ts-muted); }
+  .cd .ah.ctl { fill: var(--ts-accent); }
+  .cd .xm, .cd-legend .xm { stroke: var(--ts-accent3); stroke-width: 2.2; stroke-linecap: round; fill: none; }
+  .cd .lb { font-size: 10px; fill: var(--ts-fg); dominant-baseline: middle; }
+  .cd .lb.tn, .cd .lb.tn2 { fill: var(--ts-accent2); }
+  .cd .lb.no { fill: var(--ts-accent3); }
+  .cd .lb.ctl { fill: var(--ts-accent); }
+  .cd .lb.mu, .cd .lb.pub { fill: var(--ts-muted); }
+  .cd .lb.mono { font-family: var(--font-mono, "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace); fill: var(--ts-muted); font-size: 9.5px; }
+
+  /* 주요 기능: 단계 + 기능 그림 + 압축 목록 */
+  :root {
+    /* 단계 색: 셋이 함께 보여도 구분되게 검사한 값(라이트·다크 따로) */
+    --ts-s1: light-dark(#15803d, #0aac23);
+    --ts-s2: light-dark(#2563eb, #338ced);
+    --ts-s3: light-dark(#db2777, #e24d8b);
+  }
+  .stg { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--ts-fg); white-space: nowrap; }
+  .stg::before { content: ""; width: 18px; height: 4px; border-radius: 2px; background: currentColor; }
+  .stg.s1::before { background: var(--ts-s1); }
+  .stg.s2::before { background: var(--ts-s2); }
+  .stg.s3::before { background: var(--ts-s3); }
+  .aud { font-size: 11.5px; font-weight: 500; padding: 0 8px; border-radius: 999px; border: 1px solid var(--ts-border); color: var(--ts-muted); white-space: nowrap; }
+  .fchips { display: grid; gap: 6px; margin-bottom: 10px; }
+  .frow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .frow .stg { min-width: 7.6em; }
+  .fchips button {
+    font: inherit; font-size: 13px; cursor: pointer; min-height: 36px;
+    border: 1px solid var(--ts-border); border-radius: 999px; padding: 5px 13px;
+    background: var(--ts-card); color: var(--ts-fg);
+  }
+  .fchips button:hover { background: var(--ts-soft); }
+  .fchips button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .fchips button[aria-pressed="true"] { background: var(--ts-primary); color: var(--ts-primary-fg); border-color: var(--ts-primary); }
+  .fmapwrap { overflow-x: auto; margin: 0 -4px; padding: 0 4px; }
+  svg.fmap { min-width: 560px; }
+  .fhint { display: none; font-size: 12.5px; color: var(--ts-muted); margin: 4px 0 0; }
+  @media (max-width: 660px) { .fhint { display: block; } }
+  .fmap .zn { fill: var(--ts-soft); stroke: var(--ts-border); stroke-width: 1.4; stroke-dasharray: 5 4; }
+  .fmap .zl { fill: var(--ts-muted); font-size: 12px; }
+  .fmap .dv rect { fill: var(--ts-card); stroke: var(--ts-border); stroke-width: 1.5; }
+  .fmap .dv.new rect { stroke-dasharray: 4 3; }
+  .fmap .dv text { fill: var(--ts-fg); font-size: 12.5px; text-anchor: middle; dominant-baseline: middle; }
+  .fmap .fo { cursor: pointer; transition: opacity .2s; }
+  .fmap .fo .w { fill: none; stroke-width: 2; stroke-linecap: round; }
+  .fmap .fo .w.gate { stroke-width: 5; stroke-dasharray: 2 5; }
+  .fmap .fo .hit { fill: none; stroke: transparent; stroke-width: 16; }
+  .fmap .fo.s1 .w { stroke: var(--ts-s1); } .fmap .fo.s1 .ah { fill: var(--ts-s1); }
+  .fmap .fo.s2 .w { stroke: var(--ts-s2); } .fmap .fo.s2 .ah { fill: var(--ts-s2); }
+  .fmap .fo.s3 .w { stroke: var(--ts-s3); } .fmap .fo.s3 .ah { fill: var(--ts-s3); }
+  .fmap .fo .nm { fill: var(--ts-fg); font-size: 12px; font-weight: 600; }
+  .fmap .fo .tg { fill: var(--ts-muted); font-size: 11px; font-family: var(--font-mono, "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace); }
+  .fmap .fo .tg.sans { font-family: inherit; }
+  .fmap .fo.s1 .tg:not(.sans) { fill: var(--ts-s1); }
+  .fmap .fo:hover .nm { text-decoration: underline; }
+  .fmap:not([data-f="all"]) .fo:not(.on) { opacity: .13; }
+  .fmap .fo.on .w { stroke-width: 3.2; }
+  .fmap .fo.on .w.gate { stroke-width: 7; }
+  .fmap .fo.on .nm { font-weight: 700; }
+  .fnav { margin-top: 8px; }
+  .fdetail { margin-top: 12px; }
+  .fdx[hidden] { display: none; }
+  .fdx p { margin: 0 0 6px; }
+  .fdh { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-bottom: 6px; }
+  .fdn { font-size: 16px; font-weight: 700; color: var(--ts-fg); text-decoration-color: var(--ts-border); text-underline-offset: 3px; }
+  .fdn:hover { color: var(--accent-ink); }
+  .fdn::after { content: " ↗"; font-size: .8em; color: var(--ts-muted); }
+  .how { font-size: 13.5px; }
+  .how .hk { display: inline-block; font-size: 11.5px; font-weight: 600; color: var(--ts-muted); border: 1px solid var(--ts-border); border-radius: 4px; padding: 0 5px; margin-right: 6px; vertical-align: 1px; }
+  .frel { font-size: 13px; color: var(--ts-muted); }
+  .fleg { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; font-size: 13.5px; color: var(--ts-muted); }
+  .fleg li { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+  .fleg .stg { min-width: 7.6em; }
+  .flistbox { margin-top: 12px; }
+  .flt { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; }
+  .flt span { font-size: 12px; color: var(--ts-muted); font-weight: 400; }
+  .fltd { font-size: 13.5px; color: var(--ts-muted); margin: 0 0 4px; }
+  .flistbox .cd-legend { margin: 2px 0 6px; }
+  .fband { border-top: 1px solid var(--ts-border); margin-top: 12px; padding-top: 2px; }
+  .fband:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
+  .fband h4 { margin: 10px 0 8px; display: flex; align-items: baseline; gap: 8px; }
+  .fband h4 .cnt, .fband h5 span { font-size: 12px; color: var(--ts-muted); font-weight: 400; }
+  .fband h5 { font-size: 12.5px; color: var(--ts-muted); font-weight: 600; margin: 12px 0 6px; }
+  .fcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 10px; align-items: start; }
+  .fi { border-radius: 14px; padding: 12px 14px; background: var(--ts-bg); }
+  .fi > summary { list-style: none; cursor: pointer; display: grid; gap: 2px; }
+  .fi > summary::-webkit-details-marker { display: none; }
+  .fi > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px; border-radius: 6px; }
+  .fi .fig { display: block; margin: 0 0 6px; }
+  .fi .fig svg { max-width: 340px; margin: 0 auto; }
+  .fi .fn { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: 14.5px; }
+  .fi .fn b::after { content: ""; display: inline-block; width: 6px; height: 6px; border-right: 2px solid var(--ts-muted); border-bottom: 2px solid var(--ts-muted); transform: rotate(-45deg); margin-left: 8px; vertical-align: 2px; transition: transform .15s; }
+  .fi[open] .fn b::after { transform: rotate(45deg); vertical-align: 4px; }
+  .fi > summary:hover .fn b { color: var(--accent-ink); }
+  .fi .ds { font-size: 13.5px; color: var(--ts-fg); }
+  .fi .more { margin-top: 8px; border-top: 1px dashed var(--ts-border); padding-top: 8px; }
+  .fi .more p { margin: 0 0 4px; font-size: 13.5px; }
+  .fi .more p.how { font-size: 13px; color: var(--ts-muted); }
+  .fi .more p:last-child { margin-bottom: 0; }
+  .fi .doc { font-size: 13px; }
+  .fi .doc a::after { content: " ↗"; font-size: .8em; color: var(--ts-muted); }
+  details.fold3 > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border: 1px dashed var(--ts-border); border-radius: 8px; font-size: 13.5px; font-weight: 600; color: var(--ts-fg); }
+  details.fold3 > summary::-webkit-details-marker { display: none; }
+  details.fold3 > summary::before { content: ""; width: 6px; height: 6px; border-right: 2px solid var(--ts-muted); border-bottom: 2px solid var(--ts-muted); transform: rotate(45deg); margin-top: -3px; transition: transform .15s; }
+  details.fold3[open] > summary::before { transform: rotate(-135deg); margin-top: 3px; }
+  details.fold3 > summary:hover { background: var(--ts-soft); }
+  details.fold3 > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  details.fold3 > summary .c, details.fold3[open] > summary .o { display: none; }
+  details.fold3[open] > summary .c { display: inline; }
+  details.fold3[open] > summary { margin-bottom: 4px; }
+  .fi:is(:target, .tgt), .case:is(:target, .tgt) { outline: 2px solid var(--accent); outline-offset: 4px; }
+  @media (prefers-reduced-motion: reduce) { .fi .fn b::after, details.fold3 > summary::before { transition: none; } }
+  .feats a { font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--ts-soft); color: var(--accent-ink); text-decoration: none; }
+  .feats a:hover { text-decoration: underline; }
+  @media (prefers-reduced-motion: reduce) { .fmap .fo { transition: none; } }
+
+  /* 연결 과정 단계 그림 */
+  .cxbar .cxgrp { display: inline-flex; align-items: center; font-size: 12px; color: var(--ts-muted); padding: 0 4px 0 10px; margin-left: 4px; border-left: 1px solid var(--ts-border); }
+  .cxf .nd rect { fill: var(--ts-card); stroke: var(--ts-border); stroke-width: 1.5; }
+  .cxf .nd .t1 { fill: var(--ts-fg); font-size: 13px; font-weight: 600; dominant-baseline: middle; }
+  .cxf .nd .t2 { fill: var(--ts-muted); font-size: 11px; dominant-baseline: middle; }
+  .cxf .p { fill: none; stroke-width: 2.4; stroke-linecap: round; }
+  .cxf .p.ctl { stroke: var(--ts-accent); stroke-width: 1.6; stroke-dasharray: 5 4; }
+  .cxf .p.derp { stroke: var(--ts-accent3); }
+  .cxf .p.peer { stroke: var(--ts-accent); }
+  .cxf .p.direct { stroke: var(--ts-accent2); }
+  .cxf .p.try { stroke: var(--ts-accent2); stroke-width: 2.4; stroke-dasharray: 7 7; animation: tsFlow 1s linear infinite; }
+  .cxf[data-step="3"] .p.direct { opacity: 0; }
+  .cxf:not([data-step="all"]) .on .p:not(.ctl) { stroke-width: 3.6; }
+  .cxf:not([data-step="all"]) .on .p.ctl { stroke-width: 2.2; }
+  .cxf .ah.ctl { fill: var(--ts-accent); }
+  .cxf .xm { fill: none; stroke: var(--ts-accent3); stroke-width: 2.6; stroke-linecap: round; }
+  .cxf .lb { fill: var(--ts-fg); font-size: 12px; font-weight: 600; dominant-baseline: middle; }
+  .cxf .lb.mu { fill: var(--ts-muted); font-weight: 400; font-size: 11.5px; }
+  .cxf .lb.ctl, .cxf .lb.peer { fill: var(--ts-accent); }
+  .cxf .lb.derp { fill: var(--ts-accent3); }
+  .cxf .lb.direct { fill: var(--ts-accent2); }
+  .cxf .hl, .cxf .ov { transition: opacity .25s ease; }
+  .cxf:not([data-step="all"]) .hl:not(.on) { opacity: .14; }
+  .cxf .ov:not(.on) { opacity: 0; }
+  .cxnotes { margin-top: 12px; }
+  .cxnote[hidden] { display: none; }
+  .cxnote h3 { font-size: 15.5px; margin-bottom: 6px; }
+  .cxnote p { margin: 0 0 8px; }
+  .cxenc { font-size: 13.5px; color: var(--ts-muted); }
+  @media (prefers-reduced-motion: reduce) { .cxf .hl, .cxf .ov, .cxf .p { transition: none; animation: none !important; } }
+
+  /* 접는 섹션 */
+  details.fold > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 12px; margin: 3rem 0 .75rem; width: fit-content; }
+  details.fold > summary::-webkit-details-marker { display: none; }
+  details.fold > summary h2 { margin: 0; }
+  details.fold > summary::before { content: ""; flex: none; width: 10px; height: 10px; margin: 0 2px 0 2px; border-right: 2px solid var(--ts-muted); border-bottom: 2px solid var(--ts-muted); transform: rotate(-45deg); transition: transform .2s; }
+  details.fold[open] > summary::before { transform: rotate(45deg); }
+  details.fold > summary:hover h2 { color: var(--accent-ink); }
+  details.fold > summary:hover::before { border-color: var(--accent-ink); }
+  details.fold > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
+  @media (prefers-reduced-motion: reduce) { details.fold > summary::before { transition: none; } }
+
+  /* 용어 링크 */
+  a.term, .term-sample {
+    color: inherit; text-decoration: underline dotted var(--accent-ink); text-decoration-thickness: 1.5px; text-underline-offset: 3px;
+    background: color-mix(in srgb, var(--accent) 14%, transparent); border-radius: 3px; padding: 0 2px;
+  }
+  a.term:hover { color: var(--accent-ink); text-decoration-style: solid; }
+  a.term:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  #termsbox tr:is(:target, .tgt) td { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+  #termsbox tr:is(:target, .tgt) td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+  #termsbox td { transition: background .3s; }
+
+  /* 페이지 안 이동 뒤 되돌아가기 */
+  .backbar { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 999px; background: var(--ts-primary); box-shadow: 0 6px 22px rgba(0, 0, 0, .28); }
+  .backbar[hidden] { display: none; }
+  .backbar.framed { position: absolute; bottom: auto; top: 0; }
+  .backbar button { font: inherit; font-size: 14px; font-weight: 600; border: 0; background: transparent; color: var(--ts-primary-fg); cursor: pointer; padding: 8px 16px; min-height: 40px; border-radius: 999px; white-space: nowrap; }
+  .backbar .bb-x { font-weight: 400; padding: 8px 12px; opacity: .75; }
+  .backbar button:hover { background: color-mix(in srgb, var(--ts-primary-fg) 15%, transparent); }
+  .backbar button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<div class="ts">
+
+<p class="lead">Tailscale is a VPN that makes your devices behave as if they were on the same private network, wherever they are. Devices set up WireGuard tunnels directly with each other, and the Tailscale servers only hand out keys and policy.</p>
+
+<div class="summary">
+  <div class="box"><div class="k">What it is</div><div class="v">A mesh VPN built on WireGuard</div></div>
+  <div class="box"><div class="k">What each device gets</div><div class="v">A fixed 100.x.y.z address and a name (MagicDNS)</div></div>
+  <div class="box"><div class="k">Why it is easy</div><div class="v">Connects devices behind NAT with no port forwarding or router setup</div></div>
+</div>
+
+<h2 id="concept">How is it different from a traditional VPN?</h2>
+<div class="compare">
+  <div class="box">
+    <h3>Traditional VPN (hub)</h3>
+    <svg viewBox="0 0 300 210" role="img" aria-label="Traditional VPN: every device goes through a central VPN server">
+      <line class="ln hubl" x1="60" y1="40" x2="150" y2="105"/>
+      <line class="ln hubl" x1="240" y1="40" x2="150" y2="105"/>
+      <line class="ln hubl" x1="60" y1="170" x2="150" y2="105"/>
+      <line class="ln hubl" x1="240" y1="170" x2="150" y2="105"/>
+      <g class="n hub"><rect x="105" y="88" width="90" height="34" rx="8"/><text x="150" y="105">VPN server</text></g>
+      <g class="n"><rect x="22" y="24" width="76" height="30" rx="8"/><text x="60" y="39">Laptop</text></g>
+      <g class="n"><rect x="202" y="24" width="76" height="30" rx="8"/><text x="240" y="39">Phone</text></g>
+      <g class="n"><rect x="22" y="155" width="76" height="30" rx="8"/><text x="60" y="170">Mac mini</text></g>
+      <g class="n"><rect x="202" y="155" width="76" height="30" rx="8"/><text x="240" y="170">NAS</text></g>
+      <text class="cap" x="150" y="204">Even laptop → phone goes through the server</text>
+    </svg>
+    <ul>
+      <li>All traffic passes through the central server. If the server is far away, it is slow.</li>
+      <li>You run the server yourself and have to open a port on your router.</li>
+    </ul>
+  </div>
+  <div class="box">
+    <h3>Tailscale (mesh)</h3>
+    <svg viewBox="0 0 300 210" role="img" aria-label="Tailscale: the control server only hands out keys, and data travels directly between devices">
+      <line class="ln ctl" x1="150" y1="34" x2="60" y2="90"/>
+      <line class="ln ctl" x1="150" y1="34" x2="240" y2="90"/>
+      <line class="ln ctl" x1="150" y1="34" x2="60" y2="165"/>
+      <line class="ln ctl" x1="150" y1="34" x2="240" y2="165"/>
+      <line class="ln data" x1="60" y1="90" x2="240" y2="90"/>
+      <line class="ln data" x1="60" y1="165" x2="240" y2="165"/>
+      <line class="ln data" x1="60" y1="90" x2="60" y2="165"/>
+      <line class="ln data" x1="240" y1="90" x2="240" y2="165"/>
+      <line class="ln data" x1="60" y1="90" x2="240" y2="165"/>
+      <line class="ln data" x1="240" y1="90" x2="60" y2="165"/>
+      <g class="n ctl"><rect x="100" y="16" width="100" height="30" rx="8"/><text x="150" y="31">Control server</text></g>
+      <g class="n"><rect x="22" y="75" width="76" height="30" rx="8"/><text x="60" y="90">Laptop</text></g>
+      <g class="n"><rect x="202" y="75" width="76" height="30" rx="8"/><text x="240" y="90">Phone</text></g>
+      <g class="n"><rect x="22" y="150" width="76" height="30" rx="8"/><text x="60" y="165">Mac mini</text></g>
+      <g class="n"><rect x="202" y="150" width="76" height="30" rx="8"/><text x="240" y="165">NAS</text></g>
+      <text class="cap" x="150" y="204">Dashed: keys and policy only / Solid: actual data</text>
+    </svg>
+    <ul>
+      <li>The control server only tells each device who may connect to whom, plus the public keys and addresses of its peers.</li>
+      <li>Data travels directly between devices. Private keys never leave the device.</li>
+    </ul>
+  </div>
+</div>
+
+<details class="fold">
+<summary><h2 id="wireguard">What is WireGuard?</h2></summary>
+<div class="foldbody">
+<p class="lead" style="margin-bottom:12px;">WireGuard is a VPN protocol that creates an encrypted tunnel between two devices, and also the name of the software that implements it. Tailscale encrypts the data it sends with WireGuard, and takes care of what WireGuard leaves out: distributing keys, assigning addresses, and helping devices find each other.</p>
+<div class="compare wg">
+  <div class="box">
+    <h3>What WireGuard is like</h3>
+    <ul class="wgl">
+      <li><b>It is small.</b> According to the white paper, the Linux implementation is under 4,000 lines. With so little code, it is easy to review.</li>
+      <li><b>It has been in the Linux kernel since 5.6 (March 2020).</b></li>
+      <li><b>The cryptography is fixed.</b> Noise_IK handshake, Curve25519, ChaCha20-Poly1305, BLAKE2s. There is no negotiation to pick algorithms, and if a hole is found in an underlying primitive, every device moves to a new version.</li>
+      <li><b>It uses UDP only.</b></li>
+      <li><b>It identifies devices by public key.</b> A key is 32 bytes (44 characters in Base64), and you exchange keys outside WireGuard, as you do with SSH keys.</li>
+      <li><b>It does not answer unauthenticated peers at all.</b> That makes it hard to find by scanning.</li>
+      <li><b>It survives address changes.</b> It sends to the address that the last correctly decrypted packet came from.</li>
+      <li><b>It creates new session keys about every 2 minutes (120 seconds).</b> Even if a key leaks later, past traffic cannot be decrypted (perfect forward secrecy).</li>
+    </ul>
+  </div>
+</div>
+</div>
+</details>
+
+<h2 id="how">How a connection is made</h2>
+<p class="lead" style="margin-bottom:12px;">Steps 1–3 set up the connection, and steps 4–6 are the paths the data can end up taking. Only one of 4–6 happens. Use the <b>Next →</b> button below the diagram or the ← and → keys to move through the steps, and the matching part of the diagram is highlighted.</p>
+<div id="cxFlow"><div class="box cxbox">
+<div class="stepbar cxbar" role="group" aria-label="Choose a connection step"><button type="button" data-k="all" aria-pressed="true">Overview</button>
+<button type="button" data-k="1" aria-pressed="false"><b>1</b> Log in</button>
+<button type="button" data-k="2" aria-pressed="false"><b>2</b> Get peer info</button>
+<button type="button" data-k="3" aria-pressed="false"><b>3</b> Start on DERP</button>
+<span class="cxgrp">Ends in one of three</span>
+<button type="button" data-k="4" aria-pressed="false"><b>4</b> Direct</button>
+<button type="button" data-k="5" aria-pressed="false"><b>5</b> Peer Relay</button>
+<button type="button" data-k="6" aria-pressed="false"><b>6</b> DERP relay</button>
+</div>
+<svg class="cxf" data-step="all" viewBox="0 0 680 324" role="img" aria-label="The MacBook and Mac mini log in to the control server and exchange keys, then communicate over one of three paths: a direct connection, a Peer Relay, or a DERP relay"><g class="hl" data-s="all 1 2"><path class="p ctl" d="M250 36 C 110 36, 60 110, 60 250"/><path class="p ctl" d="M430 36 C 570 36, 620 110, 620 250"/></g><g class="ov" data-s="1"><polygon class="ah ctl" points="250.0,36.0 242.0,40.2 242.0,31.8"/><polygon class="ah ctl" points="430.0,36.0 438.0,31.8 438.0,40.2"/><text class="lb ctl" x="84" y="150" text-anchor="start">Register public key ↑</text><text class="lb ctl" x="596" y="150" text-anchor="end">Register public key ↑</text><text class="lb" x="340" y="80" text-anchor="middle">Tailscale app → Log in → your account in the browser</text><text class="lb mu" x="95" y="314" text-anchor="middle">Creates keys, keeps private key</text><text class="lb mu" x="585" y="314" text-anchor="middle">Creates keys, keeps private key</text></g><g class="ov" data-s="2"><polygon class="ah ctl" points="60.0,250.0 55.8,242.0 64.2,242.0"/><polygon class="ah ctl" points="620.0,250.0 615.8,242.0 624.2,242.0"/><text class="lb ctl" x="84" y="150" text-anchor="start">Peer public key, addresses, policy ↓</text><text class="lb ctl" x="596" y="150" text-anchor="end">Peer public key, addresses, policy ↓</text><text class="lb mu" x="95" y="314" text-anchor="middle">Gets Mac mini's public key</text><text class="lb mu" x="585" y="314" text-anchor="middle">Gets MacBook's public key</text></g><g class="hl" data-s="all 3 6"><path class="p derp" d="M130 250 C 160 160, 215 117, 262 117 M418 117 C 465 117, 520 160, 550 250"/></g><g class="hl" data-s="all 5"><path class="p peer" d="M150 250 C 190 205, 230 189, 262 189 M418 189 C 450 189, 490 205, 530 250"/></g><g class="hl" data-s="all 4"><path class="p direct" d="M170 272 L510 272"/></g><g class="ov" data-s="3"><path class="p try" d="M170 272 L510 272"/></g><g class="ov" data-s="all"><text class="lb direct" x="340" y="262" text-anchor="middle">Direct connection</text></g><g class="ov" data-s="3"><text class="lb derp" x="340" y="92" text-anchor="middle">① Start communicating over this path</text><text class="lb direct" x="340" y="262" text-anchor="middle">② Meanwhile, try to open a direct connection (NAT traversal)</text></g><g class="ov" data-s="4"><text class="lb direct" x="340" y="262" text-anchor="middle">Direct connection · fastest</text></g><g class="ov" data-s="5 6"><path class="xm" d="M333 265 L347 279 M347 265 L333 279"/><text class="lb mu" x="340" y="298" text-anchor="middle">Direct connection blocked</text></g><g class="ov" data-s="5"><text class="lb peer" x="340" y="226" text-anchor="middle">Your own device relays</text></g><g class="ov" data-s="6"><text class="lb derp" x="340" y="92" text-anchor="middle">Stays on the DERP relay</text><text class="lb mu" x="340" y="226" text-anchor="middle">No Peer Relay</text></g><g class="hl" data-s="all 1 2"><g class="nd"><rect x="250" y="14" width="180" height="44" rx="9"/><text class="t1" x="340.0" y="29.0" text-anchor="middle">Tailscale control server</text><text class="t2" x="340.0" y="45.0" text-anchor="middle">Login, keys, policy only</text></g></g><g class="hl" data-s="all 3 6"><g class="nd"><rect x="262" y="100" width="156" height="34" rx="9"/><text class="t1" x="340.0" y="118.0" text-anchor="middle">DERP server</text></g></g><g class="hl" data-s="all 5"><g class="nd"><rect x="262" y="172" width="156" height="34" rx="9"/><text class="t1" x="340.0" y="190.0" text-anchor="middle">Your Peer Relay</text></g></g><g class="hl" data-s="all 1 2 3 4 5 6"><g class="nd"><rect x="20" y="250" width="150" height="44" rx="9"/><text class="t1" x="95.0" y="273.0" text-anchor="middle">MacBook</text></g></g><g class="hl" data-s="all 1 2 3 4 5 6"><g class="nd"><rect x="510" y="250" width="150" height="44" rx="9"/><text class="t1" x="585.0" y="273.0" text-anchor="middle">Mac mini</text></g></g></svg>
+<div class="stepnav" role="group" aria-label="Move between steps"><button type="button" data-nav="prev" aria-keyshortcuts="ArrowLeft">← Previous</button><span class="pos" aria-live="polite">Overview</span><button type="button" data-nav="next" aria-keyshortcuts="ArrowRight">Start from step 1 →</button><button type="button" data-nav="all" hidden>Show all</button></div>
+<div class="cxnotes">
+<div class="cxnote" data-k="all"><p>The dashed lines are the keys and policy exchanged with the control server, and the three solid lines are the paths the data can take. The direct connection (green) is the fastest, and a Peer Relay (blue) is usually faster than a DERP relay (orange).</p><p class="cxenc">Whichever path it takes, the data is end-to-end encrypted with WireGuard. Neither the DERP server nor the Peer Relay device in the middle can read it. The three paths differ in speed, not security.</p></div>
+<div class="cxnote" data-k="1" hidden><h3>1. Log in and register a public key</h3><p>Logging in here means choosing Log in from the Tailscale app you installed on the device. A browser opens, and you sign in to your Tailscale account with an account such as Google, GitHub, Apple, or Microsoft. This is step 3 of <a href="#start">Getting started</a>.</p><p>At that point the app creates a WireGuard key pair on the device and registers only the public key with the control server. The private key never leaves the device. The device also gets a 100.x address and a name.</p></div>
+<div class="cxnote" data-k="2" hidden><h3>2. Get information about the other device</h3><p>The control server sends down the public keys, candidate addresses, and access policy for the other devices in the same tailnet. The MacBook gets the information for the Mac mini, and the Mac mini gets the information for the MacBook.</p><p>This information is all the control server hands out. The actual data never passes through it.</p></div>
+<div class="cxnote" data-k="3" hidden><h3>3. Connect over DERP first, then try a direct connection</h3><p>At first the devices connect through a nearby DERP relay server so that they can communicate right away. Meanwhile, they use NAT traversal to try to open a direct UDP tunnel between them.</p><p>How this attempt turns out decides which path the data takes: 4, 5, or 6.</p></div>
+<div class="cxnote" data-k="4" hidden><h3>4. Result ①: Direct connection</h3><p>If the direct connection succeeds, the two devices talk to each other straight over UDP. This is the fastest path. <code>tailscale status</code> shows it as <code>direct</code>.</p><p class="cxenc">Whichever path it takes, the data is end-to-end encrypted with WireGuard. Neither the DERP server nor the Peer Relay device in the middle can read it. The three paths differ in speed, not security.</p></div>
+<div class="cxnote" data-k="5" hidden><h3>5. Result ②: Peer Relay</h3><p>If the direct connection is blocked and your tailnet has a device you set up as a Peer Relay, that device relays the traffic. It is used only if you set it up yourself, and it is usually faster than DERP.</p><p class="cxenc">Whichever path it takes, the data is end-to-end encrypted with WireGuard. Neither the DERP server nor the Peer Relay device in the middle can read it. The three paths differ in speed, not security.</p></div>
+<div class="cxnote" data-k="6" hidden><h3>6. Result ③: DERP relay</h3><p>If the direct connection fails and there is no Peer Relay, the traffic stays on the DERP relay. This can be the slowest of the three paths. The devices keep retrying the direct connection periodically after that.</p><p class="cxenc">Whichever path it takes, the data is end-to-end encrypted with WireGuard. Neither the DERP server nor the Peer Relay device in the middle can read it. The three paths differ in speed, not security.</p></div>
+</div></div></div>
+
+<h2 id="start">Getting started: Mac mini + MacBook</h2>
+<p class="lead" style="margin-bottom:12px;">The example here is a Mac mini that is always on at home, which you connect to from a MacBook when you are out. Use the <b>Next →</b> button below the diagram or the ← and → keys to go through the steps from step 1. The matching part of the diagram is highlighted and the explanation for that step appears below. To jump straight to a step, click a step button at the top or a number in the diagram.</p>
+<div id="setupFlow">
+<div class="box flowbox">
+  <div class="stepbar" role="group" aria-label="Choose a step">
+    <button type="button" data-k="all" aria-pressed="true">Overview</button>
+    <button type="button" data-k="1" aria-pressed="false"><b>1</b> Account</button>
+    <button type="button" data-k="2" aria-pressed="false"><b>2</b> Install</button>
+    <button type="button" data-k="3" aria-pressed="false"><b>3</b> Log in</button>
+    <button type="button" data-k="4" aria-pressed="false"><b>4</b> Always on</button>
+    <button type="button" data-k="5" aria-pressed="false"><b>5</b> Check</button>
+    <button type="button" data-k="6" aria-pressed="false"><b>6</b> Use it</button>
+  </div>
+  <svg class="flow" data-step="all" viewBox="0 0 680 300" role="img" aria-label="The Mac mini at home and the MacBook elsewhere, logged in with the same account and connected directly through an encrypted tunnel. The numbers refer to the setup steps below.">
+    <defs><marker id="tsArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker></defs>
+    <rect class="zone" x="16" y="100" width="250" height="172" rx="14"/>
+    <rect class="zone" x="414" y="100" width="250" height="172" rx="14"/>
+    <text class="zl" x="34" y="126">Home</text>
+    <text class="zl" x="648" y="126" text-anchor="end">Away (cafe, office, LTE)</text>
+
+    <line class="ln ctl hl on" data-s="all 3" x1="300" y1="58" x2="170" y2="146"/>
+    <line class="ln ctl hl on" data-s="all 3" x1="380" y1="58" x2="510" y2="146"/>
+    <g class="n ctl hl on" data-s="all 1 3 4"><rect x="250" y="14" width="180" height="44" rx="8"/><text x="340" y="30">Tailscale control server</text><text class="sub" x="340" y="46">Login and key exchange only</text></g>
+    <text class="cl aux on" data-s="all 3" x="290" y="93" style="text-anchor:start">Same account login</text>
+
+    <line class="tunglow ov" data-s="5 6" x1="236" y1="180" x2="444" y2="180"/>
+    <line class="tun hl on" data-s="all 5 6" x1="232" y1="180" x2="448" y2="180" marker-start="url(#tsArrow)" marker-end="url(#tsArrow)"/>
+    <line class="tunflow ov" data-s="5 6" x1="436" y1="180" x2="244" y2="180"/>
+    <text class="tl aux on" data-s="all 5 6" x="340" y="168">Encrypted</text>
+    <text class="fnote aux on" data-s="all 5 6" x="340" y="199">Device to device</text>
+
+    <g class="dev mini hl on" data-s="all 2 3 4 5 6"><rect x="56" y="146" width="170" height="68" rx="10"/><text class="t1" x="141" y="167">Mac mini</text><text class="t2 addr" x="141" y="185">mac-mini</text><text class="t3 addr" x="141" y="202">100.x.y.z</text></g>
+    <g class="dev book hl on" data-s="all 2 3 5 6"><rect x="454" y="146" width="170" height="68" rx="10"/><text class="t1" x="539" y="167">MacBook</text><text class="t2 addr" x="539" y="185">macbook</text><text class="t3 addr" x="539" y="202">100.x.y.z</text></g>
+
+    <text class="fnote aux on" data-s="all" x="141" y="242">No router ports opened</text>
+    <text class="fnote aux on" data-s="all" x="539" y="242">Same address on any network</text>
+    <text class="bl aux on" data-s="all 6" x="196" y="292" style="text-anchor:start">MacBook → Mac mini: ssh · screen sharing · file sharing · web</text>
+
+    <!-- Notes per step (shown only on that step) -->
+    <text class="ovt ov" data-s="1" x="236" y="40" style="text-anchor:end">Sign up in the browser</text>
+    <text class="ovt ov" data-s="1" x="444" y="40" style="text-anchor:start">This account owns the tailnet</text>
+
+    <text class="ovt ov" data-s="2" x="141" y="242">Install the Standalone app</text>
+    <text class="ovt sub ov" data-s="2" x="141" y="259">Allow system extension and VPN</text>
+    <text class="ovt ov" data-s="2" x="539" y="242">Install the Standalone app</text>
+    <text class="ovt sub ov" data-s="2" x="539" y="259">Allow system extension and VPN</text>
+
+    <text class="ovt ov" data-s="3" x="141" y="242">Gets a name and a 100.x address</text>
+    <text class="ovt ov" data-s="3" x="539" y="242">Gets a name and a 100.x address</text>
+
+    <text class="ovt ov" data-s="4" x="444" y="40" style="text-anchor:start">Admin console: disable key expiry</text>
+    <text class="ovt ov" data-s="4" x="141" y="242">No sleep · starts after power loss</text>
+    <text class="ovt sub ov" data-s="4" x="141" y="259">Auto login · check Login Items</text>
+
+    <text class="ovt mono ov" data-s="5" x="539" y="242">tailscale ping mac-mini</text>
+    <text class="ovt sub ov" data-s="5" x="539" y="259">Once more on a hotspot</text>
+
+    <text class="ovt ov" data-s="6" x="141" y="242">Turn on in Sharing settings</text>
+    <text class="ovt sub ov" data-s="6" x="141" y="259">Remote Login · Screen · File Sharing</text>
+    <text class="ovt mono ov" data-s="6" x="539" y="242">ssh · vnc:// · smb://</text>
+    <text class="ovt sub mono ov" data-s="6" x="539" y="259">http://mac-mini:3000</text>
+
+    <!-- Step numbers (click to go to that step) -->
+    <g class="bdg on" data-s="all 1" data-go="1" aria-hidden="true"><circle cx="250" cy="14" r="9"/><text x="250" y="14">1</text></g>
+    <g class="bdg on" data-s="all 2" data-go="2" aria-hidden="true"><circle cx="56" cy="146" r="9"/><text x="56" y="146">2</text></g>
+    <g class="bdg on" data-s="all 2" data-go="2" aria-hidden="true"><circle cx="454" cy="146" r="9"/><text x="454" y="146">2</text></g>
+    <g class="bdg on" data-s="all 3" data-go="3" aria-hidden="true"><circle cx="276" cy="89" r="9"/><text x="276" y="89">3</text></g>
+    <g class="bdg on" data-s="all 4" data-go="4" aria-hidden="true"><circle cx="226" cy="146" r="9"/><text x="226" y="146">4</text></g>
+    <g class="bdg on" data-s="all 5" data-go="5" aria-hidden="true"><circle cx="294" cy="164" r="9"/><text x="294" y="164">5</text></g>
+    <g class="bdg on" data-s="all 6" data-go="6" aria-hidden="true"><circle cx="182" cy="288" r="9"/><text x="182" y="288">6</text></g>
+  </svg>
+  <div class="stepnav" role="group" aria-label="Move between steps">
+    <button type="button" data-nav="prev" aria-keyshortcuts="ArrowLeft">← Previous</button>
+    <span class="pos" aria-live="polite">Overview</span>
+    <button type="button" data-nav="next" aria-keyshortcuts="ArrowRight">Start from step 1 →</button>
+    <button type="button" data-nav="all" hidden>Show all</button>
+  </div>
+</div>
+
+<ol class="steps2">
+  <li class="box step"><button type="button" class="num" data-go="1" aria-label="Show step 1 in the diagram">1</button><div>
+    <h3>Create an account <span class="where web">Browser</span></h3>
+    <p>Sign up at <a href="https://login.tailscale.com/start">login.tailscale.com/start</a> with one of your Google, GitHub, Apple, or Microsoft accounts. You do not create a separate password. This account becomes the owner of the tailnet.</p>
+  </div></li>
+
+  <li class="box step"><button type="button" class="num" data-go="2" aria-label="Show step 2 in the diagram">2</button><div>
+    <h3>Install the app on both Macs <span class="where both">Mac mini · MacBook</span></h3>
+    <p>Download the Standalone app (.pkg) from <a href="https://tailscale.com/download/mac">tailscale.com/download/mac</a> and install it. The App Store version also works, but Tailscale recommends Standalone.</p>
+    <p>On first launch, macOS blocks Tailscale from adding its system extension and VPN configuration and asks whether to allow them. Allow them in System Settings.</p>
+  </div></li>
+
+  <li class="box step"><button type="button" class="num" data-go="3" aria-label="Show step 3 in the diagram">3</button><div>
+    <h3>Log in with the same account <span class="where both">Mac mini · MacBook</span></h3>
+    <p>Click the Tailscale icon in the menu bar → Log in → choose the account from step 1 in the browser that opens. Both Macs appear on the <a href="https://console.tailscale.com/admin/machines">Machines page of the admin console</a>, and each gets a 100.x address and a device name. You can change the name in the admin console.</p>
+  </div></li>
+
+  <li class="box step"><button type="button" class="num" data-go="4" aria-label="Show step 4 in the diagram">4</button><div>
+    <h3>Make the Mac mini an always-on server <span class="where mini">Mac mini</span><span class="where web">Admin console</span></h3>
+    <ul>
+      <li><b>Turn off key expiry</b>: Admin console Machines → ⋯ on the Mac mini row → Disable key expiry. By default you have to log in again every 180 days, so if the key expires while you are out, you cannot connect.</li>
+      <li><b>Prepare for reboots</b>: Tailscale for macOS runs inside a user login session. After a reboot, the Mac mini disappears from the tailnet until someone logs in. So in the Energy settings, keep the Mac from sleeping when the display is off and have it start up automatically after a power failure. Turn on automatic login in Users &amp; Groups (you cannot select it while FileVault is on), and check that Tailscale is listed under System Settings → General → Login Items.</li>
+    </ul>
+    <p class="warnline">With automatic login on, anyone sitting at the Mac mini can use it. Decide whether that is acceptable for a device inside your home before you turn it on.</p>
+  </div></li>
+
+  <li class="box step"><button type="button" class="num" data-go="5" aria-label="Show step 5 in the diagram">5</button><div>
+    <h3>Check the connection <span class="where book">MacBook</span></h3>
+    <pre><code>tailscale status               # are both devices listed?
+tailscale ping mac-mini
+# pong ... via DERP(region) ...         ← relayed at first
+# pong ... via public-IP:port ...       ← stops once the connection is direct</code></pre>
+    <p class="warnline">Working on your home Wi-Fi does not tell you whether it works from outside. Connect the MacBook to your phone's hotspot and try once more.</p>
+  </div></li>
+
+  <li class="box step"><button type="button" class="num" data-go="6" aria-label="Show step 6 in the diagram">6</button><div>
+    <h3>Put it to use <span class="where mini">Enable on the Mac mini</span><span class="where book">Connect from the MacBook</span></h3>
+    <table class="mt">
+      <tr><th>Enable on the Mac mini</th><th>On the MacBook</th></tr>
+      <tr><td>System Settings → General → Sharing → Remote Login</td><td><code>ssh user@mac-mini</code></td></tr>
+      <tr><td>Sharing → Screen Sharing</td><td>Finder ⌘K → <code>vnc://mac-mini</code></td></tr>
+      <tr><td>Sharing → File Sharing</td><td>Finder ⌘K → <code>smb://mac-mini</code></td></tr>
+      <tr><td>Web service (for example, port 3000)</td><td><code>http://mac-mini:3000</code></td></tr>
+    </table>
+    <p class="warnline">If a web service listens only on <code>127.0.0.1</code>, other devices cannot see it. Run it on <code>0.0.0.0</code>, or put <code>tailscale serve 3000</code> in front of it on the Mac mini. If the macOS firewall is on, allow incoming connections for that app.</p>
+  </div></li>
+</ol>
+</div>
+
+<h2 id="features">Main features at a glance</h2>
+<p class="lead" style="margin-bottom:10px;">I found 26 features in Tailscale's official feature list and docs, and split them into three stages by when you are likely to need them. For 12 of them, you can click through the diagram below to see where each one does its work. The other 14 are in the list under the diagram. For each feature I noted who it suits, where to turn it on, and which how-to or use case in this post it relates to. I did not note which plans include each feature, so check the <a href="https://tailscale.com/pricing">pricing page</a> before you use one.</p>
+<div class="box fmapbox" id="fmapbox">
+<div class="fchips" role="group" aria-label="Choose a feature to show in the diagram">
+<div class="frow"><button type="button" data-f="all" aria-pressed="true">All</button></div>
+<div class="frow"><span class="stg s1">Try right away</span><button type="button" id="f-magicdns" data-f="magicdns" aria-pressed="false">MagicDNS</button><button type="button" id="f-ssh" data-f="ssh" aria-pressed="false">Tailscale SSH</button><button type="button" id="f-taildrop" data-f="taildrop" aria-pressed="false">Taildrop</button><button type="button" id="f-exit" data-f="exit" aria-pressed="false">Exit node</button><button type="button" id="f-share" data-f="share" aria-pressed="false">Device sharing</button></div>
+<div class="frow"><span class="stg s2">Add to your homelab</span><button type="button" id="f-serve" data-f="serve" aria-pressed="false">Serve</button><button type="button" id="f-funnel" data-f="funnel" aria-pressed="false">Funnel</button><button type="button" id="f-subnet" data-f="subnet" aria-pressed="false">Subnet router</button><button type="button" id="f-peer" data-f="peer" aria-pressed="false">Peer Relay</button><button type="button" id="f-authkeys" data-f="authkeys" aria-pressed="false">Auth keys</button></div>
+<div class="frow"><span class="stg s3">For teams and companies</span><button type="button" id="f-acl" data-f="acl" aria-pressed="false">ACL·grants</button><button type="button" id="f-lock" data-f="lock" aria-pressed="false">Tailnet Lock</button></div>
+</div>
+<div class="fmapwrap"><svg class="fmap" data-f="all" viewBox="0 0 680 386" role="img" aria-label="Diagram showing where each feature works, centered on the Mac mini at home. Line colors indicate the stage."><rect class="zn" x="8" y="8" width="664" height="56" rx="10"/><text class="zl" x="22" y="41" text-anchor="start">Internet</text><rect class="zn" x="8" y="78" width="474" height="300" rx="12"/><text class="zl" x="22" y="99" text-anchor="start">Your tailnet</text><rect class="zn" x="494" y="78" width="178" height="150" rx="12"/><text class="zl" x="508" y="99" text-anchor="start">Home LAN · no Tailscale</text><rect class="zn" x="494" y="242" width="178" height="136" rx="12"/><text class="zl" x="508" y="263" text-anchor="start">Friend's tailnet</text><g class="dv"><rect x="250" y="20" width="100" height="32" rx="8"/><text x="300" y="36">Visitor</text></g><g class="dv"><rect x="398" y="20" width="100" height="32" rx="8"/><text x="448" y="36">Website</text></g><g class="dv"><rect x="30" y="150" width="110" height="40" rx="8"/><text x="85" y="170">MacBook</text></g><g class="dv"><rect x="330" y="150" width="128" height="40" rx="8"/><text x="394" y="170">Mac mini (home)</text></g><g class="dv"><rect x="196" y="104" width="104" height="30" rx="8"/><text x="248" y="119">Your relay</text></g><g class="dv"><rect x="30" y="284" width="110" height="36" rx="8"/><text x="85" y="302">Phone</text></g><g class="dv new"><rect x="330" y="322" width="128" height="36" rx="8"/><text x="394" y="340">New device</text></g><g class="dv"><rect x="520" y="116" width="126" height="30" rx="8"/><text x="583" y="131">NAS</text></g><g class="dv"><rect x="520" y="160" width="126" height="30" rx="8"/><text x="583" y="175">Printer</text></g><g class="dv"><rect x="520" y="282" width="126" height="32" rx="8"/><text x="583" y="298">Friend's PC</text></g><g class="fo s1" data-f="magicdns"><text class="tg" x="92" y="206" text-anchor="middle">macbook</text><text class="tg" x="394" y="206" text-anchor="middle">mac-mini</text><text class="tg" x="85" y="336" text-anchor="middle">phone</text><text class="nm" x="394" y="222" text-anchor="middle">MagicDNS</text></g><g class="fo s1" data-f="ssh"><path class="hit" d="M140 160 L330 160"/><path class="w" d="M140 160 L330 160"/><polygon class="ah" points="330.0,160.0 322.5,163.8 322.5,156.2"/><text class="nm" x="232" y="153" text-anchor="middle">Tailscale SSH</text></g><g class="fo s1" data-f="taildrop"><path class="hit" d="M44 190 L44 284"/><path class="w" d="M44 190 L44 284"/><polygon class="ah" points="44.0,284.0 40.2,276.5 47.8,276.5"/><text class="nm" x="52" y="241" text-anchor="start">Taildrop</text></g><g class="fo s1" data-f="exit"><path class="hit" d="M140 178 L330 178"/><path class="w" d="M140 178 L330 178"/><polygon class="ah" points="330.0,178.0 322.5,181.8 322.5,174.2"/><path class="hit" d="M446 150 L446 52"/><path class="w" d="M446 150 L446 52"/><polygon class="ah" points="446.0,52.0 449.8,59.5 442.2,59.5"/><text class="nm" x="232" y="193" text-anchor="middle">Exit node</text></g><g class="fo s1" data-f="share"><path class="hit" d="M520 298 L460 186"/><path class="w" d="M520 298 L460 186"/><polygon class="ah" points="460.0,186.0 466.9,190.8 460.2,194.4"/><text class="nm" x="583" y="337" text-anchor="middle">Device sharing</text></g><g class="fo s2" data-f="serve"><path class="hit" d="M140 296 L346 190"/><path class="w" d="M140 296 L346 190"/><polygon class="ah" points="346.0,190.0 341.1,196.8 337.6,190.1"/><text class="nm" x="250" y="262" text-anchor="start">Serve · HTTPS</text></g><g class="fo s2" data-f="funnel"><path class="hit" d="M330 52 L404 150"/><path class="w" d="M330 52 L404 150"/><polygon class="ah" points="404.0,150.0 396.4,146.3 402.5,141.7"/><text class="nm" x="368" y="92" text-anchor="start">Funnel</text></g><g class="fo s2" data-f="subnet"><path class="hit" d="M458 164 L520 131"/><path class="w" d="M458 164 L520 131"/><polygon class="ah" points="520.0,131.0 515.2,137.9 511.6,131.2"/><path class="hit" d="M458 176 L520 175"/><path class="w" d="M458 176 L520 175"/><polygon class="ah" points="520.0,175.0 512.6,178.9 512.4,171.3"/><text class="nm" x="583" y="214" text-anchor="middle">Subnet router</text></g><g class="fo s2" data-f="peer"><path class="hit" d="M110 150 C 112 126, 150 119, 196 119"/><path class="hit" d="M300 119 C 340 119, 368 126, 374 150"/><path class="w" d="M110 150 C 112 126, 150 119, 196 119"/><path class="w" d="M300 119 C 340 119, 368 126, 374 150"/><polygon class="ah" points="374.0,150.0 368.5,143.6 375.9,141.8"/><text class="nm" x="248" y="96" text-anchor="middle">Peer Relay</text></g><g class="fo s2" data-f="authkeys"><path class="hit" d="M286 340 L330 340"/><path class="w" d="M286 340 L330 340"/><polygon class="ah" points="330.0,340.0 322.5,343.8 322.5,336.2"/><text class="nm" x="280" y="337" text-anchor="end">Auth key</text><text class="tg sans" x="280" y="352" text-anchor="end">Join without login</text></g><g class="fo s3" data-f="acl"><path class="hit" d="M314 146 L314 214"/><path class="w gate" d="M314 146 L314 214"/><text class="nm" x="314" y="141" text-anchor="middle">ACL·grants</text></g><g class="fo s3" data-f="lock"><path class="hit" d="M446 190 L446 322"/><path class="w" d="M446 190 L446 322"/><polygon class="ah" points="446.0,322.0 442.2,314.5 449.8,314.5"/><text class="nm" x="438" y="266" text-anchor="end">Tailnet Lock</text><text class="tg sans" x="438" y="281" text-anchor="end">Signs the key</text></g></svg></div>
+<p class="fhint">On a narrow screen, swipe the diagram sideways. When you choose a feature, the diagram moves to it.</p>
+<div class="stepnav fnav" role="group" aria-label="Move between features"><button type="button" data-nav="prev" aria-keyshortcuts="ArrowLeft">← Previous</button><span class="pos" aria-live="polite">All</span><button type="button" data-nav="next" aria-keyshortcuts="ArrowRight">Start from the first →</button><button type="button" data-nav="all" hidden>Show all</button></div>
+<div class="fdetail">
+<div class="fdx" data-f="all"><p>The diagram shows where each feature works, centered on the Mac mini at home. Line colors indicate the stage. Click a name above or a mark in the diagram, or step through with the Next button and the ← and → keys, and the description and where to turn it on appear here.</p><ul class="fleg"><li><span class="stg s1">Try right away</span>Features you can turn on across your own devices right after installing</li><li><span class="stg s2">Add to your homelab</span>Features that work with services running on your home server</li><li><span class="stg s3">For teams and companies</span>Features for managing many people and devices</li></ul></div>
+<div class="fdx" data-f="magicdns" hidden><div class="fdh"><a class="fdn" href="https://tailscale.com/docs/features/magicdns">MagicDNS</a><span class="aud">Personal</span><span class="stg s1">Try right away</span></div><p>Connect by device name instead of IP. When a device joins the tailnet, its name is registered automatically.</p><p class="how"><span class="hk">Turn it on</span>Admin console DNS page → Enable MagicDNS. It is already on for tailnets created on or after October 20, 2022.</p><p class="frel"><span>Use cases: <a href="#case-nas">NAS and media server</a>, <a href="#case-dns">ad-blocking DNS</a></span></p></div>
+<div class="fdx" data-f="ssh" hidden><div class="fdh"><a class="fdn" href="https://tailscale.com/docs/features/tailscale-ssh">Tailscale SSH</a><span class="aud">Personal · Team</span><span class="stg s1">Try right away</span></div><p>Authenticates SSH with tailnet identity and policy, so you do not manage SSH keys separately. The server side must be Linux or the macOS <code>tailscaled</code> variant.</p><p class="how"><span class="hk">Turn it on</span>Run <code>tailscale set --ssh</code> on the server. The policy file needs an <code>ssh</code> rule, and new tailnets come with a default one.</p><p class="frel"><a href="#idea-ssh">Try it ↓</a> · <span>Use cases: <a href="#case-bastion">replacing a bastion host</a>, <a href="#case-avride">Avride</a></span></p></div>
+<div class="fdx" data-f="taildrop" hidden><div class="fdh"><a class="fdn" href="https://tailscale.com/docs/features/taildrop">Taildrop</a><span class="aud">Personal</span><span class="stg s1">Try right away</span></div><p>Sends files between your own devices. They do not have to be on the same Wi-Fi. It is still an alpha feature.</p><p class="how"><span class="hk">Turn it on</span>Admin console General settings → turn on Send Files. To send, run <code>tailscale file cp file device-name:</code>.</p><p class="frel"><a href="#idea-taildrop">Try it ↓</a></p></div>
+<div class="fdx" data-f="exit" hidden><div class="fdh"><a class="fdn" href="https://tailscale.com/docs/features/exit-nodes">Exit node</a><span class="aud">Personal · Team</span><span class="stg s1">Try right away</span></div><p>Sends all of your internet-bound traffic out through a device you choose.</p><p class="how"><span class="hk">Turn it on</span>On the exit device, run <code>tailscale set --advertise-exit-node</code> → admin console Machines → that device's menu → Edit exit node → Allow exit node routing. On the device that uses it, run <code>tailscale set --exit-node=device</code>.</p><p class="frel"><a href="#idea-exit">Try it ↓</a> · <span>Use cases: <a href="#case-egress">fixed egress IP</a></span></p></div>
+<div class="fdx" data-f="share" hidden><div class="fdh"><a class="fdn" href="https://tailscale.com/docs/features/sharing">Device sharing</a><span class="aud">Personal</span><span class="stg s1">Try right away</span></div><p>Shares a single device with a user in another tailnet. The recipient sees only that device, and it is not exposed to the internet.</p><p class="how"><span class="hk">Turn it on</span>Admin console Machines → device menu → Share → send by email or invite link. The recipient has to accept.</p><p class="frel"><a href="#idea-share">Try it ↓</a> · <span>Use cases: <a href="#case-game">game server with friends</a></span></p></div>
+<div class="fdx" data-f="serve" hidden><div class="fdh"><a class="fdn" href="https://tailscale.com/docs/features/tailscale-serve">Serve</a><span class="aud">Personal · Team</span><span class="stg s2">Add to your homelab</span></div><p>Serves a local service on the device at an HTTPS address that opens only inside your tailnet. The certificate is obtained automatically.</p><p class="how"><span class="hk">Turn it on</span>Run <code>tailscale serve 3000</code> on that device. HTTPS certificates must be enabled for the tailnet.</p><p class="frel"><a href="#idea-serve">Try it ↓</a> · <span>Use cases: <a href="#case-ha">Home Assistant</a>, <a href="#case-llm">local LLM on a home GPU</a>, <a href="#case-devsrv">sharing a local dev server</a></span></p></div>
+<div class="fdx" data-f="funnel" hidden><div class="fdh"><a class="fdn" href="https://tailscale.com/docs/features/tailscale-funnel">Funnel</a><span class="aud">Personal · Team</span><span class="stg s2">Add to your homelab</span></div><p>Works like Serve, but opens the service to the public internet over HTTPS. Only ports 443, 8443, and 10000 are allowed.</p><p class="how"><span class="hk">Turn it on</span>Run <code>tailscale funnel 3000</code> on that device. It needs the <code>funnel</code> node attribute in the policy file, HTTPS certificates, and MagicDNS.</p><p class="frel"><a href="#idea-funnel">Try it ↓</a></p></div>
+<div class="fdx" data-f="subnet" hidden><div class="fdh"><a class="fdn" href="https://tailscale.com/docs/features/subnet-routers">Subnet router</a><span class="aud">Personal · Team</span><span class="stg s2">Add to your homelab</span></div><p>Attaches a whole LAN to your tailnet, including a NAS or printer that cannot run Tailscale. With more than one router, access continues even if one goes down.</p><p class="how"><span class="hk">Turn it on</span>On the router device, run <code>tailscale set --advertise-routes=192.168.0.0/24</code> → admin console Machines → that device → approve it with Review under Subnets. On Linux, turn on IP forwarding first.</p><p class="frel"><a href="#idea-subnet">Try it ↓</a> · <span>Use cases: <a href="#case-bastion">replacing a bastion host</a>, <a href="#case-dexory">Dexory</a>, <a href="#case-egress">fixed egress IP</a></span></p></div>
+<div class="fdx" data-f="peer" hidden><div class="fdh"><a class="fdn" href="https://tailscale.com/docs/features/peer-relay">Peer Relay</a><span class="aud">Personal · Team</span><span class="stg s2">Add to your homelab</span></div><p>When a direct connection is blocked, one of your own devices in the tailnet relays the traffic instead of DERP.</p><p class="how"><span class="hk">Turn it on</span>On the relay device, run <code>tailscale set --relay-server-port=40000</code> (the port is an example). Add a <code>tailscale.com/cap/relay</code> grant to the policy file.</p><p class="frel"><a href="#idea-peer">Try it ↓</a></p></div>
+<div class="fdx" data-f="authkeys" hidden><div class="fdh"><a class="fdn" href="https://tailscale.com/docs/features/access-control/auth-keys">Auth keys</a><span class="aud">Personal · Team</span><span class="stg s2">Add to your homelab</span></div><p>Keys that attach servers and containers to your tailnet without a browser login. There are reusable keys, and ephemeral keys for devices that come and go.</p><p class="how"><span class="hk">Turn it on</span>Admin console Keys page → Generate auth key. On the device, run <code>tailscale up --auth-key=tskey-…</code>. If you do not set an expiry, the key expires after 90 days.</p><p class="frel"><span>Use cases: <a href="#case-gha">GitHub Actions</a></span></p></div>
+<div class="fdx" data-f="acl" hidden><div class="fdh"><a class="fdn" href="https://tailscale.com/docs/features/tailnet-policy-file">ACLs and grants (policy file)</a><span class="aud">Personal · Team</span><span class="stg s3">For teams and companies</span></div><p>A single policy file states who can reach which devices and ports. You can include policy tests in it.</p><p class="how"><span class="hk">Turn it on</span>Edit it on the Access controls page of the admin console. You can also manage it with GitOps (GitHub Actions, GitLab CI, Bitbucket) or the API.</p><p class="frel"><a href="#idea-acl">Try it ↓</a> · <span>Use cases: <a href="#case-game">game server with friends</a>, <a href="#case-gha">GitHub Actions</a>, <a href="#case-gitops">policy GitOps</a>, <a href="#case-vpn">replacing a company VPN</a></span></p></div>
+<div class="fdx" data-f="lock" hidden><div class="fdh"><a class="fdn" href="https://tailscale.com/docs/features/tailnet-lock">Tailnet Lock</a><span class="aud">Team · Company</span><span class="stg s3">For teams and companies</span></div><p>For a new device to join the tailnet, a trusted device has to sign its key. The control server alone can no longer slip a device in.</p><p class="how"><span class="hk">Turn it on</span>Admin console Device management → Enable Tailnet Lock generates a <code>tailscale lock init …</code> command. Run it on the device that will do the signing.</p></div>
+</div></div>
+<div class="box flistbox"><h3 class="flt">Features not in the diagram above <span>14</span></h3><p class="fltd">To keep the diagram above simple, I drew only 12 features and collected the rest into cards by stage. Click a card to see where to turn it on and related use cases.</p><div class="cd-legend" role="note" aria-label="How to read the diagrams"><span><svg viewBox="0 0 26 12" aria-hidden="true"><line class="lk tn" x1="2" y1="6" x2="24" y2="6"/></svg>tailnet (encrypted with WireGuard)</span><span><svg viewBox="0 0 26 12" aria-hidden="true"><line class="lk ctl" x1="2" y1="6" x2="24" y2="6"/></svg>Keys and authentication with the control server</span><span><svg viewBox="0 0 26 12" aria-hidden="true"><line class="lk pub" x1="2" y1="6" x2="24" y2="6"/></svg>Ordinary network (LAN, internet)</span><span><svg viewBox="0 0 26 12" aria-hidden="true"><line class="lk ev" x1="2" y1="6" x2="24" y2="6"/></svg>Log and notification flow</span><span><svg viewBox="0 0 26 12" aria-hidden="true"><line class="lk no" x1="2" y1="6" x2="17" y2="6"/><path class="xm" d="M18 2.5L24 9.5M24 2.5L18 9.5"/></svg>Blocked path</span><span><svg viewBox="0 0 26 12" aria-hidden="true"><g class="nd ts"><rect x="2" y="1.5" width="22" height="9" rx="3"/></g></svg>Device running a Tailscale feature</span><span><svg viewBox="0 0 26 12" aria-hidden="true"><g class="rg"><rect x="2" y="1.5" width="22" height="9" rx="3"/></g></svg>Same place or network</span></div><div class="flist"><section class="fband"><h4><span class="stg s1">Try right away</span><span class="cnt">2</span></h4><div class="fcards"><details class="fi" id="f-mullvad"><summary><span class="fig cd"><svg viewBox="0 0 260 80" role="img" aria-label="Internet-bound traffic goes through a Mullvad server"><g class="nd"><rect x="2" y="24" width="58" height="28" rx="7"/><text x="31" y="38">Laptop</text></g><g class="nd ts"><rect x="104" y="20" width="80" height="36" rx="7"/><text x="144" y="32">Mullvad</text><text class="sub" x="144" y="45">exit node</text></g><g class="nd"><rect x="206" y="24" width="52" height="28" rx="7"/><text x="232" y="38">Website</text></g><polyline class="lk tn" points="60,38 104,38"/><polygon class="ah tn" points="104.0,38.0 97.0,34.4 97.0,41.6"/><text class="lb tn" x="82" y="30" text-anchor="middle">tailnet</text><polyline class="lk pub" points="184,38 206,38"/><polygon class="ah pub" points="206.0,38.0 199.0,34.4 199.0,41.6"/><text class="lb pub" x="195" y="70" text-anchor="middle">Exits at Mullvad</text></svg></span><span class="fn"><b>Mullvad exit node</b><span class="aud">Personal</span></span><span class="ds">Uses Mullvad VPN servers as exit nodes. The license is sold separately.</span></summary><div class="more"><p class="how"><span class="hk">Turn it on</span>In admin console General settings → Mullvad VPN → Configure, buy a license and add the devices that will use it one by one. Pick a server with <code>tailscale exit-node list</code>.</p><p class="doc"><a href="https://tailscale.com/docs/features/exit-nodes/mullvad-exit-nodes">Official docs</a></p></div></details><details class="fi" id="f-keyexp"><summary><span class="fig cd"><svg viewBox="0 0 260 90" role="img" aria-label="The laptop logs in again every 180 days, and key expiry is turned off for the always-on server"><g class="nd"><rect x="2" y="8" width="64" height="26" rx="7"/><text x="34" y="21">Laptop</text></g><g class="nd ctl"><rect x="180" y="8" width="78" height="26" rx="7"/><text x="219" y="21">Control</text></g><polyline class="lk ctl" points="66,21 180,21"/><polygon class="ah ctl" points="180.0,21.0 173.0,17.4 173.0,24.6"/><text class="lb ctl" x="123" y="13" text-anchor="middle">Log in every 180 days</text><g class="nd"><rect x="2" y="56" width="64" height="26" rx="7"/><text x="34" y="69">Server</text></g><text class="lb mu" x="74" y="69" text-anchor="start">Disable Key Expiry → never expires</text></svg></span><span class="fn"><b>Key expiry</b><span class="aud">Personal · Team</span></span><span class="ds">Makes devices log in again periodically. The default is 180 days.</span></summary><div class="more"><p class="how"><span class="hk">Turn it on</span>For an always-on server: admin console Machines → device row menu → Disable Key Expiry.</p><p class="doc"><a href="https://tailscale.com/docs/features/access-control/key-expiry">Official docs</a></p></div></details></div></section><section class="fband"><h4><span class="stg s2">Add to your homelab</span><span class="cnt">2</span></h4><div class="fcards"><details class="fi" id="f-k8s"><summary><span class="fig cd"><svg viewBox="0 0 260 104" role="img" aria-label="Opens a Service and the API server to the tailnet only"><g class="rg"><rect x="100" y="4" width="158" height="96" rx="9"/><text x="107" y="93" text-anchor="start">Cluster</text></g><g class="nd"><rect x="2" y="38" width="58" height="28" rx="7"/><text x="31" y="52">MacBook</text></g><g class="nd ts"><rect x="108" y="12" width="68" height="26" rx="7"/><text x="142" y="25">Proxy</text></g><g class="nd"><rect x="192" y="12" width="60" height="26" rx="7"/><text x="222" y="25">Service</text></g><g class="nd ts"><rect x="108" y="56" width="68" height="26" rx="7"/><text x="142" y="69">API proxy</text></g><g class="nd"><rect x="192" y="56" width="60" height="26" rx="7"/><text x="222" y="69">API server</text></g><polyline class="lk tn" points="60,46 108,25"/><polygon class="ah tn" points="108.0,25.0 100.1,24.5 103.0,31.1"/><text class="lb tn" x="80" y="27" text-anchor="middle">App</text><polyline class="lk tn" points="60,58 108,69"/><polygon class="ah tn" points="108.0,69.0 102.0,63.9 100.4,70.9"/><text class="lb tn" x="78" y="78" text-anchor="middle">kubectl</text><polyline class="lk pub" points="176,25 192,25"/><polygon class="ah pub" points="192.0,25.0 185.0,21.4 185.0,28.6"/><polyline class="lk pub" points="176,69 192,69"/><polygon class="ah pub" points="192.0,69.0 185.0,65.4 185.0,72.6"/></svg></span><span class="fn"><b>Kubernetes operator</b><span class="aud">Personal · Team</span></span><span class="ds">Exposes a K8s Service as a tailnet device and lets you use <code>kubectl</code> from outside.</span></summary><div class="more"><p>You add an annotation to the Service, and <code>kubectl</code> goes through the API server proxy.</p><p class="how"><span class="hk">Turn it on</span>Add a tag for the operator to <code>tagOwners</code> in the policy file, create OAuth credentials under Trust credentials, then install the Helm chart <code>tailscale/tailscale-operator</code>.</p><p class="frel"><a href="#idea-k8s">Try it ↓</a> · <span>Use cases: <a href="#case-k8s">private K8s control plane</a></span></p><p class="doc"><a href="https://tailscale.com/docs/kubernetes-operator">Official docs</a></p></div></details><details class="fi" id="f-tsnet"><summary><span class="fig cd"><svg viewBox="0 0 260 84" role="img" aria-label="One program becomes one tailnet device"><g class="nd"><rect x="2" y="28" width="64" height="28" rx="7"/><text x="34" y="42">Laptop</text></g><g class="nd ts"><rect x="130" y="16" width="126" height="52" rx="7"/><text x="193" y="36">Your Go program</text><text class="sub" x="193" y="49">tsnet built in</text></g><polyline class="lk tn" points="66,42 130,42"/><polygon class="ah tn" points="130.0,42.0 123.0,38.4 123.0,45.6"/><text class="lb tn" x="98" y="34" text-anchor="middle">By name</text></svg></span><span class="fn"><b>tsnet</b><span class="aud">Personal · Team</span></span><span class="ds">Turns a Go program itself into a tailnet device.</span></summary><div class="more"><p class="how"><span class="hk">Turn it on</span>In Go code, set Hostname on <code>tsnet.Server</code> from <code>tailscale.com/tsnet</code> and call <code>Listen</code>.</p><p class="frel"><a href="#idea-tsnet">Try it ↓</a></p><p class="doc"><a href="https://tailscale.com/docs/features/tsnet">Official docs</a></p></div></details></div></section><section class="fband"><h4><span class="stg s3">For teams and companies</span><span class="cnt">10</span></h4><details class="fold3" id="f-team"><summary><span class="o">Show 10 features for teams and companies</span><span class="c">Hide features for teams and companies</span></summary><h5>Devices and access <span>4</span></h5><div class="fcards"><details class="fi" id="f-tags"><summary><span class="fig cd"><svg viewBox="0 0 260 102" role="img" aria-label="Grants access to a group of servers by tag instead of by person"><g class="nd"><rect x="2" y="34" width="70" height="28" rx="7"/><text x="37" y="48">Team laptop</text></g><g class="nd"><rect x="176" y="4" width="82" height="34" rx="7"/><text x="217" y="15">Server A</text><text class="sub" x="217" y="28">tag:server</text></g><g class="nd"><rect x="176" y="50" width="82" height="34" rx="7"/><text x="217" y="61">Server B</text><text class="sub" x="217" y="74">tag:server</text></g><polyline class="lk tn" points="72,44 176,21"/><polygon class="ah tn" points="176.0,21.0 168.4,19.0 169.9,26.0"/><polyline class="lk tn" points="72,52 176,67"/><polygon class="ah tn" points="176.0,67.0 169.6,62.4 168.6,69.6"/><text class="lb mu" x="130" y="96" text-anchor="middle">The policy grants access by tag</text></svg></span><span class="fn"><b>Tags</b><span class="aud">Team · Company</span></span><span class="ds">An identity you attach to server and service devices instead of a person.</span></summary><div class="more"><p>The policy grants permissions per tag.</p><p class="how"><span class="hk">Turn it on</span>Define the tag in <code>tagOwners</code> in the policy file. A device joins with <code>--advertise-tags=tag:server</code>, or you attach the tag in admin console Machines → Edit tags.</p><p class="frel"><a href="#idea-acl">Try it ↓</a> · <span>Use cases: <a href="#case-gha">GitHub Actions</a></span></p><p class="doc"><a href="https://tailscale.com/docs/features/tags">Official docs</a></p></div></details><details class="fi" id="f-appconn"><summary><span class="fig cd"><svg viewBox="0 0 260 84" role="img" aria-label="SaaS traffic goes out through the connector, and the app allows only that public IP"><g class="nd"><rect x="2" y="28" width="56" height="28" rx="7"/><text x="30" y="42">Laptop</text></g><g class="nd ts"><rect x="92" y="22" width="84" height="40" rx="7"/><text x="134" y="36">App connector</text><text class="sub" x="134" y="49">Linux · public IP</text></g><g class="nd"><rect x="204" y="28" width="54" height="28" rx="7"/><text x="231" y="42">SaaS app</text></g><polyline class="lk tn" points="58,42 92,42"/><polygon class="ah tn" points="92.0,42.0 85.0,38.4 85.0,45.6"/><text class="lb tn" x="75" y="33" text-anchor="middle">Domain</text><polyline class="lk pub" points="176,42 204,42"/><polygon class="ah pub" points="204.0,42.0 197.0,38.4 197.0,45.6"/><text class="lb pub" x="190" y="74" text-anchor="middle">Only this IP</text></svg></span><span class="fn"><b>App connector</b><span class="aud">Team · Company</span></span><span class="ds">Routes traffic to SaaS apps through a device you designate, based on domain.</span></summary><div class="more"><p>It works for internal apps too. The connector is a Linux device, and you can have the app allow only that device's public IP.</p><p class="how"><span class="hk">Turn it on</span>On a Linux device, run <code>tailscale up --advertise-connector --advertise-tags=tag:…</code>, then add the app and its domains on the Apps page of the admin console.</p><p class="frel"><span>Use cases: <a href="#case-egress">fixed egress IP</a></span></p><p class="doc"><a href="https://tailscale.com/docs/features/app-connectors">Official docs</a></p></div></details><details class="fi" id="f-approval"><summary><span class="fig cd"><svg viewBox="0 0 260 92" role="img" aria-label="A new device joins only after an admin approves it"><g class="rg"><rect x="176" y="4" width="82" height="84" rx="9"/><text x="183" y="81" text-anchor="start">tailnet</text></g><g class="nd"><rect x="186" y="14" width="62" height="24" rx="7"/><text x="217" y="26">NAS</text></g><g class="nd"><rect x="186" y="44" width="62" height="24" rx="7"/><text x="217" y="56">Server</text></g><g class="nd"><rect x="2" y="32" width="64" height="28" rx="7"/><text x="34" y="46">New device</text></g><polyline class="lk no" points="66,40 172,22"/><path class="xm" d="M167.8 17.8L176.2 26.2M176.2 17.8L167.8 26.2"/><text class="lb no" x="118" y="20" text-anchor="middle">Not approved</text><polyline class="lk tn" points="66,52 176,70"/><polygon class="ah tn" points="176.0,70.0 169.7,65.3 168.5,72.4"/><text class="lb tn" x="116" y="79" text-anchor="middle">After admin approval</text></svg></span><span class="fn"><b>Device approval</b><span class="aud">Team · Company</span></span><span class="ds">A new device joins only after an admin approves it.</span></summary><div class="more"><p class="how"><span class="hk">Turn it on</span>Device management page of the admin console.</p><p class="doc"><a href="https://tailscale.com/docs/features/access-control/device-management/device-approval">Official docs</a></p></div></details><details class="fi" id="f-posture"><summary><span class="fig cd"><svg viewBox="0 0 260 96" role="img" aria-label="Access is allowed only if the device's state meets the policy conditions"><g class="nd"><rect x="2" y="4" width="80" height="34" rx="7"/><text x="42" y="15">Laptop A</text><text class="sub" x="42" y="28">OS up to date</text></g><g class="nd"><rect x="2" y="56" width="80" height="34" rx="7"/><text x="42" y="67">Laptop B</text><text class="sub" x="42" y="80">OS outdated</text></g><g class="nd"><rect x="184" y="30" width="74" height="30" rx="7"/><text x="221" y="45">Work server</text></g><polyline class="lk tn" points="82,21 184,40"/><polygon class="ah tn" points="184.0,40.0 177.8,35.2 176.5,42.3"/><text class="lb tn" x="133" y="19" text-anchor="middle">Meets policy</text><polyline class="lk no" points="82,73 180,54"/><path class="xm" d="M175.8 49.8L184.2 58.2M184.2 49.8L175.8 58.2"/><text class="lb no" x="133" y="80" text-anchor="middle">Fails policy</text></svg></span><span class="fn"><b>Device posture</b><span class="aud">Team · Company</span></span><span class="ds">Uses device state, such as OS and version, as an access condition.</span></summary><div class="more"><p>When the state changes, access changes with it right away. It also integrates with EDR tools such as CrowdStrike.</p><p class="how"><span class="hk">Turn it on</span>Define the conditions in <code>postures</code> in the policy file and apply them with <code>srcPosture</code> in access rules.</p><p class="doc"><a href="https://tailscale.com/docs/features/device-posture">Official docs</a></p></div></details></div><h5>Logs and notifications <span>3</span></h5><div class="fcards"><details class="fi" id="f-rec"><summary><span class="fig cd"><svg viewBox="0 0 260 108" role="img" aria-label="View SSH, DB, and K8s session records under Sessions in the console"><g class="nd"><rect x="2" y="30" width="56" height="28" rx="7"/><text x="30" y="44">Member</text></g><g class="nd"><rect x="188" y="4" width="70" height="22" rx="7"/><text x="223" y="15">Server SSH</text></g><g class="nd"><rect x="188" y="32" width="70" height="22" rx="7"/><text x="223" y="43">DB</text></g><g class="nd"><rect x="188" y="60" width="70" height="22" rx="7"/><text x="223" y="71">K8s API</text></g><polyline class="lk tn" points="58,44 188,15"/><polygon class="ah tn" points="188.0,15.0 180.4,13.0 182.0,20.0"/><polyline class="lk tn" points="58,44 188,43"/><polygon class="ah tn" points="188.0,43.0 181.0,39.5 181.0,46.7"/><polyline class="lk tn" points="58,44 188,71"/><polygon class="ah tn" points="188.0,71.0 181.9,66.1 180.4,73.1"/><g class="nd ctl"><rect x="100" y="82" width="90" height="22" rx="7"/><text x="145" y="93">Sessions</text></g><polyline class="lk ctl" points="122,54 134,82"/><polygon class="ah ctl" points="134.0,82.0 134.6,74.1 127.9,77.0"/><text class="lb ctl" x="94" y="93" text-anchor="end">PAM records (beta)</text></svg></span><span class="fn"><b>Session recording → Tailscale PAM</b><span class="aud">Team · Company</span></span><span class="ds">tsrecorder session recording is deprecated. Tailscale PAM (beta) now takes its place.</span></summary><div class="more"><p>Support for existing tsrecorder users ends in August 2027. Tailscale PAM records sessions such as SSH activity, DB queries, and Kubernetes API requests.</p><p class="how"><span class="hk">Turn it on</span>Set up Tailscale PAM, and view the records on the Sessions page of the admin console.</p><p class="frel"><span>Use cases: <a href="#case-bastion">replacing a bastion host</a>, <a href="#case-k8s">private K8s control plane</a></span></p><p class="doc"><a href="https://tailscale.com/docs/privileged-access-management">Official docs</a></p></div></details><details class="fi" id="f-logs"><summary><span class="fig cd"><svg viewBox="0 0 260 96" role="img" aria-label="Records configuration changes and traffic between devices, and sends them to a SIEM"><g class="nd"><rect x="2" y="4" width="76" height="34" rx="7"/><text x="40" y="15">Config edits</text><text class="sub" x="40" y="28">Admin</text></g><g class="nd"><rect x="2" y="56" width="76" height="34" rx="7"/><text x="40" y="67">Device traffic</text><text class="sub" x="40" y="80">tailnet</text></g><g class="nd"><rect x="106" y="32" width="80" height="30" rx="7"/><text x="146" y="47">Audit + flow</text></g><g class="nd"><rect x="212" y="32" width="46" height="30" rx="7"/><text x="235" y="47">SIEM</text></g><polyline class="lk ev" points="78,21 106,40"/><polygon class="ah ev" points="106.0,40.0 102.2,33.1 98.2,39.0"/><polyline class="lk ev" points="78,73 106,54"/><polygon class="ah ev" points="106.0,54.0 98.2,55.0 102.2,60.9"/><polyline class="lk pub" points="186,47 212,47"/><polygon class="ah pub" points="212.0,47.0 205.0,43.4 205.0,50.6"/><text class="lb pub" x="212" y="76" text-anchor="middle">Streaming</text></svg></span><span class="fn"><b>Configuration audit logs and network flow logs</b><span class="aud">Team · Company</span></span><span class="ds">Records configuration changes and traffic between devices.</span></summary><div class="more"><p>You can stream them to a SIEM.</p><p class="how"><span class="hk">Turn it on</span>Configuration logs and Network flow logs pages in the admin console. Use Start streaming on each page to send the logs elsewhere.</p><p class="doc"><a href="https://tailscale.com/docs/features/logging">Official docs</a></p></div></details><details class="fi" id="f-webhooks"><summary><span class="fig cd"><svg viewBox="0 0 260 76" role="img" aria-label="When a tailnet event occurs, it notifies the address you registered"><g class="nd"><rect x="2" y="22" width="84" height="32" rx="7"/><text x="44" y="38">tailnet event</text></g><g class="nd"><rect x="180" y="20" width="78" height="36" rx="7"/><text x="219" y="32">Your service</text><text class="sub" x="219" y="45">Registered URL</text></g><polyline class="lk ev" points="86,38 180,38"/><polygon class="ah ev" points="180.0,38.0 173.0,34.4 173.0,41.6"/><text class="lb ev" x="133" y="30" text-anchor="middle">Real-time alert</text></svg></span><span class="fn"><b>Webhooks</b><span class="aud">Team · Company</span></span><span class="ds">Notifies other services of tailnet events in real time.</span></summary><div class="more"><p class="how"><span class="hk">Turn it on</span>Admin console Webhooks page → Add endpoint.</p><p class="doc"><a href="https://tailscale.com/docs/features/webhooks">Official docs</a></p></div></details></div><h5>Automation and login <span>3</span></h5><div class="fcards"><details class="fi" id="f-oauth"><summary><span class="fig cd"><svg viewBox="0 0 260 80" role="img" aria-label="Calls the API with narrowly scoped credentials to automate administration"><g class="nd"><rect x="2" y="24" width="70" height="32" rx="7"/><text x="37" y="34">Script</text><text class="sub" x="37" y="47">CI</text></g><g class="nd ctl"><rect x="150" y="20" width="108" height="40" rx="7"/><text x="204" y="34">Tailscale API</text><text class="sub" x="204" y="47">Devices, keys, policy</text></g><polyline class="lk ctl" points="72,40 150,40"/><polygon class="ah ctl" points="150.0,40.0 143.0,36.4 143.0,43.6"/><text class="lb ctl" x="111" y="10" text-anchor="middle">Narrowly scoped credentials</text></svg></span><span class="fn"><b>OAuth clients · API</b><span class="aud">Team · Company</span></span><span class="ds">Automates the Tailscale API with narrowly scoped credentials.</span></summary><div class="more"><p class="how"><span class="hk">Turn it on</span>Admin console Trust credentials page (formerly OAuth clients) → Credential → OAuth. Create API access tokens on the Keys page.</p><p class="doc"><a href="https://tailscale.com/docs/features/oauth-clients">Official docs</a></p></div></details><details class="fi" id="f-wif"><summary><span class="fig cd"><svg viewBox="0 0 260 100" role="img" aria-label="CI uses the API with its workload identity, without stored secrets"><g class="nd"><rect x="2" y="4" width="84" height="26" rx="7"/><text x="44" y="17">OIDC issuer</text></g><g class="nd"><rect x="2" y="60" width="84" height="30" rx="7"/><text x="44" y="75">CI job</text></g><polyline class="lk ctl" points="44,30 44,60"/><polygon class="ah ctl" points="44.0,60.0 47.6,53.0 40.4,53.0"/><text class="lb ctl" x="50" y="45" text-anchor="start">Identity token</text><g class="nd ctl"><rect x="150" y="52" width="108" height="40" rx="7"/><text x="204" y="66">Tailscale API</text><text class="sub" x="204" y="79">Issuer and subject</text></g><polyline class="lk ctl" points="86,75 150,72"/><polygon class="ah ctl" points="150.0,72.0 142.8,68.7 143.2,75.9"/><text class="lb ctl" x="118" y="64" text-anchor="middle">Token auth</text><text class="lb mu" x="204" y="22" text-anchor="middle">No stored secrets</text></svg></span><span class="fn"><b>Workload identity federation</b><span class="aud">Team · Company</span></span><span class="ds">Authenticates to the API with an OIDC workload identity, so no secrets are kept in CI.</span></summary><div class="more"><p class="how"><span class="hk">Turn it on</span>Set the issuer and subject in admin console Trust credentials → Credential → OpenID Connect.</p><p class="frel"><span>Use cases: <a href="#case-gha">GitHub Actions</a></span></p><p class="doc"><a href="https://tailscale.com/docs/features/workload-identity-federation">Official docs</a></p></div></details><details class="fi" id="f-tsidp"><summary><span class="fig cd"><svg viewBox="0 0 260 84" role="img" aria-label="Adds OIDC login to an app inside the tailnet with tsidp"><g class="rg"><rect x="2" y="4" width="256" height="76" rx="9"/><text x="9" y="73" text-anchor="start">tailnet</text></g><g class="nd"><rect x="12" y="22" width="64" height="28" rx="7"/><text x="44" y="36">Laptop</text></g><g class="nd"><rect x="110" y="22" width="60" height="28" rx="7"/><text x="140" y="36">Your app</text></g><g class="nd ts"><rect x="194" y="22" width="56" height="28" rx="7"/><text x="222" y="36">tsidp</text></g><polyline class="lk tn" points="76,36 110,36"/><polygon class="ah tn" points="110.0,36.0 103.0,32.4 103.0,39.6"/><text class="lb tn" x="93" y="17" text-anchor="middle">Connect</text><polyline class="lk tn" points="170,36 194,36"/><polygon class="ah tn" points="194.0,36.0 187.0,32.4 187.0,39.6"/><text class="lb tn" x="182" y="17" text-anchor="middle">OIDC</text><text class="lb tn" x="150" y="62" text-anchor="middle">tailnet identity · no separate login</text></svg></span><span class="fn"><b>tsidp</b><span class="aud">Personal · Team</span></span><span class="ds">Adds OIDC login to self-hosted apps inside your tailnet. Experimental.</span></summary><div class="more"><p>Users do not log in separately. The project is experimental and may change.</p><p class="how"><span class="hk">Turn it on</span>Run the container <code>ghcr.io/tailscale/tsidp</code> with an auth key, and it joins as a tailnet device. Use a grant in the policy file to set who can use it.</p><p class="doc"><a href="https://tailscale.com/docs/features/tsidp">Official docs</a></p></div></details></div></details></section></div></div>
+
+<h2 id="more">What else you can do with it</h2>
+
+<div class="group-title"><h3>Try right away</h3><span>Done in a few settings</span></div>
+<div class="ideas">
+  <div class="box idea">
+    <div class="hd"><h3>Install it on your phone too</h3><span class="tag e">Easy</span></div>
+    <p>Log in with the same account, and your phone can reach the services on your Mac mini at home even when you are out.</p>
+    <p class="mine">The free plan has no limit on the number of user devices, so this costs nothing extra.</p>
+  </div>
+
+  <div class="box idea" id="idea-exit">
+    <div class="hd"><h3>Mac mini as an exit node</h3><span class="tag e">Easy</span></div>
+    <p>On cafe or hotel Wi-Fi, send all your internet traffic out through your home connection. It is also useful when you are abroad and need an IP address from your home country.</p>
+    <pre><code># Mac mini menu bar app
+#   Exit Node → Run Exit Node
+# Approve in admin console Machines
+#   Device menu → Edit exit node
+#   → Allow exit node routing
+
+# On the device that uses it
+tailscale set --exit-node=mac-mini
+tailscale set --exit-node=        # off</code></pre>
+    <p class="warnline">Before you enable this on a work laptop, check your company's security policy.</p>
+  </div>
+
+  <div class="box idea" id="idea-ssh">
+    <div class="hd"><h3>SSH by device name</h3><span class="tag e">Easy</span></div>
+    <p>On the Mac mini, turn on System Settings → General → Sharing → Remote Login, and you can connect by name from anywhere.</p>
+    <pre><code>ssh &lt;user&gt;@mac-mini</code></pre>
+    <p class="warnline">"Tailscale SSH", which authenticates with tailnet policy instead of keys, needs the server side to be Linux or the open source <code>tailscaled</code> variant on macOS.</p>
+  </div>
+
+  <div class="box idea" id="idea-taildrop">
+    <div class="hd"><h3>Send files with Taildrop</h3><span class="tag e">Easy</span></div>
+    <p>Send files between your own devices, much like AirDrop. They do not have to be on the same Wi-Fi, and it works with Android and Windows devices too.</p>
+    <pre><code>tailscale file cp ./report.pdf mac-mini:</code></pre>
+    <p class="warnline">It is an alpha feature, so you first have to turn on Send Files in the General settings of the admin console.</p>
+  </div>
+</div>
+
+<div class="group-title"><h3>Add to your homelab</h3><span>Works with the services running on your Mac mini</span></div>
+<div class="ideas">
+  <div class="box idea" id="idea-serve">
+    <div class="hd"><h3>Serve: HTTPS inside your tailnet only</h3><span class="tag m">Medium</span></div>
+    <p>Serve web UIs on the Mac mini (Grafana, ArgoCD, and so on) at an HTTPS address that opens only on your own devices. The certificate is issued automatically, and nothing is exposed to the internet.</p>
+    <pre><code>tailscale serve --bg 3000
+# → https://mac-mini.&lt;tailnet&gt;.ts.net
+tailscale serve status</code></pre>
+    <p class="mine">To use Serve, you first have to enable HTTPS certificates on the DNS page of the admin console.</p>
+  </div>
+
+  <div class="box idea" id="idea-funnel">
+    <div class="hd"><h3>Funnel: open to the internet briefly</h3><span class="tag m">Medium</span></div>
+    <p>Works like Serve, but opens the service to the public internet. It suits testing webhook delivery or showing a quick demo.</p>
+    <pre><code>tailscale funnel --https=443 3000</code></pre>
+    <p class="warnline">Only ports 443, 8443, and 10000 are allowed, and only over TLS. Bandwidth is limited, and the policy file needs the funnel node attribute. On macOS it works only with the open source <code>tailscaled</code> variant.</p>
+  </div>
+
+  <div class="box idea" id="idea-subnet">
+    <div class="hd"><h3>Subnet router: your whole home LAN</h3><span class="tag m">Medium</span></div>
+    <p>Reach a NAS, a printer, or your router's admin page from outside, even though they cannot run Tailscale. One device at home advertises the LAN range to your tailnet.</p>
+    <pre><code># Linux example (needs IP forwarding)
+sudo tailscale set --advertise-routes=192.168.0.0/24
+# Approve the route in the admin console</code></pre>
+  </div>
+
+  <div class="box idea" id="idea-k8s">
+    <div class="hd"><h3>Kubernetes operator</h3><span class="tag h">Advanced</span></div>
+    <p>Install the operator in your cluster and add one annotation to a Service, and that Service appears as a tailnet device. If you turn on the API server proxy, you can also use <code>kubectl</code> from outside.</p>
+    <pre><code>metadata:
+  annotations:
+    tailscale.com/expose: "true"</code></pre>
+    
+  </div>
+</div>
+
+<div class="group-title"><h3>Going deeper</h3><span>Reach for these when you need them</span></div>
+<div class="ideas">
+  <div class="box idea" id="idea-acl">
+    <div class="hd"><h3>ACLs, grants, and tags</h3><span class="tag m">Medium</span></div>
+    <p>Split access by device, as in "the phone gets only the Serve ports, the laptop gets everything". For server devices, manage them with tags instead of people.</p>
+  </div>
+  <div class="box idea" id="idea-share">
+    <div class="hd"><h3>Invite family and friends, share a device</h3><span class="tag e">Easy</span></div>
+    <p>The free plan lets you have up to 6 users in one tailnet. You can also share a single device with someone instead of the whole tailnet.</p>
+  </div>
+  <div class="box idea" id="idea-tsnet">
+    <div class="hd"><h3>tsnet: a Go app as a tailnet device</h3><span class="tag h">Advanced</span></div>
+    <p>With the Go library <code>tsnet</code>, the program itself becomes a tailnet device. Use it to run an internal tool for your tailnet only, without installing a VPN.</p>
+    <pre><code>srv := &amp;tsnet.Server{Hostname: "myapp"}
+ln, _ := srv.Listen("tcp", ":80")
+http.Serve(ln, handler)</code></pre>
+  </div>
+  <div class="box idea" id="idea-peer">
+    <div class="hd"><h3>Peer Relay</h3><span class="tag h">Advanced</span></div>
+    <p>On networks that block direct connections (such as corporate networks), use one of your own devices as the relay instead of DERP. It is usually faster than DERP.</p>
+  </div>
+  <div class="box idea">
+    <div class="hd"><h3>Headscale</h3><span class="tag h">Advanced</span></div>
+    <p>An open source implementation for when you want to run the control server yourself too. It is a community project, not a Tailscale product.</p>
+  </div>
+</div>
+
+<h2 id="cases">How people actually use it</h2>
+<p class="lead" style="margin-bottom:10px;">I collected these uses from Tailscale's official docs, blog, and customer stories. The figures in customer stories are the ones published by the companies and Tailscale.</p>
+<div class="cd-legend" role="note" aria-label="How to read the diagrams">
+  <span><svg viewBox="0 0 26 12" aria-hidden="true"><line class="lk tn" x1="2" y1="6" x2="24" y2="6"/></svg>tailnet (encrypted with WireGuard)</span>
+  <span><svg viewBox="0 0 26 12" aria-hidden="true"><line class="lk ctl" x1="2" y1="6" x2="24" y2="6"/></svg>Keys and authentication with the control server</span>
+  <span><svg viewBox="0 0 26 12" aria-hidden="true"><line class="lk pub" x1="2" y1="6" x2="24" y2="6"/></svg>Ordinary network (LAN, internet)</span>
+  <span><svg viewBox="0 0 26 12" aria-hidden="true"><line class="lk no" x1="2" y1="6" x2="17" y2="6"/><path class="xm" d="M18 2.5L24 9.5M24 2.5L18 9.5"/></svg>Path closed on purpose</span>
+  <span><svg viewBox="0 0 26 12" aria-hidden="true"><g class="nd ts"><rect x="2" y="1.5" width="22" height="9" rx="3"/></g></svg>Device running a Tailscale feature</span>
+  <span><svg viewBox="0 0 26 12" aria-hidden="true"><g class="nd dim"><rect x="2" y="1.5" width="22" height="9" rx="3"/></g></svg>Removed or unreachable</span>
+  <span><svg viewBox="0 0 26 12" aria-hidden="true"><g class="rg"><rect x="2" y="1.5" width="22" height="9" rx="3"/></g></svg>Same place or network</span>
+</div>
+<div class="chips" role="group" aria-label="Choose a use case category">
+  <button type="button" data-f="all" aria-pressed="true">All<span class="n"></span></button>
+  <button type="button" data-f="home" aria-pressed="false">Personal · Homelab<span class="n"></span></button>
+  <button type="button" data-f="dev" aria-pressed="false">Dev · Team<span class="n"></span></button>
+  <button type="button" data-f="org" aria-pressed="false">Company infra<span class="n"></span></button>
+  <button type="button" data-f="robot" aria-pressed="false">Robots · IoT<span class="n"></span></button>
+  <button type="button" data-f="ai" aria-pressed="false">AI<span class="n"></span></button>
+</div>
+<div class="cases">
+
+  <article class="box case" id="case-cgnat" data-cat="home">
+    <div class="case-hd"><h3>Server behind CGNAT</h3><span class="cat">Personal · Homelab</span></div>
+    <figure class="cd"><svg viewBox="0 0 260 112" role="img" aria-label="Reach a home server from outside, even without a public IP"><g class="nd ts"><rect x="100" y="4" width="60" height="24" rx="7"/><text x="130" y="16">DERP</text></g><g class="rg"><rect x="170" y="34" width="88" height="74" rx="9"/><text x="177" y="101" text-anchor="start">No public IP</text></g><g class="nd"><rect x="4" y="52" width="70" height="28" rx="7"/><text x="39" y="66">Laptop (out)</text></g><g class="nd"><rect x="180" y="52" width="70" height="28" rx="7"/><text x="215" y="66">Home server</text></g><polyline class="lk tn" points="74,66 180,66"/><polygon class="ah tn" points="180.0,66.0 173.0,62.4 173.0,69.6"/><text class="lb tn" x="125" y="59" text-anchor="middle">① Direct</text><polyline class="lk tn2" points="39,52 39,16 100,16"/><polyline class="lk tn2" points="160,16 215,16 215,52"/><polygon class="ah tn2" points="215.0,52.0 218.6,45.0 211.4,45.0"/><text class="lb tn2" x="166" y="8" text-anchor="start">② Else DERP relay</text></svg><figcaption>Reach a home server from outside, even without a public IP</figcaption></figure>
+    <p>If your ISP uses CGNAT and you have no public IP, port forwarding is not possible at all. You can still connect through NAT traversal without setting up your own relay on a VPS, and if that fails, you connect through a DERP relay.</p>
+    <div class="feats"><span>Basic connection</span><span>DERP</span></div>
+    <a class="srcl" href="https://tailscale.com/blog/how-nat-traversal-works">How NAT traversal works ↗</a>
+  </article>
+
+  <article class="box case" id="case-nas" data-cat="home">
+    <div class="case-hd"><h3>NAS and media server</h3><span class="cat">Personal · Homelab</span></div>
+    <figure class="cd"><svg viewBox="0 0 260 92" role="img" aria-label="Open your NAS from outside without opening a router port"><g class="rg"><rect x="150" y="4" width="108" height="84" rx="9"/><text x="157" y="81" text-anchor="start">Home</text></g><g class="nd"><rect x="4" y="22" width="72" height="28" rx="7"/><text x="40" y="36">Phone (out)</text></g><g class="nd"><rect x="166" y="19" width="84" height="34" rx="7"/><text x="208" y="30">NAS</text><text class="sub" x="208" y="43">Plex · Jellyfin</text></g><polyline class="lk tn" points="76,36 166,36"/><polygon class="ah tn" points="166.0,36.0 159.0,32.4 159.0,39.6"/><text class="lb tn" x="113" y="29" text-anchor="middle">By name</text><text class="lb mu" x="36" y="74" text-anchor="middle">Internet</text><polyline class="lk no" points="58,71 144,71"/><path class="xm" d="M139.8 66.8L148.2 75.2M148.2 66.8L139.8 75.2"/><text class="lb no" x="101" y="84" text-anchor="middle">No port forwarding</text></svg><figcaption>Open your NAS from outside without opening a router port</figcaption></figure>
+    <p>Open Plex (32400) or Jellyfin (8096) using the server's 100.x address or device name. You do not open any router ports. On Synology, support for the Package Center version has ended, so install the DSM package from Tailscale's package server yourself.</p>
+    <div class="feats"><span>Basic connection</span><a href="#f-magicdns" title="View in main features">MagicDNS</a><span>Taildrive</span></div>
+    <a class="srcl" href="https://tailscale.com/docs/use-cases/personal-or-at-home-use/access-nas-media-file-servers">Remote access to NAS and media servers ↗</a>
+    <a class="srcl" href="https://tailscale.com/docs/integrations/synology">Synology ↗</a>
+  </article>
+
+  <article class="box case" id="case-ha" data-cat="home">
+    <div class="case-hd"><h3>Home Assistant remotely</h3><span class="cat">Personal · Homelab</span></div>
+    <figure class="cd"><svg viewBox="0 0 260 96" role="img" aria-label="Only tailnet devices can reach Home Assistant"><g class="rg"><rect x="162" y="4" width="96" height="88" rx="9"/><text x="169" y="85" text-anchor="start">Home</text></g><g class="nd"><rect x="4" y="12" width="68" height="28" rx="7"/><text x="38" y="26">Phone</text></g><g class="nd"><rect x="170" y="30" width="82" height="34" rx="7"/><text x="211" y="41">Home</text><text class="sub" x="211" y="54">Assistant</text></g><polyline class="lk tn" points="72,26 170,40"/><polygon class="ah tn" points="170.0,40.0 163.6,35.4 162.6,42.6"/><text class="lb tn" x="116" y="18" text-anchor="middle">Serve · HTTPS</text><text class="lb mu" x="38" y="74" text-anchor="middle">Internet</text><polyline class="lk no" points="60,71 156,56"/><path class="xm" d="M151.8 51.8L160.2 60.2M160.2 51.8L151.8 60.2"/><text class="lb no" x="100" y="88" text-anchor="middle">Not opened by Funnel</text></svg><figcaption>Only tailnet devices can reach Home Assistant</figcaption></figure>
+    <p>There is an official app maintained by a core Home Assistant developer. It recommends Serve, which opens only inside your tailnet, over Funnel, which opens to the internet.</p>
+    <div class="feats"><a href="#f-serve" title="View in main features">Serve</a></div>
+    <a class="srcl" href="https://tailscale.com/blog/remotely-access-home-assistant">Access Home Assistant remotely ↗</a>
+  </article>
+
+  <article class="box case" id="case-dns" data-cat="home">
+    <div class="case-hd"><h3>Ad blocking anywhere</h3><span class="cat">Personal · Homelab</span></div>
+    <figure class="cd"><svg viewBox="0 0 260 100" role="img" aria-label="Even on LTE, DNS queries go through the Pi-hole at home"><g class="nd"><rect x="2" y="36" width="66" height="28" rx="7"/><text x="35" y="50">Phone (LTE)</text></g><g class="nd"><rect x="104" y="32" width="72" height="36" rx="7"/><text x="140" y="44">Home Pi-hole</text><text class="sub" x="140" y="57">tailnet DNS</text></g><polyline class="lk tn" points="68,50 104,50"/><polygon class="ah tn" points="104.0,50.0 97.0,46.4 97.0,53.6"/><text class="lb tn" x="86" y="43" text-anchor="middle">DNS</text><g class="nd dim"><rect x="200" y="6" width="58" height="26" rx="7"/><text x="229" y="19">Ad server</text></g><polyline class="lk no" points="176,40 194,24"/><path class="xm" d="M189.8 19.8L198.2 28.2M198.2 19.8L189.8 28.2"/><text class="lb no" x="176" y="16" text-anchor="end">Blocked</text><g class="nd"><rect x="200" y="68" width="58" height="26" rx="7"/><text x="229" y="81">Website</text></g><polyline class="lk pub" points="176,60 200,79"/><polygon class="ah pub" points="200.0,79.0 196.7,71.8 192.3,77.5"/><text class="lb pub" x="176" y="90" text-anchor="end">Allowed</text></svg><figcaption>Even on LTE, DNS queries go through the Pi-hole at home</figcaption></figure>
+    <p>Set a Pi-hole on a Raspberry Pi as the DNS server for the whole tailnet, and ads are filtered even when your phone is on LTE. Bring the Pi up with <code>--accept-dns=false</code>, enter its 100.x address on the DNS page of the admin console, and turn on Override DNS servers. NextDNS and Control D go in the same place.</p>
+    <div class="feats"><span>tailnet DNS</span><a href="#f-magicdns" title="View in main features">MagicDNS</a></div>
+    <a class="srcl" href="https://tailscale.com/docs/solutions/block-ads-all-devices-anywhere-using-raspberry-pi">Block ads on all your devices ↗</a>
+  </article>
+
+  <article class="box case" id="case-game" data-cat="home">
+    <div class="case-hd"><h3>Game server with friends</h3><span class="cat">Personal · Homelab</span></div>
+    <figure class="cd"><svg viewBox="0 0 260 116" role="img" aria-label="Your friend sees only the game server"><g class="rg"><rect x="2" y="4" width="96" height="108" rx="9"/><text x="9" y="17" text-anchor="start">Friend's tailnet</text></g><g class="rg"><rect x="140" y="4" width="118" height="108" rx="9"/><text x="147" y="17" text-anchor="start">Your tailnet</text></g><g class="nd"><rect x="10" y="26" width="80" height="28" rx="7"/><text x="50" y="40">Friend's PC</text></g><g class="nd"><rect x="152" y="26" width="94" height="28" rx="7"/><text x="199" y="40">Game server</text></g><g class="nd dim"><rect x="152" y="60" width="94" height="22" rx="7"/><text x="199" y="71">NAS</text></g><g class="nd dim"><rect x="152" y="86" width="94" height="22" rx="7"/><text x="199" y="97">Laptop</text></g><polyline class="lk tn" points="90,36 152,36"/><polygon class="ah tn" points="152.0,36.0 145.0,32.4 145.0,39.6"/><text class="lb tn" x="121" y="29" text-anchor="middle">Share</text><polyline class="lk no" points="152,47 97,47"/><path class="xm" d="M92.8 42.8L101.2 51.2M101.2 42.8L92.8 51.2"/><text class="lb no" x="121" y="61" text-anchor="middle">One-way</text></svg><figcaption>Your friend sees only the game server</figcaption></figure>
+    <p>Share just the Minecraft server device with a friend. Only that device shows up in your friend's tailnet, and shared devices are quarantined by default, so they cannot start connections to your friend's side. The official docs also recommend sharing over Funnel for this case.</p>
+    <div class="feats"><a href="#f-share" title="View in main features">Device sharing</a><a href="#f-acl" title="View in main features">ACL</a></div>
+    <a class="srcl" href="https://tailscale.com/docs/use-cases/personal-or-at-home-use/share-private-game-server">Share a private game server ↗</a>
+    <a class="srcl" href="https://tailscale.com/kb/1464/funnel-vs-sharing">Funnel vs. sharing ↗</a>
+  </article>
+
+  <article class="box case" id="case-llm" data-cat="home ai">
+    <div class="case-hd"><h3>Local LLM on home GPU</h3><span class="cat">Personal · Homelab · AI</span></div>
+    <figure class="cd"><svg viewBox="0 0 260 100" role="img" aria-label="The LLM server opens only inside the tailnet"><g class="rg"><rect x="150" y="4" width="108" height="92" rx="9"/><text x="157" y="89" text-anchor="start">Home</text></g><g class="nd"><rect x="4" y="8" width="64" height="24" rx="7"/><text x="36" y="20">Phone</text></g><g class="nd"><rect x="4" y="40" width="64" height="24" rx="7"/><text x="36" y="52">Laptop</text></g><g class="nd"><rect x="155" y="22" width="100" height="40" rx="7"/><text x="205" y="36">GPU machine</text><text class="sub" x="205" y="49">Ollama·Open WebUI</text></g><polyline class="lk tn" points="68,20 155,36"/><polygon class="ah tn" points="155.0,36.0 148.8,31.2 147.5,38.3"/><polyline class="lk tn" points="68,52 155,48"/><polygon class="ah tn" points="155.0,48.0 147.8,44.7 148.2,51.9"/><text class="lb tn" x="112" y="10" text-anchor="middle">Serve · HTTPS</text><text class="lb mu" x="36" y="84" text-anchor="middle">Internet</text><polyline class="lk no" points="58,81 152,66"/><path class="xm" d="M147.8 61.8L156.2 70.2M156.2 61.8L147.8 70.2"/><text class="lb no" x="104" y="95" text-anchor="middle">Not on the internet</text></svg><figcaption>The LLM server opens only inside the tailnet</figcaption></figure>
+    <p>Run Ollama and Open WebUI on a GPU machine and open them with Serve, and you can use them over TLS from your phone and laptop. Research has found many Ollama servers exposed directly to the internet, so keeping yours inside the tailnet is safer.</p>
+    <div class="feats"><a href="#f-serve" title="View in main features">Serve</a></div>
+    <a class="srcl" href="https://tailscale.com/blog/self-host-a-local-ai-stack">Self-host a local AI stack ↗</a>
+    <a class="srcl" href="https://tailscale.com/blog/AI-endpoints-on-public-web">Exposed AI servers ↗</a>
+  </article>
+
+  <article class="box case" id="case-rdp" data-cat="home">
+    <div class="case-hd"><h3>Remote desktop</h3><span class="cat">Personal · Homelab</span></div>
+    <figure class="cd"><svg viewBox="0 0 260 86" role="img" aria-label="Open a remote desktop without a public port"><g class="rg"><rect x="150" y="4" width="108" height="78" rx="9"/><text x="157" y="75" text-anchor="start">Home / office</text></g><g class="nd"><rect x="4" y="10" width="70" height="30" rx="7"/><text x="39" y="25">Laptop (out)</text></g><g class="nd"><rect x="166" y="8" width="80" height="34" rx="7"/><text x="206" y="19">PC</text><text class="sub" x="206" y="32">RustDesk</text></g><polyline class="lk tn" points="74,25 166,25"/><polygon class="ah tn" points="166.0,25.0 159.0,21.4 159.0,28.6"/><text class="lb tn" x="120" y="18" text-anchor="middle">via tailnet</text><text class="lb mu" x="36" y="64" text-anchor="middle">Internet</text><polyline class="lk no" points="58,61 144,61"/><path class="xm" d="M139.8 56.8L148.2 65.2M148.2 56.8L139.8 65.2"/><text class="lb no" x="101" y="75" text-anchor="middle">No public port</text></svg><figcaption>Open a remote desktop without a public port</figcaption></figure>
+    <p>The official docs explain how to use a remote desktop tool such as RustDesk over tailnet addresses. You open the screen of a PC at home or in the office without a public port.</p>
+    <div class="feats"><span>Basic connection</span></div>
+    <a class="srcl" href="https://tailscale.com/docs/solutions/access-remote-desktops-with-rustdesk">Remote desktops with RustDesk ↗</a>
+  </article>
+
+  <article class="box case" id="case-devsrv" data-cat="dev">
+    <div class="case-hd"><h3>Local dev server for coworkers</h3><span class="cat">Dev · Team</span></div>
+    <figure class="cd"><svg viewBox="0 0 260 84" role="img" aria-label="Show the dev server on your laptop to a coworker without deploying"><g class="nd"><rect x="2" y="18" width="72" height="30" rx="7"/><text x="38" y="33">Coworker</text></g><g class="nd ts"><rect x="166" y="14" width="92" height="38" rx="7"/><text x="212" y="27">Your laptop</text><text class="sub" x="212" y="40">localhost:3000</text></g><polyline class="lk tn" points="74,33 166,33"/><polygon class="ah tn" points="166.0,33.0 159.0,29.4 159.0,36.6"/><text class="lb tn" x="120" y="26" text-anchor="middle">HTTPS · *.ts.net</text><text class="lb mono" x="258" y="72" text-anchor="end">tailscale serve 3000</text></svg><figcaption>Show the dev server on your laptop to a coworker without deploying</figcaption></figure>
+    <p>One line, <code>tailscale serve 3000</code>, shows the dev server on your laptop to a coworker at a <code>*.ts.net</code> HTTPS address. You get a review without deploying.</p>
+    <div class="feats"><a href="#f-serve" title="View in main features">Serve</a></div>
+    <a class="srcl" href="https://tailscale.com/docs/use-cases/application-testing/share-local-dev-server-with-team">Share a local dev server ↗</a>
+  </article>
+
+  <article class="box case" id="case-gha" data-cat="dev">
+    <div class="case-hd"><h3>GitHub Actions on your tailnet</h3><span class="cat">Dev · Team</span></div>
+    <figure class="cd"><svg viewBox="0 0 260 104" role="img" aria-label="A CI runner briefly becomes a tailnet device and connects to private servers"><g class="nd ctl"><rect x="94" y="4" width="72" height="24" rx="7"/><text x="130" y="16">Control</text></g><g class="nd"><rect x="2" y="42" width="84" height="36" rx="7"/><text x="44" y="54">GitHub runner</text><text class="sub" x="44" y="67">tag:ci · temp</text></g><g class="rg"><rect x="164" y="34" width="94" height="66" rx="9"/><text x="171" y="93" text-anchor="start">Private network</text></g><g class="nd"><rect x="174" y="42" width="76" height="34" rx="7"/><text x="212" y="53">Private DB</text><text class="sub" x="212" y="66">Staging</text></g><polyline class="lk ctl" points="44,42 44,16 94,16"/><polygon class="ah ctl" points="94.0,16.0 87.0,12.4 87.0,19.6"/><text class="lb ctl" x="50" y="33" text-anchor="start">OIDC</text><polyline class="lk tn" points="86,59 174,59"/><polygon class="ah tn" points="174.0,59.0 167.0,55.4 167.0,62.6"/><text class="lb tn" x="130" y="52" text-anchor="middle">Test · deploy</text><text class="lb mu" x="4" y="95" text-anchor="start">Leaves when the job ends</text></svg><figcaption>A CI runner briefly becomes a tailnet device and connects to private servers</figcaption></figure>
+    <p><code>tailscale/github-action</code> adds the runner to your tailnet as an ephemeral device with a tag such as <code>tag:ci</code>. OIDC workload identity is the recommended way to authenticate, and the runner is logged out as soon as the workflow ends. You can test against and deploy to a private DB or staging server without opening it to the internet.</p>
+    <div class="feats"><a href="#f-authkeys" title="View in main features">Ephemeral node</a><a href="#f-tags" title="View in main features">tags</a><a href="#f-acl" title="View in main features">ACL</a></div>
+    <a class="srcl" href="https://tailscale.com/docs/integrations/github/github-action">Tailscale GitHub Action ↗</a>
+  </article>
+
+  <article class="box case" id="case-gitops" data-cat="dev org">
+    <div class="case-hd"><h3>Access policy as GitOps</h3><span class="cat">Dev · Team</span></div>
+    <figure class="cd"><svg viewBox="0 0 260 48" role="img" aria-label="Only reviewed changes reach the tailnet policy"><g class="nd"><rect x="2" y="6" width="56" height="36" rx="7"/><text x="30" y="18">Policy file</text><text class="sub" x="30" y="31">git repo</text></g><g class="nd"><rect x="70" y="6" width="56" height="36" rx="7"/><text x="98" y="18">PR review</text><text class="sub" x="98" y="31">Merge</text></g><g class="nd"><rect x="138" y="6" width="56" height="36" rx="7"/><text x="166" y="18">Actions</text><text class="sub" x="166" y="31">Auto apply</text></g><g class="nd ctl"><rect x="206" y="6" width="52" height="36" rx="7"/><text x="232" y="18">tailnet</text><text class="sub" x="232" y="31">Policy</text></g><polyline class="lk pub" points="58,24 70,24"/><polygon class="ah pub" points="70.0,24.0 63.0,20.4 63.0,27.6"/><polyline class="lk pub" points="126,24 138,24"/><polygon class="ah pub" points="138.0,24.0 131.0,20.4 131.0,27.6"/><polyline class="lk pub" points="194,24 206,24"/><polygon class="ah pub" points="206.0,24.0 199.0,20.4 199.0,27.6"/></svg><figcaption>Only reviewed changes reach the tailnet policy</figcaption></figure>
+    <p>Keep the tailnet policy file in a repository, and apply only changes that went through PR review, using GitHub Actions. The git history shows who changed access and when.</p>
+    <div class="feats"><a href="#f-acl" title="View in main features">ACL·grants</a><span>GitHub Actions</span></div>
+    <a class="srcl" href="https://tailscale.com/docs/integrations/github/gitops">GitOps for Tailscale ↗</a>
+  </article>
+
+  <article class="box case" id="case-bastion" data-cat="org">
+    <div class="case-hd"><h3>Replacing a bastion host</h3><span class="cat">Company infra</span></div>
+    <figure class="cd"><svg viewBox="0 0 260 96" role="img" aria-label="An entry point reachable only from the tailnet, instead of a jump server open to the internet"><g class="nd dim"><rect x="88" y="4" width="80" height="22" rx="7"/><text x="128" y="15">Public bastion</text></g><path class="xm" d="M171.0 10.0L181.0 20.0M181.0 10.0L171.0 20.0"/><g class="nd"><rect x="2" y="44" width="64" height="28" rx="7"/><text x="34" y="58">Engineer</text></g><g class="nd ts"><rect x="88" y="42" width="80" height="32" rx="7"/><text x="128" y="58">subnet router</text></g><g class="rg"><rect x="182" y="4" width="76" height="88" rx="9"/><text x="189" y="85" text-anchor="start">Private net</text></g><g class="nd"><rect x="190" y="18" width="60" height="24" rx="7"/><text x="220" y="30">Server</text></g><g class="nd"><rect x="190" y="50" width="60" height="24" rx="7"/><text x="220" y="62">DB</text></g><polyline class="lk tn" points="66,58 88,58"/><polygon class="ah tn" points="88.0,58.0 81.0,54.4 81.0,61.6"/><polyline class="lk pub" points="168,52 190,30"/><polygon class="ah pub" points="190.0,30.0 182.5,32.4 187.6,37.5"/><polyline class="lk pub" points="168,62 190,62"/><polygon class="ah pub" points="190.0,62.0 183.0,58.4 183.0,65.6"/></svg><figcaption>An entry point reachable only from the tailnet, instead of a jump server open to the internet</figcaption></figure>
+    <p>Instead of a jump server open to the internet, set up a subnet router reachable only from the tailnet, and keep an audit trail with SSH session recording. Enforce least privilege with tags, grants, and ephemeral nodes. The tsrecorder method of session recording is deprecated, so this is now done with Tailscale PAM (beta).</p>
+    <div class="feats"><a href="#f-subnet" title="View in main features">Subnet router</a><a href="#f-ssh" title="View in main features">Tailscale SSH</a><a href="#f-rec" title="View in main features">Session recording</a></div>
+    <a class="srcl" href="https://tailscale.com/docs/use-cases/infrastructure-access">Infrastructure access ↗</a>
+  </article>
+
+  <article class="box case" id="case-k8s" data-cat="org">
+    <div class="case-hd"><h3>Private K8s control plane</h3><span class="cat">Company infra</span></div>
+    <figure class="cd"><svg viewBox="0 0 260 100" role="img" aria-label="kubectl reaches the API server only through the tailnet"><g class="nd"><rect x="2" y="22" width="66" height="34" rx="7"/><text x="35" y="33">Engineer</text><text class="sub" x="35" y="46">kubectl</text></g><g class="rg"><rect x="100" y="4" width="158" height="92" rx="9"/><text x="252" y="89" text-anchor="end">Cluster</text></g><g class="nd ts"><rect x="110" y="22" width="74" height="34" rx="7"/><text x="147" y="33">operator</text><text class="sub" x="147" y="46">API proxy</text></g><g class="nd"><rect x="196" y="22" width="56" height="34" rx="7"/><text x="224" y="39">API server</text></g><polyline class="lk tn" points="68,39 110,39"/><polygon class="ah tn" points="110.0,39.0 103.0,35.4 103.0,42.6"/><polyline class="lk pub" points="184,39 196,39"/><polygon class="ah pub" points="196.0,39.0 189.0,35.4 189.0,42.6"/><text class="lb mu" x="30" y="84" text-anchor="middle">Internet</text><polyline class="lk no" points="52,81 216,62"/><path class="xm" d="M211.8 57.8L220.2 66.2M220.2 57.8L211.8 66.2"/><text class="lb no" x="136" y="92" text-anchor="middle">Blocked</text></svg><figcaption>kubectl reaches the API server only through the tailnet</figcaption></figure>
+    <p>Use <code>kubectl</code> through the operator's API server proxy, and block public access to the API server. Session recording for <code>kubectl exec</code> was also introduced, but that tsrecorder method is deprecated, so this is now done with Tailscale PAM (beta).</p>
+    <div class="feats"><a href="#f-k8s" title="View in main features">K8s operator</a><a href="#f-rec" title="View in main features">Session recording</a></div>
+    <a class="srcl" href="https://tailscale.com/blog/patterns-from-the-field-use-cases">Patterns from the field ↗</a>
+  </article>
+
+  <article class="box case" id="case-vpn" data-cat="org">
+    <div class="case-hd"><h3>Replacing a company VPN</h3><span class="cat">Company infra</span></div>
+    <figure class="cd"><svg viewBox="0 0 260 100" role="img" aria-label="Sign in with SSO, and ACLs decide what each person can reach"><g class="nd"><rect x="2" y="12" width="74" height="28" rx="7"/><text x="39" y="26">Employees</text></g><g class="nd"><rect x="2" y="60" width="74" height="28" rx="7"/><text x="39" y="74">Contractors</text></g><g class="rg"><rect x="150" y="4" width="108" height="92" rx="9"/><text x="157" y="90" text-anchor="start">Company</text></g><g class="nd"><rect x="160" y="12" width="90" height="28" rx="7"/><text x="205" y="26">Internal systems</text></g><g class="nd"><rect x="160" y="54" width="90" height="28" rx="7"/><text x="205" y="68">Project server</text></g><polyline class="lk tn" points="76,26 160,26"/><polygon class="ah tn" points="160.0,26.0 153.0,22.4 153.0,29.6"/><text class="lb tn" x="117" y="19" text-anchor="middle">SSO login</text><polyline class="lk tn" points="76,72 160,68"/><polygon class="ah tn" points="160.0,68.0 152.8,64.7 153.2,71.9"/><polyline class="lk no" points="76,64 152,38"/><path class="xm" d="M147.8 33.8L156.2 42.2M156.2 33.8L147.8 42.2"/><text class="lb no" x="158" y="47" text-anchor="start">Blocked by ACL</text></svg><figcaption>Sign in with SSO, and ACLs decide what each person can reach</figcaption></figure>
+    <p>Move remote access for employees, business travelers, and contractors from an existing VPN to Tailscale. In a case published by Tailscale, VPN-related tickets at Instacart went from 10 a week to almost 0.</p>
+    <div class="feats"><span>SSO</span><a href="#f-acl" title="View in main features">ACL</a></div>
+    <span class="vendor">Figures as published by Tailscale</span>
+    <a class="srcl" href="https://tailscale.com/blog/patterns-from-the-field-use-cases">Patterns from the field ↗</a>
+  </article>
+
+  <article class="box case" id="case-egress" data-cat="org">
+    <div class="case-hd"><h3>Fixed egress IP for allowlists</h3><span class="cat">Company infra</span></div>
+    <figure class="cd"><svg viewBox="0 0 260 88" role="img" aria-label="The customer registers only one egress IP"><g class="nd"><rect x="2" y="8" width="60" height="26" rx="7"/><text x="32" y="21">Staff A</text></g><g class="nd"><rect x="2" y="54" width="60" height="26" rx="7"/><text x="32" y="67">Staff B</text></g><g class="nd ts"><rect x="90" y="24" width="72" height="40" rx="7"/><text x="126" y="38">Egress node</text><text class="sub" x="126" y="51">e.g. exit node</text></g><g class="nd"><rect x="204" y="24" width="54" height="40" rx="7"/><text x="231" y="38">Customer</text><text class="sub" x="231" y="51">allowlist</text></g><polyline class="lk tn" points="62,21 90,38"/><polygon class="ah tn" points="90.0,38.0 85.9,31.3 82.1,37.4"/><polyline class="lk tn" points="62,67 90,50"/><polygon class="ah tn" points="90.0,50.0 82.1,50.6 85.9,56.7"/><polyline class="lk pub" points="162,44 204,44"/><polygon class="ah pub" points="204.0,44.0 197.0,40.4 197.0,47.6"/><text class="lb pub" x="183" y="36" text-anchor="middle">Fixed IP</text></svg><figcaption>The customer registers only one egress IP</figcaption></figure>
+    <p>When you connect to customers that restrict access by IP allowlist, such as banks and hospitals, use a subnet router, an app connector, or an exit node as the central egress point and register only its IP.</p>
+    <div class="feats"><a href="#f-exit" title="View in main features">Exit node</a><a href="#f-appconn" title="View in main features">App connector</a></div>
+    <a class="srcl" href="https://tailscale.com/blog/patterns-from-the-field-use-cases">Patterns from the field ↗</a>
+  </article>
+
+  <article class="box case" id="case-aperture" data-cat="org ai">
+    <div class="case-hd"><h3>LLM API keys in one place</h3><span class="cat">Company infra · AI</span></div>
+    <figure class="cd"><svg viewBox="0 0 260 92" role="img" aria-label="Only the gateway holds the API key, not the developers"><g class="nd"><rect x="2" y="8" width="62" height="26" rx="7"/><text x="33" y="21">Developer</text></g><g class="nd"><rect x="2" y="50" width="62" height="26" rx="7"/><text x="33" y="63">Developer</text></g><text class="lb mu" x="33" y="88" text-anchor="middle">No key</text><g class="nd ts"><rect x="92" y="22" width="76" height="42" rx="7"/><text x="130" y="37">Aperture</text><text class="sub" x="130" y="50">Holds the key</text></g><g class="nd"><rect x="196" y="22" width="62" height="42" rx="7"/><text x="227" y="37">LLM API</text><text class="sub" x="227" y="50">OpenAI, etc.</text></g><polyline class="lk tn" points="64,21 92,36"/><polygon class="ah tn" points="92.0,36.0 87.5,29.5 84.1,35.9"/><polyline class="lk tn" points="64,63 92,50"/><polygon class="ah tn" points="92.0,50.0 84.1,49.7 87.2,56.2"/><polyline class="lk pub" points="168,43 196,43"/><polygon class="ah pub" points="196.0,43.0 189.0,39.4 189.0,46.6"/><text class="lb pub" x="182" y="14" text-anchor="middle">Adds key, sends</text></svg><figcaption>Only the gateway holds the API key, not the developers</figcaption></figure>
+    <p>Tailscale's Aperture is an AI gateway inside your tailnet. Instead of handing out OpenAI and Anthropic keys to developers, the gateway attaches the key and sends the request. It sets model permissions and budgets per user based on tailnet identity. It is still in alpha.</p>
+    <div class="feats"><span>Aperture</span><span>tailnet identity</span></div>
+    <a class="srcl" href="https://tailscale.com/docs/aperture/what-is-aperture">What is Aperture? ↗</a>
+  </article>
+
+  <article class="box case" id="case-dexory" data-cat="robot">
+    <div class="case-hd"><h3>Dexory · Warehouse inventory robots</h3><span class="cat">Robots · IoT</span></div>
+    <figure class="cd"><svg viewBox="0 0 260 124" role="img" aria-label="Reach each robot separately even when their internal IP ranges are the same (4via6)"><g class="nd"><rect x="2" y="48" width="62" height="28" rx="7"/><text x="33" y="62">Engineer</text></g><g class="rg"><rect x="96" y="4" width="162" height="56" rx="9"/><text x="103" y="17" text-anchor="start">Robot A</text></g><text class="lb mu" x="252" y="17" text-anchor="end">Same internal range</text><g class="nd ts"><rect x="104" y="26" width="80" height="30" rx="7"/><text x="144" y="35">Main PC</text><text class="sub" x="144" y="48">subnet router</text></g><g class="nd"><rect x="196" y="28" width="56" height="26" rx="7"/><text x="224" y="41">Camera</text></g><g class="rg"><rect x="96" y="64" width="162" height="56" rx="9"/><text x="103" y="77" text-anchor="start">Robot B</text></g><text class="lb mu" x="252" y="77" text-anchor="end">Same internal range</text><g class="nd ts"><rect x="104" y="86" width="80" height="30" rx="7"/><text x="144" y="95">Main PC</text><text class="sub" x="144" y="108">subnet router</text></g><g class="nd"><rect x="196" y="88" width="56" height="26" rx="7"/><text x="224" y="101">Camera</text></g><polyline class="lk tn" points="64,58 104,41"/><polygon class="ah tn" points="104.0,41.0 96.1,40.4 99.0,47.1"/><polyline class="lk tn" points="64,66 104,101"/><polygon class="ah tn" points="104.0,101.0 101.1,93.7 96.4,99.1"/><polyline class="lk pub" points="184,41 196,41"/><polyline class="lk pub" points="184,101 196,101"/></svg><figcaption>Reach each robot separately even when their internal IP ranges are the same (4via6)</figcaption></figure>
+    <p>Dexory runs Tailscale on each robot's main computer and uses 4via6 subnet routers to solve the problem of internal device IP ranges overlapping between robots. Engineers reach the cameras and sensors of a specific robot by name, and every node authenticates with the company SSO.</p>
+    <div class="feats"><span>4via6</span><a href="#f-subnet" title="View in main features">Subnet router</a><span>SSO</span></div>
+    <a class="srcl" href="https://tailscale.com/customers/dexory">Customer story: Dexory ↗</a>
+  </article>
+
+  <article class="box case" id="case-kabam" data-cat="robot">
+    <div class="case-hd"><h3>KABAM Robotics · Security and facility robots</h3><span class="cat">Robots · IoT</span></div>
+    <figure class="cd"><svg viewBox="0 0 260 100" role="img" aria-label="Deploys over the same network to robots on cellular and satellite links"><text class="lb tn" x="4" y="22" text-anchor="start">Updates, deploys</text><g class="nd"><rect x="2" y="30" width="72" height="40" rx="7"/><text x="38" y="44">Deploy host</text><text class="sub" x="38" y="57">Ansible</text></g><g class="nd"><rect x="176" y="4" width="82" height="26" rx="7"/><text x="217" y="17">Cellular robot</text></g><g class="nd"><rect x="176" y="37" width="82" height="26" rx="7"/><text x="217" y="50">Satellite robot</text></g><g class="nd"><rect x="176" y="70" width="82" height="26" rx="7"/><text x="217" y="83">Cellular robot</text></g><polyline class="lk tn" points="74,44 176,17"/><polygon class="ah tn" points="176.0,17.0 168.3,15.3 170.2,22.3"/><polyline class="lk tn" points="74,50 176,50"/><polygon class="ah tn" points="176.0,50.0 169.0,46.4 169.0,53.6"/><polyline class="lk tn" points="74,56 176,83"/><polygon class="ah tn" points="176.0,83.0 170.2,77.7 168.3,84.7"/></svg><figcaption>Deploys over the same network to robots on cellular and satellite links</figcaption></figure>
+    <p>KABAM adopted Tailscale because of connection problems with robots on cellular and satellite links, and now ships every robot with Tailscale installed. Remote software updates and Ansible deployments also go over this network.</p>
+    <div class="feats"><span>Mesh connection</span><span>Ansible</span></div>
+    <a class="srcl" href="https://tailscale.com/customers/kabam-robotics">Customer story: KABAM Robotics ↗</a>
+  </article>
+
+  <article class="box case" id="case-avride" data-cat="robot">
+    <div class="case-hd"><h3>Avride · Self-driving cars and delivery robots</h3><span class="cat">Robots · IoT</span></div>
+    <figure class="cd"><svg viewBox="0 0 260 96" role="img" aria-label="Connects to vehicles with tailnet identity instead of SSH keys"><g class="nd"><rect x="2" y="28" width="66" height="28" rx="7"/><text x="35" y="42">Engineer</text></g><g class="nd"><rect x="184" y="8" width="74" height="26" rx="7"/><text x="221" y="21">Driverless car</text></g><g class="nd"><rect x="184" y="56" width="74" height="26" rx="7"/><text x="221" y="69">Delivery robot</text></g><polyline class="lk tn" points="68,38 184,21"/><polygon class="ah tn" points="184.0,21.0 176.6,18.5 177.6,25.6"/><polyline class="lk tn" points="68,46 184,69"/><polygon class="ah tn" points="184.0,69.0 177.8,64.1 176.4,71.2"/><text class="lb tn" x="128" y="46" text-anchor="middle">Tailscale SSH</text><g class="nd dim"><rect x="2" y="68" width="66" height="22" rx="7"/><text x="35" y="79">SSH key file</text></g><path class="xm" d="M71.0 74.0L81.0 84.0M81.0 74.0L71.0 84.0"/><text class="lb mu" x="86" y="80" text-anchor="start">Nothing to manage</text></svg><figcaption>Connects to vehicles with tailnet identity instead of SSH keys</figcaption></figure>
+    <p>Engineers use Tailscale SSH to connect to vehicles, so they do not manage SSH keys separately. The tailnet handles authentication and encryption.</p>
+    <div class="feats"><a href="#f-ssh" title="View in main features">Tailscale SSH</a></div>
+    <a class="srcl" href="https://tailscale.com/customers/avride">Customer story: Avride ↗</a>
+  </article>
+
+  <article class="box case" id="case-finter" data-cat="robot">
+    <div class="case-hd"><h3>Finter · Roadside IoT cameras</h3><span class="cat">Robots · IoT</span></div>
+    <figure class="cd"><svg viewBox="0 0 260 100" role="img" aria-label="The Tailscale control server takes over key distribution that people used to do"><g class="rg"><rect x="2" y="4" width="124" height="92" rx="9"/><text x="9" y="17" text-anchor="start">Before: keys by hand</text></g><g class="nd"><rect x="34" y="26" width="60" height="24" rx="7"/><text x="64" y="38">Operator</text></g><g class="nd"><rect x="6" y="66" width="56" height="24" rx="7"/><text x="34" y="78">4G cam</text></g><g class="nd"><rect x="66" y="66" width="56" height="24" rx="7"/><text x="94" y="78">4G cam</text></g><polyline class="lk pub" points="56,50 36,66"/><polygon class="ah pub" points="36.0,66.0 43.7,64.4 39.2,58.8"/><polyline class="lk pub" points="72,50 92,66"/><polygon class="ah pub" points="92.0,66.0 88.8,58.8 84.3,64.4"/><g class="rg"><rect x="134" y="4" width="124" height="92" rx="9"/><text x="141" y="17" text-anchor="start">After: automatic keys</text></g><g class="nd ctl"><rect x="166" y="26" width="60" height="24" rx="7"/><text x="196" y="38">Control</text></g><g class="nd"><rect x="138" y="66" width="56" height="24" rx="7"/><text x="166" y="78">4G cam</text></g><g class="nd"><rect x="198" y="66" width="56" height="24" rx="7"/><text x="226" y="78">4G cam</text></g><polyline class="lk ctl" points="188,50 168,66"/><polygon class="ah ctl" points="168.0,66.0 175.7,64.4 171.2,58.8"/><polyline class="lk ctl" points="204,50 224,66"/><polygon class="ah ctl" points="224.0,66.0 220.8,58.8 216.3,64.4"/></svg><figcaption>The Tailscale control server takes over key distribution that people used to do</figcaption></figure>
+    <p>Finter moved its 4G camera equipment on Norwegian toll roads from ZeroTier and self-managed WireGuard to Tailscale. Tailscale distributes and rotates the keys automatically.</p>
+    <div class="feats"><span>4G</span><span>Automatic key rotation</span></div>
+    <a class="srcl" href="https://tailscale.com/customers/finter">Customer story: Finter ↗</a>
+  </article>
+
+</div>
+
+<h2 id="order">Suggested order</h2>
+<div class="order">
+  <div class="stp">① Install on your phone</div><span class="arrow">→</span>
+  <div class="stp">② Turn on HTTPS and Serve one thing from the Mac mini</div><span class="arrow">→</span>
+  <div class="stp">③ Mac mini Exit node</div><span class="arrow">→</span>
+  <div class="stp">④ If needed, limit access per device with ACLs</div>
+</div>
+
+<h2 id="pricing">Pricing and things to know</h2>
+<div class="box">
+  <ul style="margin:0;padding-left:18px;">
+    <li><b>The Personal plan is free</b>. It allows up to 6 users and unlimited user devices, for non-commercial use only (as of the April 2026 pricing change).</li>
+    <li>Tailscale, the company, runs the control server. Metadata such as your device list and policy lives there, but the content of your traffic is end-to-end encrypted, so they cannot see it.</li>
+    <li>The macOS app comes in three variants: App Store, Standalone, and open source <code>tailscaled</code>. Funnel and the Tailscale SSH server work only with the <code>tailscaled</code> variant.</li>
+  </ul>
+</div>
+
+<h2 id="terms">Terms you will see often</h2>
+<p class="lead" style="margin-bottom:10px;">Click a term marked <span class="term-sample">like this</span> in the text to jump to its row in this table. Click <b>← Back to where you were</b> at the bottom of the screen to return to your place.</p>
+<div class="box" id="termsbox" style="padding:6px 6px;">
+<table>
+  <tr><th>Term</th><th>Meaning</th></tr>
+  <tr id="term-tailnet"><td>tailnet</td><td>One Tailscale network of your own. It is the set of devices, users, and access policies.</td></tr>
+  <tr id="term-100x"><td>100.x.y.z</td><td>The address assigned to each device (from the 100.64.0.0/10 range). It stays the same when you change Wi-Fi or switch to LTE.</td></tr>
+  <tr id="term-magicdns"><td>MagicDNS</td><td>Lets you connect by device name instead of IP, as in <code>ping mac-mini</code>. The full name is <code>device-name.&lt;tailnet&gt;.ts.net</code>.</td></tr>
+  <tr id="term-derp"><td>DERP</td><td>Relay servers that Tailscale runs in many regions. They help negotiate direct connections and relay traffic as a last resort. They pass along only encrypted packets.</td></tr>
+  <tr id="term-peer"><td>Peer Relay</td><td>A feature in which one of your own devices in the tailnet relays traffic when a direct connection is not possible. If a Peer Relay is available, it is used before DERP. It has lower latency and higher throughput than DERP, which helps with things like large file transfers. Turn it on with <code>tailscale set --relay-server-port</code> on a device that is not iOS, Apple TV, or Android, and use a grant in the policy file to set who can use it. Traffic stays end-to-end encrypted with WireGuard even when it is relayed.</td></tr>
+  <tr id="term-nat"><td>NAT traversal</td><td>A technique for connecting two devices behind routers (NAT) or firewalls directly, without opening ports. A firewall lets in only replies to packets sent from inside first, so the two devices send packets to each other at the same time to open a path on both sides. Each one finds its own public IP and port with STUN, and they tell each other those addresses through the control server and DERP. If it never works, the traffic is relayed through a Peer Relay or DERP.</td></tr>
+</table>
+</div>
+
+<h2 id="refs">References</h2>
+<p class="vendor" style="margin-bottom:6px;">The sources for the real-world use cases are on each card.</p>
+<ul class="src">
+  <li><a href="https://www.wireguard.com/">WireGuard</a> · <a href="https://www.wireguard.com/protocol/">Protocol &amp; Cryptography</a> · <a href="https://www.wireguard.com/papers/wireguard.pdf">WireGuard white paper (PDF)</a> · <a href="https://kernelnewbies.org/Linux_5.6">Linux 5.6</a> · <a href="https://tailscale.com/blog/how-tailscale-works">How Tailscale works</a> · <a href="https://tailscale.com/blog/how-nat-traversal-works">How NAT traversal works</a></li>
+  <li><a href="https://tailscale.com/docs/reference/connection-types">Connection types</a> · <a href="https://tailscale.com/docs/reference/derp-servers">DERP servers</a> · <a href="https://tailscale.com/docs/features/peer-relay">Tailscale Peer Relays</a></li>
+  <li><a href="https://tailscale.com/docs/features/tailscale-funnel">Tailscale Funnel</a> · <a href="https://tailscale.com/docs/reference/tailscale-cli/funnel">tailscale funnel CLI</a> · <a href="https://tailscale.com/docs/use-cases/application-testing/share-local-dev-server-with-team">tailscale serve example</a></li>
+  <li><a href="https://tailscale.com/docs/features/tailscale-ssh">Tailscale SSH</a> · <a href="https://tailscale.com/docs/features/exit-nodes/configure">Exit node setup</a> · <a href="https://tailscale.com/docs/concepts/macos-variants">Three macOS variants</a></li>
+  <li><a href="https://tailscale.com/features">Features</a> · <a href="https://tailscale.com/docs/features">Docs: Features</a> · <a href="https://tailscale.com/docs/features/app-connectors">App connectors</a> · <a href="https://tailscale.com/docs/features/tailscale-ssh/tailscale-ssh-session-recording">SSH session recording</a> · <a href="https://tailscale.com/docs/privileged-access-management">Tailscale PAM</a> · <a href="https://tailscale.com/docs/kubernetes-operator/install-operator">Installing the Kubernetes operator</a></li>
+  <li><a href="https://tailscale.com/pricing">Pricing</a> · <a href="https://tailscale.com/blog/pricing-v4">2026 pricing change announcement</a></li>
+</ul>
+
+</div>
+<script>
+// Inside a blog post this page is in an iframe that grows to the height of its content, and the blog window does the scrolling.
+// Do visibility and center calculations and scrolling relative to that window. Opened on its own, it is just this window.
+window.tsView = (function () {
+  var host = window, frame = null;
+  try {
+    if (window.frameElement && window.parent !== window && window.parent.document) { frame = window.frameElement; host = window.parent; }
+  } catch (e) { host = window; frame = null; }
+  var HEAD = frame ? 80 : 16; // margin so the blog header does not cover the target
+  function off() { return frame ? frame.getBoundingClientRect().top : 0; }
+  var V = {
+    host: host,
+    framed: !!frame,
+    rect: function (el) { var r = el.getBoundingClientRect(), o = off(); return { top: r.top + o, bottom: r.bottom + o }; },
+    height: function () { return host.innerHeight; },
+    y: function () { return host.scrollY; },
+    scrollTo: function (y, smooth) { host.scrollTo({ top: y, behavior: smooth ? 'smooth' : 'auto' }); },
+    scrollToEl: function (el, smooth) { V.scrollTo(V.y() + V.rect(el).top - HEAD, smooth); },
+    // Inside the blog, a #link in the iframe changes only the address of the blog window
+    hash: function () {
+      var h = location.hash;
+      if (!h && frame) { try { h = host.location.hash; } catch (e) {} }
+      return decodeURIComponent((h || '').slice(1));
+    },
+    // Listen on both this window and the blog window. The blog window listener is removed when this document goes away
+    on: function (type, fn, opt) {
+      window.addEventListener(type, fn, opt);
+      if (host === window) return;
+      function w(e) {
+        if (!window.frameElement) { host.removeEventListener(type, w, opt); return; }
+        fn(e);
+      }
+      host.addEventListener(type, w, opt);
+      window.addEventListener('pagehide', function () { host.removeEventListener(type, w, opt); });
+    },
+    // Run after the iframe height is set (the blog sets it on load)
+    afterLoad: function (fn) {
+      if (document.readyState === 'complete') setTimeout(fn, 200);
+      else window.addEventListener('load', function () { setTimeout(fn, 200); });
+    }
+  };
+  // When the #fragment of the blog window address changes (edited in the address bar), run the hashchange handlers of this document too
+  if (frame) {
+    var relay = function () {
+      if (!window.frameElement) { host.removeEventListener('hashchange', relay); return; }
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    };
+    host.addEventListener('hashchange', relay);
+    window.addEventListener('pagehide', function () { host.removeEventListener('hashchange', relay); });
+  }
+  return V;
+})();
+</script>
+<script>
+// With several step diagrams, the ← and → keys move only the one closest to the center of the screen
+window.tsKeys = (function () {
+  var list = [];
+  var V = window.tsView;
+  function dist(el) {
+    var r = V.rect(el), h = V.height();
+    if (r.bottom < 80 || r.top > h - 80) return Infinity;
+    return Math.abs((r.top + r.bottom) / 2 - h / 2);
+  }
+  V.on('keydown', function (e) {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    var t = e.target;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    var best = null, bd = Infinity;
+    list.forEach(function (s) { var d = dist(s.box); if (d < bd) { bd = d; best = s; } });
+    if (!best) return;
+    e.preventDefault();
+    best.step(e.key === 'ArrowRight' ? 1 : -1);
+  }, true);
+  return { add: function (box, step) { list.push({ box: box, step: step }); } };
+})();
+</script>
+<script>
+(function () {
+  var root = document.getElementById('cxFlow');
+  if (!root) return;
+  var box = root.querySelector('.cxbox');
+  var svg = root.querySelector('svg.cxf');
+  var items = svg.querySelectorAll('[data-s]');
+  var bar = root.querySelectorAll('.cxbar button');
+  var notes = root.querySelectorAll('.cxnote');
+  var nav = root.querySelector('.stepnav');
+  var prev = nav.querySelector('[data-nav="prev"]');
+  var next = nav.querySelector('[data-nav="next"]');
+  var allBtn = nav.querySelector('[data-nav="all"]');
+  var pos = nav.querySelector('.pos');
+  var last = notes.length - 1;
+  var cur = 'all';
+  function show(k) {
+    cur = k;
+    svg.setAttribute('data-step', k);
+    items.forEach(function (el) { el.classList.toggle('on', el.getAttribute('data-s').split(' ').indexOf(k) !== -1); });
+    bar.forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.k === k ? 'true' : 'false'); });
+    notes.forEach(function (n) { n.hidden = n.dataset.k !== k; });
+    var n = k === 'all' ? 0 : Number(k);
+    prev.disabled = n === 0;
+    next.disabled = n === last;
+    next.textContent = n === 0 ? 'Start from step 1 →' : 'Next →';
+    pos.textContent = n === 0 ? 'Overview' : n + ' / ' + last;
+    allBtn.hidden = n === 0;
+  }
+  // Do not scroll when moving with Previous, Next, or the keyboard
+  function step(d) {
+    var n = cur === 'all' ? 0 : Number(cur);
+    var m = Math.min(last, Math.max(0, n + d));
+    if (m !== n) show(m === 0 ? 'all' : String(m));
+  }
+  bar.forEach(function (b) { b.addEventListener('click', function () { show(b.dataset.k); }); });
+  prev.addEventListener('click', function () { step(-1); if (prev.disabled) next.focus(); });
+  next.addEventListener('click', function () { step(1); if (next.disabled) prev.focus(); });
+  allBtn.addEventListener('click', function () { show('all'); next.focus(); });
+  if (window.tsKeys) window.tsKeys.add(box, step);
+  show('all');
+})();
+</script>
+<script>
+{
+  const chips = document.querySelectorAll('.chips button');
+  const cases = Array.from(document.querySelectorAll('.case'));
+  const has = (c, f) => f === 'all' || c.dataset.cat.split(' ').includes(f);
+  chips.forEach(b => {
+    const f = b.dataset.f;
+    b.querySelector('.n').textContent = cases.filter(c => has(c, f)).length;
+    b.addEventListener('click', () => {
+      chips.forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+      cases.forEach(c => { c.hidden = !has(c, f); });
+    });
+  });
+}
+</script>
+<script>
+(function () {
+  var root = document.getElementById('setupFlow');
+  if (!root) return;
+  var box = root.querySelector('.flowbox');
+  var svg = root.querySelector('svg.flow');
+  var items = svg.querySelectorAll('[data-s]');
+  var bar = root.querySelectorAll('.stepbar button');
+  var cards = root.querySelectorAll('.steps2 > li');
+  var nav = root.querySelector('.stepnav');
+  var prev = nav.querySelector('[data-nav="prev"]');
+  var next = nav.querySelector('[data-nav="next"]');
+  var allBtn = nav.querySelector('[data-nav="all"]');
+  var pos = nav.querySelector('.pos');
+  var last = cards.length;
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var cur = 'all';
+
+  // keep: do not scroll when moving with Previous, Next, or the keyboard (the button has to stay in place to be clicked repeatedly)
+  function show(k, keep) {
+    cur = k;
+    svg.setAttribute('data-step', k);
+    items.forEach(function (el) {
+      el.classList.toggle('on', el.getAttribute('data-s').split(' ').indexOf(k) !== -1);
+    });
+    bar.forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.k === k ? 'true' : 'false'); });
+    cards.forEach(function (c, i) { c.hidden = k !== 'all' && String(i + 1) !== k; });
+    root.classList.toggle('stepping', k !== 'all');
+    var n = k === 'all' ? 0 : Number(k);
+    prev.disabled = n === 0;
+    next.disabled = n === last;
+    next.textContent = n === 0 ? 'Start from step 1 →' : 'Next →';
+    pos.textContent = n === 0 ? 'Overview' : n + ' / ' + last;
+    allBtn.hidden = n === 0;
+    if (keep) return;
+    var V = window.tsView, r = V.rect(box);
+    if (r.top < 0 || r.top > V.height() - 120) V.scrollToEl(box, !reduce);
+  }
+
+  // Move one step at a time between the overview (0) ↔ 1 … last
+  function step(d) {
+    var n = cur === 'all' ? 0 : Number(cur);
+    var m = Math.min(last, Math.max(0, n + d));
+    if (m !== n) show(m === 0 ? 'all' : String(m), true);
+  }
+
+  bar.forEach(function (b) { b.addEventListener('click', function () { show(b.dataset.k); }); });
+  root.querySelectorAll('[data-go]').forEach(function (el) {
+    el.addEventListener('click', function () { if (cur !== el.dataset.go) show(el.dataset.go); });
+  });
+  prev.addEventListener('click', function () { step(-1); if (prev.disabled) next.focus(); });
+  next.addEventListener('click', function () { step(1); if (next.disabled) prev.focus(); });
+  allBtn.addEventListener('click', function () { show('all', true); next.focus(); });
+
+  // The shared arbiter (tsKeys) passes the ← and → keys to the diagram closest to the center of the screen
+  if (window.tsKeys) window.tsKeys.add(box, step);
+
+  show('all', true);
+})();
+</script>
+<script>
+(function () {
+  var box = document.getElementById('fmapbox');
+  if (!box) return;
+  var svg = box.querySelector('svg.fmap');
+  var ovs = svg.querySelectorAll('.fo');
+  var chips = box.querySelectorAll('.fchips button');
+  var dets = box.querySelectorAll('.fdx');
+  var nav = box.querySelector('.fnav');
+  var prev = nav.querySelector('[data-nav="prev"]');
+  var next = nav.querySelector('[data-nav="next"]');
+  var allBtn = nav.querySelector('[data-nav="all"]');
+  var pos = nav.querySelector('.pos');
+  var order = [];
+  chips.forEach(function (b) { if (b.dataset.f !== 'all') order.push(b.dataset.f); });
+  var cur = 'all';
+  var wrap = box.querySelector('.fmapwrap');
+
+  // If the diagram overflows sideways on a narrow screen, scroll only the diagram so the chosen feature is visible
+  function center(f) {
+    if (wrap.scrollWidth <= wrap.clientWidth + 1) return;
+    var g = svg.querySelector('.fo[data-f="' + f + '"]');
+    if (!g) return;
+    var b = g.getBBox();
+    var k = svg.getBoundingClientRect().width / svg.viewBox.baseVal.width;
+    wrap.scrollLeft = (b.x + b.width / 2) * k - wrap.clientWidth / 2;
+  }
+
+  function show(f) {
+    cur = f;
+    svg.setAttribute('data-f', f);
+    ovs.forEach(function (g) { g.classList.toggle('on', g.dataset.f === f); });
+    chips.forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.f === f ? 'true' : 'false'); });
+    dets.forEach(function (d) { d.hidden = d.dataset.f !== f; });
+    var n = order.indexOf(f) + 1;
+    prev.disabled = n === 0;
+    next.disabled = n === order.length;
+    next.textContent = n === 0 ? 'Start from the first →' : 'Next →';
+    pos.textContent = n === 0 ? 'All' : n + ' / ' + order.length;
+    allBtn.hidden = n === 0;
+    center(f);
+  }
+  // Previous, Next, keyboard: do not scroll
+  function step(d) {
+    var n = order.indexOf(cur) + 1;
+    var m = Math.min(order.length, Math.max(0, n + d));
+    if (m !== n) show(m === 0 ? 'all' : order[m - 1]);
+  }
+  chips.forEach(function (b) { b.addEventListener('click', function () { show(b.dataset.f); }); });
+  ovs.forEach(function (g) { g.addEventListener('click', function () { show(g.dataset.f); }); });
+  prev.addEventListener('click', function () { step(-1); if (prev.disabled) next.focus(); });
+  next.addEventListener('click', function () { step(1); if (next.disabled) prev.focus(); });
+  allBtn.addEventListener('click', function () { show('all'); next.focus(); });
+
+  // The shared arbiter (tsKeys) passes the ← and → keys to the diagram closest to the center of the screen
+  if (window.tsKeys) window.tsKeys.add(box, step);
+
+  // When arriving at #f-(feature) from a use case card or elsewhere, select that feature in the diagram
+  function pick(h) {
+    if (h.indexOf('f-') === 0 && order.indexOf(h.slice(2)) !== -1) show(h.slice(2));
+  }
+  function fromHash() { pick(window.tsView.hash()); }
+  window.addEventListener('hashchange', fromHash);
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[href^="#f-"]');
+    if (a) pick(decodeURIComponent(a.getAttribute('href').slice(1)));
+  }, true);
+  show('all');
+  fromHash();
+})();
+</script>
+<script>
+// If a link points to a use case card hidden by the category filter, clear the filter and show it
+(function () {
+  function reveal(h) {
+    var el = h && document.getElementById(h);
+    if (el && el.classList.contains('case') && el.hidden) {
+      var all = document.querySelector('.chips button[data-f="all"]');
+      if (all) all.click();
+      return el;
+    }
+    return null;
+  }
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[href^="#"]');
+    if (a) reveal(decodeURIComponent(a.getAttribute('href').slice(1)));
+  }, true);
+  window.addEventListener('hashchange', function () {
+    var el = reveal(window.tsView.hash());
+    if (el) window.tsView.scrollToEl(el);
+  });
+  reveal(window.tsView.hash());
+})();
+</script>
+<script>
+// When going to a collapsed place (section, team and company group, feature card) from the table of contents or a chip, expand it
+(function () {
+  // Open the target itself and every collapsed details above it (team and company group, feature card)
+  function openTarget(id) {
+    var el = id && document.getElementById(id);
+    var changed = false;
+    for (var p = el; p; p = p.parentElement) {
+      if (p.tagName === 'DETAILS' && !p.open) { p.open = true; changed = true; }
+    }
+    return changed ? el : null;
+  }
+  var V = window.tsView, hit = null;
+  // Inside the blog the :target of the iframe does not change, so put .tgt on the place we arrived at
+  function mark(id) {
+    var el = id && document.getElementById(id);
+    if (hit) hit.classList.remove('tgt');
+    hit = el || null;
+    if (hit) hit.classList.add('tgt');
+  }
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[href^="#"]');
+    if (!a) return;
+    var id = decodeURIComponent(a.getAttribute('href').slice(1));
+    openTarget(id);
+    mark(id);
+  }, true);
+  // When arriving with a #fragment in the address, expand it and go there.
+  // Inside the blog, the blog moves only to table of contents headings (it has anchors with the same ids), so move to the rest ourselves
+  function go(initial) {
+    var id = V.hash();
+    var el = id && document.getElementById(id);
+    if (!el) return;
+    var opened = openTarget(id);
+    mark(id);
+    var hostHas = false;
+    try { hostHas = V.framed && !!V.host.document.getElementById(id); } catch (e) {}
+    if (!opened && !(V.framed && !hostHas)) return;
+    if (initial) V.afterLoad(function () { V.scrollToEl(el); });
+    else V.scrollToEl(el);
+  }
+  window.addEventListener('hashchange', function () { go(false); });
+  go(true);
+})();
+</script>
+<script>
+// Find the terms from the glossary in the text, and turn the first one in each section (or step description) into a link to the glossary
+(function () {
+  var TERMS = [
+    { id: 'term-nat', re: 'NAT traversal' },
+    { id: 'term-tailnet', re: '(?<![A-Za-z])tailnet(?![A-Za-z])' },
+    { id: 'term-100x', re: '100\\.x(?:\\.y\\.z)?(?![A-Za-z])' },
+    { id: 'term-magicdns', re: '(?<![A-Za-z])MagicDNS(?![A-Za-z])' },
+    { id: 'term-derp', re: '(?<![A-Za-z])DERP(?![A-Za-z])' },
+    { id: 'term-peer', re: '(?<![A-Za-z])Peer Relays?(?![A-Za-z])' }
+  ];
+  var all = new RegExp(TERMS.map(function (t) { return '(' + t.re + ')'; }).join('|'), 'g');
+  var SKIP = 'a,button,code,pre,svg,h1,h2,h3,h4,summary,script,style,nav,.toc,#termsbox,.stepbar,.fchips,.feats,.chips,.tag,.aud,.stg,.where,.cat,.hk,.cd-legend,figcaption';
+  var PANEL = '.cxnote,.fdx,.steps2 > li';
+  var root = document.querySelector('.ts');
+  if (!root) return;
+  var done = {}; // scope key → { term id: true }
+  var sec = 0;
+  var walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+  var texts = [];
+  for (var n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (n.nodeType === 1) { if (n.tagName === 'H2') sec++; continue; }
+    if (!n.nodeValue || !all.test(n.nodeValue)) { all.lastIndex = 0; continue; }
+    all.lastIndex = 0;
+    var p = n.parentElement;
+    if (!p || p.closest(SKIP)) continue;
+    texts.push({ node: n, sec: sec });
+  }
+  var pid = 0;
+  texts.forEach(function (it) {
+    var p = it.node.parentElement;
+    var panel = p.closest(PANEL);
+    var key;
+    if (panel) { if (!panel.dataset.termScope) panel.dataset.termScope = 'p' + (++pid); key = panel.dataset.termScope; }
+    else key = 's' + it.sec;
+    var seen = done[key] || (done[key] = {});
+    var s = it.node.nodeValue, out = [], last = 0, m, changed = false;
+    all.lastIndex = 0;
+    while ((m = all.exec(s))) {
+      var k = 0; while (!m[k + 1]) k++;
+      var id = TERMS[k].id;
+      if (seen[id]) continue;
+      seen[id] = true; changed = true;
+      if (m.index > last) out.push(document.createTextNode(s.slice(last, m.index)));
+      var a = document.createElement('a');
+      a.className = 'term'; a.href = '#' + id; a.textContent = m[0];
+      a.title = 'View in the terms table';
+      out.push(a);
+      last = m.index + m[0].length;
+    }
+    if (!changed) return;
+    if (last < s.length) out.push(document.createTextNode(s.slice(last)));
+    var frag = document.createDocumentFragment();
+    out.forEach(function (x) { frag.appendChild(x); });
+    it.node.parentNode.replaceChild(frag, it.node);
+  });
+
+})();
+</script>
+<script>
+// After following an in-page link (try it, use case, term, feature), show "← Back to where you were" at the bottom of the screen and return to where the clicked link was
+(function () {
+  var V = window.tsView;
+  var bar = document.createElement('div');
+  bar.className = 'backbar'; bar.hidden = true;
+  bar.innerHTML = '<button type="button" class="bb-go">← Back to where you were</button><button type="button" class="bb-x" aria-label="Close">✕</button>';
+  document.body.appendChild(bar);
+  if (V.framed) bar.classList.add('framed');
+  var from = null, fromTop = 0, fromY = 0, armed = false, away = false;
+  function onScreen(el) {
+    if (!el || !el.getClientRects().length) return false;
+    var r = V.rect(el);
+    return r.bottom > 0 && r.top < V.height();
+  }
+  // Inside an iframe, position:fixed is relative to the whole iframe, so place the bar at the bottom of the blog window ourselves
+  function place() {
+    if (!V.framed || bar.hidden) return;
+    var root = document.documentElement;
+    var y = V.height() - V.rect(root).top - bar.offsetHeight - 18;
+    var max = root.getBoundingClientRect().height - bar.offsetHeight;
+    bar.style.top = Math.max(0, Math.min(max, y)) + 'px';
+  }
+  function setShown(v) { bar.hidden = !v; place(); }
+  // Show it when the link leaves the screen, and hide it when you scroll the link back into view (the blog window scrolls smoothly)
+  function update() {
+    if (!armed) return;
+    if (!onScreen(from)) { away = true; if (bar.hidden) setShown(true); }
+    else if (away) { armed = false; setShown(false); }
+  }
+  // Record the link position before (window capture) the other click handlers that expand collapsed places
+  window.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[href^="#"]');
+    if (!a || a.getAttribute('href').length < 2) return;
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    from = a; fromTop = V.rect(a).top; fromY = V.y(); armed = true; away = false;
+    setTimeout(update, 80);
+  }, true);
+  bar.querySelector('.bb-go').addEventListener('click', function () {
+    armed = false; setShown(false);
+    if (from && from.getClientRects().length) {
+      V.scrollTo(V.y() + V.rect(from).top - fromTop);
+      from.focus({ preventScroll: true });
+    } else {
+      V.scrollTo(fromY);
+    }
+  });
+  bar.querySelector('.bb-x').addEventListener('click', function () { armed = false; setShown(false); });
+  V.on('scroll', function () { update(); place(); }, { passive: true });
+  V.on('resize', place);
+})();
+</script>
+</body>
+</html>
