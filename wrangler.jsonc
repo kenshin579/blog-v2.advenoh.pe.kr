@@ -13,6 +13,10 @@
   },
   // 테스트 주소 <이름>.<계정 하위 이름>.workers.dev
   "workers_dev": true,
+  // PR 미리보기 주소 pr-<번호>-<이름>.<계정 하위 이름>.workers.dev (.github/workflows/preview.yml).
+  // previews 는 비어 있어도 있어야 한다. 미리보기만의 설정이 없다는 뜻이다.
+  "preview_urls": true,
+  "previews": {},
   // 운영 주소. DNS 레코드(charts external-dns)가 proxied 일 때만 이 Route 로 들어온다.
   "routes": [{ "pattern": "blog.advenoh.pe.kr/*", "zone_name": "advenoh.pe.kr" }]
 }
