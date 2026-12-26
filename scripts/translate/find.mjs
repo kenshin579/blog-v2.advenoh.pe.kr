@@ -11,7 +11,7 @@ import { EXCLUDED_CATEGORIES, PAIRS, die } from './lib.mjs';
 const MAX_OPEN = 3;
 const LABEL = 'auto:translate';
 const CHANGES = 'auto:changes';
-const BRANCH = 'translate/';
+const BRANCH = 'dokkaebi/translate-';
 const REF = 'origin/main';
 
 const run = (cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
