@@ -74,6 +74,7 @@ npm run copy:assets         # 글 폴더의 이미지·슬라이드를 public/ �
   generate-search-index.ts
   generate-feeds.ts
   copy-assets.ts
+  translate/     # 영어 번역 도구 (빌드와 무관, 아래 "영어 번역" 참조)
   config.ts      # 블로그 메타데이터 (title, baseUrl, author)
 
 /contents        # 글 원본: {category}/{slug}/index.md
@@ -205,6 +206,15 @@ Markdown content...
 
 파일과 마커의 짝이 안 맞으면 빌드 시 경고가 나온다. `next dev`는 `/{글폴더}/blog/` 같은 디렉터리 주소를 서빙하지 않으므로(슬라이드도 같다) 임베드 확인은 `npm run build && npm start`로 한다.
 
+### 영어 번역
+
+**글을 영어로 옮길 때는 `translate-article-en` skill을 쓴다.** 원문마다 영문 파일을 하나씩 만든다(`index_en.md`, `blog_en.html`, `slides_en.html`). `blog.html` 글에서 `index_en.md`만 만들면 본문이 빈 영문 페이지가 나간다.
+
+```bash
+node scripts/translate/find.mjs               # 영문 파일이 없는 글과 번역 PR 상태 (격주 뉴스는 뺀다)
+node scripts/translate/check.mjs contents/{카테고리}/{영어-slug}   # 번역이 원문과 짝이 맞는지 검사
+```
+
 ### 퀴즈 (선택)
 
 글에 인터랙티브 퀴즈를 넣으려면 본문에 ` ```quiz ` 코드펜스를 열고 YAML로 문항을 적는다. 클라이언트에서 퀴즈 UI로 렌더되며, 보기를 고르면 즉시 판정·해설이 나오고 세트 단위로 점수가 집계된다. 표본: `contents/go/golang-generics-1-overview-and-syntax/index.md`의 6장.
@@ -334,6 +344,7 @@ m = -\frac{n \ln p}{(\ln 2)^2}
 - DNS 레코드는 charts 저장소 external-dns가 관리하며 proxied여야 Route로 들어온다
 
 **GitHub Actions (`.github/workflows/`):**
+- `preview.yml` - PR마다 미리보기 주소(`pr-<번호>-blog-v2.….workers.dev`)를 만들어 댓글로 달고, PR을 닫으면 지운다. 주소는 누구나 열 수 있지만 검색에는 잡히지 않는다. 빌드 단계는 `deploy.yml`과 같게 유지한다
 - `label-merge-conflict.yml`, `fix-post-date.yml`
 - `biweekly-news.yml` - 격주 뉴스 글 생성
 - `supabase-keepalive.yml`

@@ -1,6 +1,6 @@
 # translate-article-en 사용법
 
-한국어 블로그 글(`contents/{category}/{slug}/index.md`)을 영어로 번역해 같은 폴더에 `index_en.md`를 생성하는 스킬이다. 로컬에서 **수동으로** 실행한다(빌드 타임 자동 번역 아님).
+한국어 블로그 글을 영어로 번역해 같은 폴더에 `index_en.md`를 만드는 스킬이다. 글에 `blog.html`이나 `slides.html`이 있으면 `blog_en.html`, `slides_en.html`도 만든다. 빌드할 때 번역하는 것이 아니라 Claude Code에서 실행한다.
 
 ## 실행 방법
 
@@ -29,21 +29,28 @@ translate-article-en 스킬로 contents/go/jq-json-processor 글을 영어로 �
 
 ## 동작 흐름
 
-1. 대상 `index.md`를 읽는다
-2. 규칙대로 영어로 번역한다 (자세한 규칙은 `SKILL.md` 참고)
-3. 같은 폴더에 `index_en.md`로 저장한다 (이미지·링크 공유)
-4. `npm run generate:manifest`로 매니페스트에 영어 항목 반영
-5. (발행 전) `npm run build`로 `/en/{slug}/` 렌더 확인
+1. 글 폴더의 원문(`index.md`, `blog.html`, `slides.html`)을 읽는다
+2. 규칙대로 번역해 영문 파일을 만든다. HTML은 한글이 있는 줄만 바꾼다
+3. `node scripts/translate/check.mjs contents/{category}/{slug}`로 원문과 짝이 맞는지 검사한다
+4. `npm run build`로 `/en/{slug}/`가 만들어지는지 확인한다
+
+## 스크립트 (`scripts/translate/`)
+
+| 파일 | 하는 일 |
+|---|---|
+| `find.mjs` | 영문 파일이 없는 글을 `origin/main`에서 찾고, 번역 PR 상태를 보고 다음에 할 일을 정한다. 격주 뉴스는 뺀다 |
+| `html-lines.mjs` | HTML에서 한글 줄을 뽑고(`extract`), 번역을 제자리에 넣는다(`apply`). 원문과 번역을 나란히 보여 준다(`pairs`) |
+| `check.mjs` | 번역이 원문과 짝이 맞는지 검사한다. 그림 밖으로 넘친 글자는 Chrome으로 잰다 |
 
 ## 번역 규칙 요약
 
 자세한 내용은 같은 폴더의 `SKILL.md` 참고.
 
-- **번역**: 본문, `title`/`description`, 섹션 heading, Mermaid 노드 텍스트, **코드 안의 한글(주석·한글 문자열)**
-- **보존**: 코드 로직·식별자·문법, `tags`/`date`/`update`/`series`, 이미지/링크/URL, 문단·빈 줄·들여쓰기
+- **번역**: 본문, `title`/`description`/`series`, 섹션 heading, Mermaid 노드 텍스트, **코드 안의 한글(주석·한글 문자열)**
+- **보존**: 코드 로직·식별자·문법, `tags`/`date`/`update`/`seriesOrder`, 이미지/링크/URL, 문단·빈 줄·들여쓰기
 - 코드 내 **기능적으로 의미 있는 한글값**(매칭 키, 테스트 기대 출력 등)은 보존
 
 ## 주의
 
-- 출력 파일명은 반드시 `index_en.md`(언더스코어). `index.en.md` 아님.
-- 한 번에 모든 글을 자동 번역하지 않는다 — 코드 보존·품질을 글마다 확인하기 위한 수동 방식.
+- 출력 파일명은 언더스코어로 쓴다(`index_en.md`). `index.en.md` 아님.
+- 검사는 구조만 본다. 뜻이 맞는지는 사람이 PR에서 확인한다.

@@ -255,7 +255,7 @@ PR은 `gh pr create` + HEREDOC으로 만든다. 리뷰어는 지정하지 않는
 
 ## 영문판
 
-`index_en.md`가 있는 글이면 같은 방식으로 `blog_en.html`을 만든다. 한국어 `blog.html`을 번역하는 것이지 새로 설계하지 않는다. 번역은 `translate-article-en` 스킬 기준을 따른다.
+`index_en.md`가 있는 글이면 같은 방식으로 `blog_en.html`을 만든다. 한국어 `blog.html`을 번역하는 것이지 새로 설계하지 않는다. 번역은 `translate-article-en` 스킬의 "HTML 번역" 절을 따른다. 한글이 있는 줄만 바꾸므로 구조와 코드가 그대로 남는다.
 
 ## 자주 하는 실수
 
