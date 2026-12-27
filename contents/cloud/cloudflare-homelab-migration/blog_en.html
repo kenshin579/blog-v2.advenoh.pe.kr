@@ -1,0 +1,1004 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloudflare in Front of My Homelab</title>
+<style>
+/* blog-v2 Bento 테마용 blog.html 뼈대. embed-blog-html 스킬이 복사해서 쓴다.
+   - 블로그 글 본문 칼럼(약 720px)에 iframe 으로 들어간다. 제목·날짜·태그는 블로그 히어로 카드가 보여준다
+   - id 가 붙은 h2/h3 만 블로그 목차에 오른다. 자체 목차 nav 는 두지 않는다
+   - 임베드되면 html[data-framed] 가 붙는다. 배경을 투명하게 둬서 글 배경이 비치게 한다
+   - html/body 에 height:100% 나 vh 단위를 쓰지 않는다 (높이 자동 맞춤이 <html> 박스 높이를 읽는다)
+   - 글꼴은 블로그가 --font-sans / --font-mono 로 넘겨준다. :root 에서 이 두 변수를 직접 정의하지 않는다 */
+
+/* ---------- 테마 토큰 (app/globals.css 의 --bento-* 값과 같다) ---------- */
+:root{
+  color-scheme:light;
+  --bg:#F2EFEA;--card:#FFFFFF;--ink:#0F0F0F;--dim:#6B6B6B;
+  --line:rgb(15 15 15/.10);--line-soft:rgb(15 15 15/.06);
+  --accent:#16A968;--accent-ink:#0B7A48;--accent-soft:#CDEFDD;
+  --butter:#F5E6A8;--rose:#F5D5CB;--sage:#D9E4D4;--lavender:#E0D5F0;
+  --code-bg:#0F0F0F;--code-ink:#E8E6E1;--inline-code:rgb(15 15 15/.06);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme=light]){
+    color-scheme:dark;
+    --bg:#161512;--card:#1F1D1A;--ink:#F4F1EA;--dim:#8C857A;
+    --line:rgb(244 241 234/.12);--line-soft:rgb(244 241 234/.07);
+    --accent:#16A968;--accent-ink:#5BD39A;--accent-soft:#164C31;
+    --butter:#4A4220;--rose:#4A2F2F;--sage:#3A4A3A;--lavender:#3A3050;
+    --code-bg:#0B0B0B;--code-ink:#E8E6E1;--inline-code:rgb(255 255 255/.10);
+  }
+}
+:root[data-theme=dark]{
+  color-scheme:dark;
+  --bg:#161512;--card:#1F1D1A;--ink:#F4F1EA;--dim:#8C857A;
+  --line:rgb(244 241 234/.12);--line-soft:rgb(244 241 234/.07);
+  --accent:#16A968;--accent-ink:#5BD39A;--accent-soft:#164C31;
+  --butter:#4A4220;--rose:#4A2F2F;--sage:#3A4A3A;--lavender:#3A3050;
+  --code-bg:#0B0B0B;--code-ink:#E8E6E1;--inline-code:rgb(255 255 255/.10);
+}
+
+/* ---------- 기본 (블로그 .prose-bento 와 같은 타이포그래피) ---------- */
+*{box-sizing:border-box;min-width:0}
+html{background:var(--bg)}
+html[data-framed]{background:transparent}
+body{
+  margin:0 auto;max-width:760px;padding:32px 16px 48px;
+  color:var(--ink);
+  font:17px/1.75 var(--font-sans,"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif);
+  -webkit-font-smoothing:antialiased;overflow-x:clip;
+}
+[data-framed] body{max-width:none;padding:0}
+
+h2,h3{margin:0;color:var(--ink)}
+h2{font-size:1.875rem;font-weight:900;letter-spacing:-.035em;line-height:1.25;margin:0 0 .75rem;text-wrap:balance}
+h3{font-size:1.125rem;font-weight:800;letter-spacing:-.02em;line-height:1.35;margin-bottom:6px}
+p{margin:0 0 1.25rem}
+b,strong{font-weight:700}
+a{color:var(--accent-ink);text-underline-offset:2px;text-decoration-thickness:1px}
+a:hover{text-decoration-thickness:2px}
+ul,ol{padding-left:1.5rem;margin:0 0 1.25rem}
+li{margin-bottom:.5rem}
+li::marker{color:var(--dim)}
+code{font-family:var(--font-mono,"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace);font-size:.875em;padding:.125em .375em;border-radius:4px;background:var(--inline-code);overflow-wrap:anywhere}
+pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 var(--font-mono,"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace)}
+pre code{padding:0;background:none;font-size:inherit}
+
+section+section{margin-top:3rem}
+.intro{color:var(--dim)}
+
+/* ---------- 자주 쓰는 블록 ---------- */
+/* 흰 카드 (블로그 bento-card) */
+.card{background:var(--card);border-radius:20px;padding:20px}
+/* 요점 상자 */
+.note{padding:14px 16px;background:var(--accent-soft);border-radius:14px;font-size:15px;line-height:1.65}
+/* 주의 상자 */
+.warn{padding:20px 22px;border-radius:20px;background:var(--rose)}
+/* 강조 상자 (블로그 인용구 색) */
+.hi{padding:20px 22px;border-radius:20px;background:var(--butter)}
+/* 코드·명령 블록 (블로그 코드블록과 같은 어두운 카드) */
+.code{padding:16px 18px;border-radius:20px;background:var(--code-bg);color:var(--code-ink)}
+/* 2칸 격자 */
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+/* 알약 버튼 (선택형 토글) */
+.pill{font:inherit;font-size:14px;font-weight:600;min-height:40px;padding:6px 16px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.pill:hover{border-color:var(--ink)}
+.pill[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--card)}
+.pill:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+
+/* 표 (블로그 GFM 표) */
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;margin-top:16px;font-size:15px;line-height:1.6}
+thead{border-bottom:2px solid var(--line)}
+th,td{text-align:left;vertical-align:top;padding:10px 10px 10px 0}
+th{font-weight:700;font-size:13px;color:var(--dim)}
+tbody tr{border-bottom:1px solid var(--line-soft)}
+
+.refs{font-size:14px;color:var(--dim)}
+.refs h2{font-size:1.25rem}
+
+/* ---------- 원본 컴포넌트 (cloudflare-homelab.html 에서 옮겨 토큰으로 바꿨다) ---------- */
+body{word-break:keep-all;overflow-wrap:break-word}
+.lead{font-size:18px}
+.small{font-size:14px;color:var(--dim);line-height:1.65}
+.src{font-size:13.5px;color:var(--dim);line-height:1.65;margin-top:14px}
+.sug{display:inline-block;font-size:12px;font-weight:700;padding:1px 9px;margin-left:6px;border-radius:999px;background:var(--lavender);color:var(--ink);vertical-align:3px;letter-spacing:0}
+.h3s{font-size:1.25rem;margin:2.25rem 0 .5rem}
+
+/* 핵심 수치 */
+.figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:8px 0 0}
+.figs div{background:var(--card);border-radius:20px;padding:16px 18px}
+.figs b{display:block;font-size:2rem;font-weight:900;line-height:1.1;letter-spacing:-.03em;white-space:nowrap}
+.figs span{display:block;margin-top:6px;font-size:14px;line-height:1.55;color:var(--dim)}
+
+/* 차선도 (스크립트가 그린다) */
+.fig{position:relative;min-height:300px;margin-top:28px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font-family:var(--font-sans,"Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo",system-ui,sans-serif)}
+.legend{display:grid;align-items:start;gap:8px 24px;margin:16px 0 0;padding:0;list-style:none;font-size:14.5px;line-height:1.6}
+.legend li{margin:0;padding:2px 0 2px 14px;border-left:3px solid var(--line)}
+.legend li.w{background:var(--butter);border-left:0;border-radius:14px;padding:10px 14px}
+@media (min-width:601px){.legend{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* 구조 그림 */
+figure.dia{margin:16px 0 12px}
+figure.dia .scroll{margin:0}
+figure.dia figcaption{font-size:14px;color:var(--dim);line-height:1.6;margin-top:8px}
+.dg{display:block;width:100%;min-width:640px;height:auto}
+.dg .b{fill:var(--card);stroke:var(--line);stroke-width:1}
+.dg .p{fill:var(--sage)}
+.dg .i{fill:var(--bg)}
+.dg .y{fill:var(--butter)}
+.dg .k{fill:var(--ink)}
+.dg .d{fill:none;stroke:var(--dim);stroke-width:1.5;stroke-dasharray:6 5}
+.dg .ln{stroke:var(--ink);stroke-width:1.6;fill:none}
+.dg .l2{stroke:var(--ink);stroke-width:2.5;fill:none}
+.dg .ah{fill:var(--ink)}
+.dg .t{font-size:14px;font-weight:700;fill:var(--ink)}
+.dg .s{font-size:12px;fill:var(--dim)}
+.dg .c{font-size:12.5px;fill:var(--ink)}
+.dg .w{font-size:12.5px;font-weight:700;fill:var(--ink)}
+.dg .ty{fill:var(--ink)}
+.dg .tk{fill:var(--card);font-weight:700}
+.dg .tk2{fill:var(--card);opacity:.8}
+
+/* 접힌 상자 (배포 흐름) */
+details.fold{margin:20px 0 4px;background:var(--card);border-radius:20px}
+details.fold>summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:22px minmax(0,1fr);gap:2px 10px;padding:16px 20px;border-radius:20px}
+details.fold>summary::-webkit-details-marker{display:none}
+details.fold>summary::before{content:"\203A";grid-row:1/3;font-size:28px;font-weight:700;line-height:24px;color:var(--ink);transition:transform .15s}
+details.fold[open]>summary::before{transform:rotate(90deg)}
+details.fold>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+details.fold>summary h3{margin:0;font-size:1.125rem}
+details.fold .fold-sub{grid-column:2;font-size:14px;color:var(--dim)}
+details.fold .fold-body{padding:0 20px 20px}
+details.fold h4{font-size:1.0625rem;font-weight:800;letter-spacing:-.02em;margin:2rem 0 .5rem}
+details.fold .fold-body>p,details.fold .sm{font-size:15.5px}
+details.fold pre.code{margin:10px 0 14px}
+@media (prefers-reduced-motion:reduce){details.fold>summary::before{transition:none}}
+
+/* 표 */
+.scroll{margin:14px 0}
+table{font-size:14.5px}
+.sm{margin:4px 0 12px;font-size:15.5px}
+.sm li{margin-bottom:8px}
+
+/* 기능 지도 */
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+.cat{margin-top:24px}
+.cat h3{font-size:1rem;margin-bottom:10px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.cards .card{border-radius:16px;padding:14px 16px}
+.cards h4{margin:0 0 6px;font-size:16px;font-weight:800;letter-spacing:-.01em;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
+.cards p{margin:0;font-size:14.5px;line-height:1.6}
+.tag{font-size:12px;font-weight:700;padding:1px 9px;border-radius:999px;white-space:nowrap;background:var(--line-soft);color:var(--dim)}
+.tag.k{background:var(--ink);color:var(--card)}
+.tag.w{background:var(--butter);color:var(--ink)}
+.tag.a{background:var(--sage);color:var(--ink)}
+.free{font-size:13px;color:var(--dim);font-weight:500;white-space:nowrap}
+
+/* 얻는 것 · 도입 판단 카드 */
+.cols{display:grid;gap:12px;margin:8px 0}
+@media (min-width:601px){.cols{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.cols>div{background:var(--card);border-radius:20px;padding:18px 20px}
+.cols>div p{font-size:15.5px;line-height:1.7;margin:0}
+.fitc ul{margin:8px 0 0;padding-left:18px;font-size:15.5px}
+.fitc li{margin-bottom:8px}
+
+/* 크롤링 대비 유입 비율 */
+.bars{display:grid;grid-template-columns:max-content minmax(0,1fr) max-content;gap:10px 14px;align-items:center;margin:16px 0 10px;background:var(--card);border-radius:20px;padding:18px 20px}
+.bars .nm{font-weight:600;font-size:15px}
+.bars .tr{height:22px;background:var(--bg);border-radius:6px;position:relative;overflow:hidden}
+.bars .tr i{position:absolute;left:0;top:0;bottom:0;background:var(--ink);border-radius:6px}
+.bars .vl{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:700;font-size:15px}
+.axis{position:relative;height:20px;font-size:12.5px;color:var(--dim)}
+.axis span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.axis span:first-child{transform:none}
+.axis span:last-child{transform:translateX(-100%)}
+
+/* 막는 수단 사다리 */
+.ladder{list-style:none;margin:16px 0;padding:0}
+.ladder li{display:grid;grid-template-columns:72px minmax(0,1fr);gap:4px 18px;padding:16px 0;margin:0;border-top:1px solid var(--line)}
+.ladder .lv{font-size:13px;color:var(--dim);padding-top:3px}
+.ladder .lv i{display:block;height:6px;background:var(--ink);border-radius:3px;margin-top:6px}
+.ladder li.w{background:var(--butter);border-top-color:transparent;border-radius:16px;padding:16px 14px}
+.ladder li.w .lv{color:var(--ink)}
+.ladder li.w+li{border-top-color:transparent}
+.ladder p{margin:0;font-size:15px}
+.callout{margin:18px 0;font-size:15.5px}
+.callout p:last-child{margin-bottom:0}
+.case{margin:18px 0}
+.case p{font-size:15px}
+.case p:last-child{margin-bottom:0}
+.steps2{margin:14px 0}
+.steps2 li{margin-bottom:12px;padding-left:4px}
+.steps2 li b{display:block}
+pre.code{margin:14px 0;white-space:pre;overflow-x:auto;overflow-wrap:normal;font-size:13.5px}
+
+/* 이전 순서 */
+.track{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;margin:18px 0 6px}
+.track span{font-size:13px;text-align:center;padding:6px 0;border-radius:999px;border:1.5px dashed var(--line);color:var(--dim);white-space:nowrap}
+.track .ok{background:var(--accent-soft);border:1.5px solid transparent;color:var(--accent-ink);font-weight:700}
+.track .ok::after{content:" ✓"}
+.track .go{background:var(--butter);border:1.5px solid transparent;color:var(--ink);font-weight:700}
+.ms{list-style:none;margin:10px 0 18px;padding:0}
+.ms>li{display:grid;grid-template-columns:132px minmax(0,1fr);gap:4px 20px;padding:18px 0;margin:0;border-top:1px solid var(--line)}
+.ms .mk b{display:block;font-size:1.5rem;font-weight:900;line-height:1.1;letter-spacing:-.02em}
+.st{display:inline-block;margin-top:8px;font-size:12.5px;font-weight:600;padding:1px 9px;border-radius:999px;background:var(--line-soft);color:var(--dim);white-space:nowrap}
+.st.ok{background:var(--accent-soft);color:var(--accent-ink)}
+.st.go{background:var(--butter);color:var(--ink);font-weight:700}
+.ms p{font-size:15px;margin-bottom:10px}
+.ms p.ml{font-size:14px;color:var(--dim);margin-bottom:4px}
+.ml b{color:var(--ink);margin-right:8px}
+.ms .sm{font-size:15px}
+
+/* 용어 · 참고 */
+dl.gl{display:grid;gap:0 28px;margin:12px 0}
+@media (min-width:601px){dl.gl{grid-template-columns:repeat(2,minmax(0,1fr))}}
+dl.gl div{padding:10px 0;border-bottom:1px solid var(--line-soft)}
+dl.gl dt{font-weight:700}
+dl.gl dd{margin:2px 0 0;font-size:14.5px;line-height:1.6;color:var(--dim)}
+.reflist{font-size:14px;padding-left:1.2em;margin-top:8px}
+@media (min-width:601px){.reflist{columns:2;column-gap:32px}}
+.reflist li{break-inside:avoid;margin-bottom:6px;overflow-wrap:anywhere}
+
+@media (max-width:600px){
+  h2{font-size:1.5rem}
+  .grid2{grid-template-columns:minmax(0,1fr)}
+  .figs b{font-size:1.625rem}
+  table{font-size:13.5px}
+  th,td{padding:8px 6px 8px 0}
+  .stack thead{display:none}
+  .stack tr{display:grid;padding-block:10px}
+  .stack td{display:block;position:relative;padding:3px 0 3px 7.5em}
+  .stack td::before{content:attr(data-l);position:absolute;left:0;top:3px;width:7em;color:var(--dim)}
+  .stack td:first-child{padding-left:0;font-weight:700}
+  .stack td:first-child::before{display:none}
+  .ladder li{grid-template-columns:52px minmax(0,1fr);gap:4px 12px}
+  .ms>li{grid-template-columns:minmax(0,1fr)}
+  .track{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+</style>
+</head>
+<body>
+
+<section>
+<p class="lead">Cloudflare is a gate you put in front of a home server. It lets you serve sites with every router port closed (Tunnel), adds a login in front of admin consoles (Access), and, using nothing but free plan settings, blocks AI crawlers that say who they are.</p>
+<p>It does not filter out every crawler that poses as a browser, though (<a href="#ai">AI crawlers</a>). The free plan's 100MB upload limit and 125-second response limit also clash directly with apps I already run, so I decided to fix those APIs before moving this homelab.</p>
+<p class="small">This is a write-up of a real homelab, meant as a reference for developers who run several web apps on a server at home and want to add Cloudflare. Today it is a kind cluster on one Mac mini; the goal is k3s across two Mac minis. Traffic enters through NGINX Gateway Fabric in both. I checked Cloudflare's features and limits against the official docs on 2026-12-06, and progress is as of 2026-12-16. Feature names and limits change often, so open the reference links again before you apply anything.</p>
+<div class="figs">
+<div><b>0</b><span>Router ports to leave open. Tunnel only connects from home outward</span></div>
+<div><b>50</b><span>Free users on Zero Trust (Access)</span></div>
+<div><b>100MB</b><span>Request body limit on Free and Pro. Beyond it you get a 413</span></div>
+<div><b>125 s</b><span>Limit on waiting for the origin's response. Beyond it you get a 524, and only Enterprise can change it</span></div>
+</div>
+<div class="fig" id="lane" role="img" aria-label="Lane chart showing where each type of request stops among the Cloudflare edge stages: DDoS, WAF, bot and AI policies, and Access"></div>
+<ul class="legend">
+<li><b>Regular visitors and search engine bots</b> pass straight through. Search bots here are verified bots, meaning Cloudflare has confirmed their identity.</li>
+<li><b>Self-identified AI crawlers</b> (GPTBot, ClaudeBot, and so on) stop at the edge if you set the AI crawler policy to Block.</li>
+<li><b>Crawlers posing as browsers</b> act like ordinary Chrome and rotate IPs, so only some of them are caught (dashed line).</li>
+<li><b>Known exploit attempts</b> are blocked by the Free Managed Ruleset, and <b>high-volume traffic</b> by the unmetered DDoS protection on every plan.</li>
+<li><b>Admin console requests before login</b> never reach the home server until they pass Access authentication.</li>
+<li class="w"><b>My automation scripts</b> (API calls from skills and routines) get challenged if Bot Fight Mode is on. Rules cannot make an exception for them (marked with !).</li>
+</ul>
+</section>
+
+<section>
+<h2 id="arch">The way in moves from the router to a Cloudflare tunnel, and one server becomes two</h2>
+<p>Today a visitor comes in through my home's public IP, passes through port forwarding on the router, and reaches a single Mac mini. After the change, <code>cloudflared</code> inside the house opens a connection to Cloudflare first (outbound, port 7844), and visitor requests come in over that connection. For each tunnel, cloudflared keeps four connections to two data centers. The server role is split across two machines: mini-m5 for production, and mini-m1 for development with a supporting role.</p>
+
+<h3 id="now" class="h3s">Now: before the migration</h3>
+<figure class="dia">
+<div class="scroll"><svg class="dg" viewBox="0 0 880 300" role="img" aria-label="Current setup: visitor requests go through Netlify DNS and the router's DDNS name, then through port forwarding on the router into a single kind cluster on mini-m1">
+<defs><marker id="ar1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+<rect class="b" x="8" y="40" width="104" height="64" rx="6"/>
+<text class="t" x="60" y="68" text-anchor="middle">Visitor</text>
+<text class="s" x="60" y="87" text-anchor="middle">browser · script</text>
+<rect class="b" x="136" y="40" width="124" height="64" rx="6"/>
+<text class="t" x="198" y="68" text-anchor="middle">Netlify DNS</text>
+<text class="s" x="198" y="87" text-anchor="middle">NS1 nameservers</text>
+<rect class="y" x="284" y="40" width="150" height="64" rx="6"/>
+<text class="t ty" x="359" y="68" text-anchor="middle">Router DDNS name</text>
+<text class="s ty" x="359" y="87" text-anchor="middle">subdomain CNAME target</text>
+<rect class="y" x="458" y="40" width="120" height="64" rx="6"/>
+<text class="t ty" x="518" y="68" text-anchor="middle">Router</text>
+<text class="s ty" x="518" y="87" text-anchor="middle">80·443 forwarded</text>
+<line class="ln" x1="112" y1="72" x2="134" y2="72" marker-end="url(#ar1)"/>
+<line class="ln" x1="260" y1="72" x2="282" y2="72" marker-end="url(#ar1)"/>
+<line class="ln" x1="434" y1="72" x2="456" y2="72" marker-end="url(#ar1)"/>
+<line class="ln" x1="578" y1="72" x2="600" y2="72" marker-end="url(#ar1)"/>
+<text class="w" x="359" y="124" text-anchor="middle">home public IP is visible</text>
+<text class="w" x="518" y="124" text-anchor="middle">only one way in</text>
+<rect class="b" x="602" y="12" width="270" height="276" rx="8"/>
+<text class="t" x="618" y="35">mini-m1 · M1 16GB</text>
+<text class="s" x="618" y="53">dev and production on one Mac</text>
+<rect class="i" x="616" y="64" width="242" height="212" rx="6"/>
+<text class="t" x="630" y="85">Docker Desktop VM</text>
+<text class="s" x="630" y="102">8 CPU · 11.7GiB · 3-node kind</text>
+<rect class="b" x="628" y="114" width="218" height="44" rx="5"/>
+<text class="c" x="640" y="132" font-weight="700">control-plane</text>
+<text class="s" x="640" y="149">Gateway(NGF) hostPort 80 · 443</text>
+<rect class="b" x="628" y="166" width="105" height="34" rx="5"/>
+<text class="c" x="680" y="188" text-anchor="middle" font-weight="700">worker</text>
+<rect class="b" x="741" y="166" width="105" height="34" rx="5"/>
+<text class="c" x="793" y="188" text-anchor="middle" font-weight="700">worker2</text>
+<text class="s" x="630" y="226">app be/fe + batch · MySQL · Redis</text>
+<text class="s" x="630" y="244">MinIO · ChromaDB · OpenSearch</text>
+<text class="s" x="630" y="262">Prometheus · Grafana · ArgoCD</text>
+<rect class="b" x="128" y="180" width="140" height="64" rx="6"/>
+<text class="t" x="198" y="207" text-anchor="middle">Netlify hosting</text>
+<text class="s" x="198" y="226" text-anchor="middle">8 sites incl. blog</text>
+<line class="ln" x1="198" y1="104" x2="198" y2="178" marker-end="url(#ar1)"/>
+<text class="s" x="206" y="146">blog record</text>
+<rect class="b" x="458" y="180" width="120" height="64" rx="6"/>
+<text class="t" x="518" y="207" text-anchor="middle">Synology NAS</text>
+<text class="s" x="518" y="226" text-anchor="middle">backup 2.1/3.5T</text>
+<line class="d" x1="602" y1="212" x2="580" y2="212" marker-end="url(#ar1)"/>
+<text class="s" x="518" y="264" text-anchor="middle">daily backup 03:00–03:45</text>
+</svg></div>
+<figcaption>Every subdomain request goes through the home router to one machine, mini-m1. Only the blog and the static sites go to Netlify. The yellow boxes are what I want to change.</figcaption>
+</figure>
+<div class="scroll"><table>
+<thead><tr><th>Item</th><th>Now</th></tr></thead>
+<tbody>
+<tr><td><b>Hardware</b></td><td>mini-m1 (Apple M1, 16GB). The Docker Desktop VM gets 8 CPUs and 11.7GiB</td></tr>
+<tr><td><b>Cluster</b></td><td>3-node kind (control-plane + 2 workers), Kubernetes v1.32.11, up for 198 days</td></tr>
+<tr><td><b>Memory</b></td><td>Nodes actually use about 7.5GiB in total. Pod requests are 7.9GiB (app 5.3 · logging 1.1 · monitoring 0.7 · gateway 0.3 · other)</td></tr>
+<tr><td><b>External entry</b></td><td>Subdomain → CNAME to the router's DDNS name → port forwarding for 80·443 on the router → kind hostPort → NGINX Gateway Fabric → HTTPRoute</td></tr>
+<tr><td><b>Certificates</b></td><td>cert-manager + Let's Encrypt HTTP-01. One certificate covering 16 hosts</td></tr>
+<tr><td><b>DNS</b></td><td>Netlify DNS (NS1). The blog and static sites, 8 in all, are hosted on Netlify</td></tr>
+<tr><td><b>Public hosts</b></td><td>8 apps (inspire-me, moneyflow, ai-chatbot, studywithai, summora, crisis-radar, lightstick, nextscene), apptoolkit, minio, and 4 admin consoles (argocd, grafana, opensearch, minio-console)</td></tr>
+<tr><td><b>Storage</b></td><td>7 local-path PVs + 2 NFS backup PVs. About 46GB, most of it MinIO</td></tr>
+<tr><td><b>kind-only settings</b></td><td>MySQL NodePort, hostPort 80·443, Terraform kind provider</td></tr>
+</tbody></table></div>
+<details class="fold">
+<summary><h3 id="deploy">Deployment flow: skill → GitHub and Docker Hub → ArgoCD</h3><span class="fold-sub">How I deploy apps on mini-m1 today · 2 diagrams</span></summary>
+<div class="fold-body">
+<p>Today an app deployment starts and ends on one machine, mini-m1. A Claude Code skill creates the tag, pushes the image, and updates charts; ArgoCD, in the kind cluster on the same Mac, reads the release branch of the charts repo and applies it. After M4, ArgoCD and the apps move to k3s on mini-m5, and the rest of the flow stays the same.</p>
+<p>Private repos get $12 a month of free GitHub Actions usage (about 2,000 minutes on Linux), and anything beyond that costs money. So I use Claude Code skills for everything from the build to verifying the deployment.</p>
+
+<figure class="dia">
+<div class="scroll"><svg class="dg" viewBox="0 0 880 476" role="img" aria-label="Deployment flow: the Claude Code deployment skill on mini-m1 pushes a tag to the app repo, pushes the image to Docker Hub, merges a charts PR, and then brings main into release. ArgoCD, in the kind cluster on the same Mac, reads release and replaces the app pods, and the skill checks status and responses">
+<defs><marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+<rect class="b" x="10" y="10" width="400" height="456" rx="8"/>
+<text class="t" x="26" y="36">mini-m1 · macOS</text>
+<text class="s" x="26" y="54">deploy skill and cluster on the same Mac</text>
+<rect class="p" x="26" y="68" width="368" height="170" rx="6"/>
+<text class="t" x="42" y="92">Claude Code · deploy skill</text>
+<text class="s" x="42" y="110">/k:deploy-app-argocd</text>
+<rect class="b" x="42" y="124" width="106" height="52" rx="5"/>
+<text class="w" x="95" y="146" text-anchor="middle">App repo</text>
+<text class="s" x="95" y="165" text-anchor="middle">make tag</text>
+<rect class="b" x="156" y="124" width="108" height="52" rx="5"/>
+<text class="w" x="210" y="146" text-anchor="middle">Docker buildx</text>
+<text class="s" x="210" y="165" text-anchor="middle">linux/arm64</text>
+<rect class="b" x="272" y="124" width="106" height="52" rx="5"/>
+<text class="w" x="325" y="146" text-anchor="middle">charts</text>
+<text class="s" x="325" y="165" text-anchor="middle">values.yaml</text>
+<text class="c" x="42" y="202">① pull main everywhere, confirm the Plan first</text>
+<text class="c" x="42" y="224">if something is off, /k:homelab-doctor</text>
+<rect class="i" x="26" y="262" width="368" height="190" rx="6"/>
+<text class="t" x="42" y="286">Docker Desktop VM · kind</text>
+<text class="s" x="42" y="304">finance-cluster · 3 nodes</text>
+<rect class="b" x="42" y="318" width="160" height="60" rx="5"/>
+<text class="w" x="122" y="342" text-anchor="middle">App pods (ns app)</text>
+<text class="s" x="122" y="362" text-anchor="middle">be · fe · CronJob</text>
+<rect class="k" x="226" y="318" width="152" height="60" rx="5"/>
+<text class="w tk" x="302" y="342" text-anchor="middle">ArgoCD</text>
+<text class="s tk2" x="302" y="362" text-anchor="middle">tracks release, syncs</text>
+<line class="ln" x1="226" y1="348" x2="205" y2="348" marker-end="url(#ar3)"/>
+<text class="s" x="42" y="404">ArgoCD updates pods from release charts</text>
+<text class="s" x="42" y="424">New pods pull images from Docker Hub</text>
+<line class="d" x1="368" y1="238" x2="368" y2="316" marker-end="url(#ar3)"/>
+<text class="w" x="360" y="256" text-anchor="end">⑦ check status, responses</text>
+<rect class="b" x="520" y="10" width="350" height="110" rx="8"/>
+<text class="t" x="536" y="36">Docker Hub</text>
+<rect class="i" x="536" y="48" width="318" height="56" rx="5"/>
+<text class="w" x="695" y="71" text-anchor="middle">kenshin579/&lt;app&gt;-be · &lt;app&gt;-fe</text>
+<text class="s" x="695" y="91" text-anchor="middle">tags X.Y.Z · X.Y · latest</text>
+<rect class="b" x="520" y="140" width="350" height="326" rx="8"/>
+<text class="t" x="536" y="166">GitHub</text>
+<rect class="i" x="536" y="180" width="318" height="56" rx="5"/>
+<text class="w" x="695" y="203" text-anchor="middle">App repo · main</text>
+<text class="s" x="695" y="223" text-anchor="middle">tag vX.Y.Z + GitHub Release</text>
+<rect class="i" x="536" y="262" width="144" height="60" rx="5"/>
+<text class="w" x="608" y="286" text-anchor="middle">charts · main</text>
+<text class="s" x="608" y="306" text-anchor="middle">merged only by PR</text>
+<rect class="y" x="710" y="262" width="144" height="60" rx="5"/>
+<text class="w ty" x="782" y="286" text-anchor="middle">charts · release</text>
+<text class="s ty" x="782" y="306" text-anchor="middle">branch ArgoCD reads</text>
+<line class="ln" x1="680" y1="292" x2="708" y2="292" marker-end="url(#ar3)"/>
+<text class="c" x="536" y="350">⑤ main to release (same commit)</text>
+<text class="s" x="536" y="372">charts changes: feature/* → PR → main</text>
+<line class="ln" x1="394" y1="84" x2="534" y2="84" marker-end="url(#ar3)"/>
+<text class="w" x="462" y="76" text-anchor="middle">③ push image</text>
+<polyline class="ln" points="394,140 470,140 470,208 534,208" marker-end="url(#ar3)"/>
+<text class="w" x="416" y="132">② push tag</text>
+<polyline class="ln" points="394,214 444,214 444,292 534,292" marker-end="url(#ar3)"/>
+<text class="w" x="416" y="314">④ chart PR</text>
+<polyline class="ln" points="782,322 782,444 360,444 360,380" marker-end="url(#ar3)"/>
+<text class="w" x="550" y="434">⑥ ArgoCD reads release and syncs</text>
+</svg></div>
+<figcaption>A deployment starts on mini-m1, goes through GitHub and Docker Hub, and comes back to kind on the same Mac. The yellow box is the only branch ArgoCD watches.</figcaption>
+</figure>
+<ol class="sm">
+<li><b>Pull</b> Get the latest main for both the app repo and charts</li>
+<li><b>Tag</b> <code>make tag</code> pushes a new version tag and creates a GitHub Release</li>
+<li><b>Image</b> <code>make docker-push</code> builds a linux/arm64 image with buildx and pushes it to Docker Hub</li>
+<li><b>Chart</b> Open and merge a charts PR that changes the image tag in values.yaml to the new version</li>
+<li><b>Release</b> Bring charts main into release</li>
+<li><b>Sync</b> ArgoCD reads release and replaces the pods</li>
+<li><b>Verify</b> The skill checks ArgoCD status and investigates if something looks off</li>
+</ol>
+
+<h4>What the skill does</h4>
+<p>A deployment starts with a single command, <code>/k:deploy-app-argocd</code>. That skill uses <code>/k:tag-push-chart</code> to create the tag, image, and chart PR, and within that, <code>/k:update-chart-docker</code> changes the image tag in the chart. Each step has to finish before the next one starts.</p>
+<figure class="dia">
+<div class="scroll"><svg class="dg" viewBox="0 0 880 310" role="img" aria-label="Skill steps: Step 1 does the pull, change check, version choice and Plan confirmation, tag and image, and chart update and PR. Step 2 does the PR merge, release update, sync, and verification. If something looks off, homelab-doctor investigates">
+<defs><marker id="ar5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+<rect class="k" x="10" y="10" width="860" height="36" rx="6"/>
+<text class="w tk" x="26" y="33">/k:deploy-app-argocd</text>
+<text class="s tk2" x="854" y="33" text-anchor="end">Step 2 starts only after Step 1 finishes</text>
+<text class="t" x="10" y="76">Step 1 · /k:tag-push-chart</text>
+<rect class="b" x="10" y="88" width="158" height="76" rx="6"/>
+<text class="t" x="24" y="114">pull</text>
+<text class="s" x="24" y="134">latest main for</text>
+<text class="s" x="24" y="152">app and charts</text>
+<rect class="b" x="186" y="88" width="158" height="76" rx="6"/>
+<text class="t" x="200" y="114">Check changes</text>
+<text class="s" x="200" y="134">If last tag = HEAD,</text>
+<text class="s" x="200" y="152">skip that app</text>
+<rect class="y" x="361" y="88" width="158" height="76" rx="6"/>
+<text class="t" x="375" y="114">Version · Plan</text>
+<text class="s ty" x="375" y="134">version from diff·log,</text>
+<text class="s ty" x="375" y="152">a person confirms</text>
+<rect class="b" x="537" y="88" width="158" height="76" rx="6"/>
+<text class="t" x="551" y="114">Tag · Image</text>
+<text class="s" x="551" y="134">make tag</text>
+<text class="s" x="551" y="152">make docker-push</text>
+<rect class="y" x="712" y="88" width="158" height="76" rx="6"/>
+<text class="t" x="726" y="114">Chart · PR</text>
+<text class="s ty" x="726" y="134">every chart using it</text>
+<text class="s ty" x="726" y="152">(incl. CronJobs) → PR</text>
+<line class="ln" x1="168" y1="126" x2="184" y2="126" marker-end="url(#ar5)"/>
+<line class="ln" x1="344" y1="126" x2="359" y2="126" marker-end="url(#ar5)"/>
+<line class="ln" x1="519" y1="126" x2="535" y2="126" marker-end="url(#ar5)"/>
+<line class="ln" x1="695" y1="126" x2="710" y2="126" marker-end="url(#ar5)"/>
+<line class="ln" x1="791" y1="164" x2="791" y2="216" marker-end="url(#ar5)"/>
+<text class="t" x="10" y="206">Step 2 · Merge and verify</text>
+<rect class="b" x="712" y="218" width="158" height="76" rx="6"/>
+<text class="t" x="726" y="244">Merge PR</text>
+<text class="s" x="726" y="264">charts PR</text>
+<text class="s" x="726" y="282">into main</text>
+<rect class="y" x="537" y="218" width="158" height="76" rx="6"/>
+<text class="t" x="551" y="244">Update release</text>
+<text class="s ty" x="551" y="264">after git fetch,</text>
+<text class="s ty" x="551" y="282">align with --ff-only</text>
+<rect class="b" x="361" y="218" width="158" height="76" rx="6"/>
+<text class="t" x="375" y="244">sync</text>
+<text class="s" x="375" y="264">ArgoCD refresh</text>
+<text class="s" x="375" y="282">→ auto-sync starts</text>
+<rect class="y" x="186" y="218" width="158" height="76" rx="6"/>
+<text class="t" x="200" y="244">Verify</text>
+<text class="s ty" x="200" y="264">Synced·Healthy</text>
+<text class="s ty" x="200" y="282">+ real responses</text>
+<rect class="d" x="10" y="218" width="158" height="76" rx="6"/>
+<text class="t" x="24" y="244">If it looks off</text>
+<text class="s" x="24" y="264">/k:homelab-doctor</text>
+<text class="s" x="24" y="282">check, fix by layer</text>
+<line class="ln" x1="710" y1="256" x2="697" y2="256" marker-end="url(#ar5)"/>
+<line class="ln" x1="535" y1="256" x2="521" y2="256" marker-end="url(#ar5)"/>
+<line class="ln" x1="359" y1="256" x2="346" y2="256" marker-end="url(#ar5)"/>
+<line class="d" x1="184" y1="256" x2="170" y2="256" marker-end="url(#ar5)"/>
+</svg></div>
+<figcaption>The skill makes a judgment at the four yellow boxes. Everything else just runs fixed commands. Read Step 2 from right to left.</figcaption>
+</figure>
+<ul class="sm">
+<li><b>It picks a version and asks for confirmation.</b> It chooses major, minor, or patch from the nature of the changes in the diff and log, and gets the Plan confirmed before running anything.</li>
+<li><b>It updates every chart that uses the image.</b> If you bump only one, the CronJob runs on the old image and fails.</li>
+<li><b>It moves release by fast-forward only.</b> After <code>git fetch</code>, it uses <code>--ff-only</code> to bring release to the same commit as main.</li>
+<li><b>It does not stop at Synced and Healthy.</b> It also checks that the sync revision matches the commit just pushed, and looks at real responses.</li>
+</ul>
+<p class="src">Source: <a href="https://docs.github.com/en/billing/concepts/product-billing/github-actions">GitHub Actions billing (free usage for private repos)</a></p>
+</div>
+</details>
+<h3 id="pain" class="h3s">What falls short in the current setup</h3>
+<ul class="sm">
+<li><b>Resources are tight.</b> Development and production share one Mac with 16GB of memory, and the same Docker VM. Pods often went down whenever I built a Docker image, and argocd-server has a record of 166 restarts.</li>
+<li><b>I can't add machines.</b> kind creates its nodes as Docker containers and runs them on a single Docker host. All three current nodes live inside mini-m1's Docker VM, so even if I buy another Mac, I can't join it to this cluster as a node. The router also forwards a port to only one internal IP, so with more nodes there is still one way in, and I can't split traffic by host. To build a cluster from several machines, I have to switch to a distribution such as <a href="#k3s">k3s</a>.</li>
+<li><b>Filtering unwanted requests means building it myself.</b> Visitors from abroad suddenly increased on the sites I built, yet they spend almost no time there. I suspect AI crawlers but haven't confirmed it. Right now every request goes all the way to the app, so I would have to develop and run bot blocking, request limits, and WAF-style rules myself, which isn't easy. What Cloudflare can do here is covered in <a href="#ai">AI crawlers</a>.</li>
+<li><b>My home connection takes attacks head-on.</b> A DNS lookup reveals my home's public IP (when the IP changes, I rely on the router's DDNS). Attacks can only be filtered inside the house, at the router and the gateway, so DDoS traffic is filtered only after it has already filled the home connection. If the connection is saturated, every service on the home server stops with it. Admin consoles such as argocd, grafana, opensearch, and minio-console are also open to the internet, each protected by a single login page.</li>
+</ul>
+
+<h3 id="target" class="h3s">Goal: k3s on two Mac minis, behind Cloudflare</h3>
+<figure class="dia">
+<div class="scroll"><svg class="dg" viewBox="0 0 880 360" role="img" aria-label="Target setup: Workers at the Cloudflare edge answers directly for the blog and static sites. Below the edge, the home LAN holds the mini-m5 k3s server and the mini-m1 k3s agent, and cloudflared on each node only connects outward">
+<defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+<rect class="b" x="8" y="28" width="104" height="64" rx="6"/>
+<text class="t" x="60" y="56" text-anchor="middle">Visitor</text>
+<text class="s" x="60" y="75" text-anchor="middle">browser · script</text>
+<line class="ln" x1="112" y1="60" x2="134" y2="60" marker-end="url(#ar2)"/>
+<rect class="p" x="136" y="8" width="736" height="104" rx="8"/>
+<text class="t" x="152" y="32">Cloudflare edge (free plan)</text>
+<rect class="b" x="152" y="46" width="52" height="28" rx="14"/><text class="c" x="178" y="64" text-anchor="middle">DNS</text>
+<rect class="b" x="212" y="46" width="104" height="28" rx="14"/><text class="c" x="264" y="64" text-anchor="middle">Access login</text>
+<rect class="b" x="324" y="46" width="92" height="28" rx="14"/><text class="c" x="370" y="64" text-anchor="middle">WAF · DDoS</text>
+<rect class="b" x="424" y="46" width="50" height="28" rx="14"/><text class="c" x="449" y="64" text-anchor="middle">cache</text>
+<rect class="b" x="482" y="46" width="86" height="28" rx="14"/><text class="c" x="525" y="64" text-anchor="middle">edge certs</text>
+<rect class="k" x="576" y="46" width="94" height="28" rx="14"/><text class="c tk" x="623" y="64" text-anchor="middle">Tunnel entry</text>
+<rect class="b" x="678" y="46" width="146" height="28" rx="14"/><text class="c" x="751" y="64" text-anchor="middle">Workers · static sites</text>
+<text class="s" x="152" y="99">The 8 sites, blog included, never reach home: Workers answers them right at the edge (M1b)</text>
+<rect class="d" x="136" y="140" width="736" height="212" rx="8"/>
+<text class="t" x="152" y="163">Home LAN · no port forwarding on the router</text>
+<rect class="b" x="152" y="176" width="350" height="164" rx="8"/>
+<text class="t" x="168" y="198">mini-m5 · main server</text>
+<text class="s" x="168" y="216">Lima VM (Ubuntu) · k3s server</text>
+<rect class="i" x="168" y="228" width="154" height="24" rx="5"/><text class="c" x="245" y="245" text-anchor="middle">Gateway (NGF)</text>
+<rect class="i" x="168" y="258" width="154" height="24" rx="5"/><text class="c" x="245" y="275" text-anchor="middle">ArgoCD · Sealed Secrets</text>
+<rect class="i" x="168" y="288" width="154" height="24" rx="5"/><text class="c" x="245" y="305" text-anchor="middle">app be/fe · batch</text>
+<rect class="k" x="330" y="228" width="162" height="24" rx="5"/><text class="c tk" x="411" y="245" text-anchor="middle">cloudflared ①</text>
+<rect class="i" x="330" y="258" width="162" height="24" rx="5"/><text class="c" x="411" y="275" text-anchor="middle">MySQL · Redis · MinIO</text>
+<rect class="i" x="330" y="288" width="162" height="24" rx="5"/><text class="c" x="411" y="305" text-anchor="middle">OpenSearch · Prometheus</text>
+<text class="s" x="168" y="331">stateful services are pinned to this node</text>
+<rect class="b" x="514" y="176" width="210" height="164" rx="8"/>
+<text class="t" x="530" y="198">mini-m1 · dev + support</text>
+<text class="s" x="530" y="216">Lima VM · k3s agent</text>
+<rect class="k" x="530" y="228" width="178" height="24" rx="5"/><text class="c tk" x="619" y="245" text-anchor="middle">cloudflared ②</text>
+<rect class="i" x="530" y="258" width="178" height="24" rx="5"/><text class="c" x="619" y="275" text-anchor="middle">app replicas (stateless)</text>
+<rect class="d" x="530" y="296" width="178" height="30" rx="5"/><text class="s" x="619" y="315" text-anchor="middle">Docker Desktop (dev only)</text>
+<rect class="b" x="736" y="176" width="124" height="164" rx="8"/>
+<text class="t" x="752" y="198">Synology NAS</text>
+<text class="s" x="752" y="216">NFS backup</text>
+<line class="l2" x1="446" y1="228" x2="446" y2="116" marker-end="url(#ar2)"/>
+<line class="l2" x1="690" y1="228" x2="690" y2="116" marker-end="url(#ar2)"/>
+<text class="w" x="464" y="133">outbound connections only</text>
+</svg></div>
+<figcaption>There are no inbound ports. cloudflared on each node opens its own connection to Cloudflare, and requests come in through whichever one is alive. The two VMs use a bridged network, so each gets a LAN IP from the router and they reach each other directly.</figcaption>
+</figure>
+
+<h3 id="diff" class="h3s">What changes</h3>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Now</th><th>After</th><th>Feature used</th></tr></thead>
+<tbody>
+<tr><td data-l="Now">Router ports 80·443 open, home IP public</td><td data-l="After">All ports are closed. cloudflared in the cluster opens an outbound connection to Cloudflare, and requests come in over it. DNS shows only Cloudflare IPs. Historical DNS records may still contain the home IP</td><td data-l="Feature">Tunnel</td></tr>
+<tr><td data-l="Now">One way in</td><td data-l="After">With one cloudflared per node, traffic comes in through the other when one machine is off. This is where a two-node setup pays off</td><td data-l="Feature">Tunnel replicas</td></tr>
+<tr><td data-l="Now">4 admin consoles public</td><td data-l="After">An emailed one-time code in front lets only me through. Sessions last 1 week, and each console keeps its own login</td><td data-l="Feature">Access</td></tr>
+<tr><td data-l="Now">HTTP-01 issuance, plus a rewrite to get around its self-check</td><td data-l="After">Cloudflare automatically issues the certificate visitors see, on a 90-day cycle. Certificates inside the cluster come from cert-manager DNS-01 (with a Cloudflare API token). Switched on Dec 13</td><td data-l="Feature">Universal SSL, DNS-01</td></tr>
+<tr><td data-l="Now">Static files also use the home connection</td><td data-l="After">Files such as <code>/_next/static/*</code> and MinIO images are cached at the edge</td><td data-l="Feature">Cache Rules</td></tr>
+<tr><td data-l="Now">Set by hand in the Netlify dashboard</td><td data-l="After">Set through YAML or an API (Access, for example) instead of a dashboard. Changes are recorded in PRs. What can be done which way is collected in the <a href="#yaml-api">YAML and API section</a> below</td><td data-l="Feature">Cloudflare API, external-dns, ArgoCD</td></tr>
+</tbody></table></div>
+<p class="src">Sources: <a href="https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/">Cloudflare Tunnel</a> · <a href="https://developers.cloudflare.com/tunnel/concepts/routing/">Tunnel routing</a> · <a href="https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/deployment-guides/kubernetes/">Kubernetes deployment guide (7844)</a> · <a href="https://developers.cloudflare.com/ssl/reference/certificate-validity-periods/">Certificate validity periods</a> · <a href="https://developers.cloudflare.com/dns/manage-dns-records/troubleshooting/exposed-ip-address/">Exposed origin IP</a></p>
+</section>
+
+<section>
+<h2 id="map">There are more than twenty features, but I need twelve right now</h2>
+<p>Cloudflare's features fall broadly into the edge network, security and bots, Zero Trust, and the developer platform. The labels below are based on my current charts environment. <b>Core</b> means I turn it on as soon as I adopt Cloudflare, <b>Caution</b> means turning it on could break my automation, and <b>Automatic</b> means there is nothing to do.</p>
+<div class="chips" role="group" aria-label="Feature filter">
+<button type="button" class="pill" id="f-all" data-f="all" aria-pressed="true">All</button>
+<button type="button" class="pill" id="f-k" data-f="k" aria-pressed="false">Core only</button>
+<button type="button" class="pill" id="f-w" data-f="w" aria-pressed="false">Caution and automatic</button>
+</div>
+<div id="cats"></div>
+<p class="src">Sources: <a href="https://www.cloudflare.com/plans/">Plans page</a> · <a href="https://developers.cloudflare.com/dns/proxy-status/">Proxy status</a> · <a href="https://developers.cloudflare.com/cache/concepts/default-cache-behavior/">Default cache behavior</a> · <a href="https://developers.cloudflare.com/waf/custom-rules/">WAF custom rules</a> · <a href="https://developers.cloudflare.com/waf/rate-limiting-rules/">Rate limiting</a> · <a href="https://developers.cloudflare.com/ai-crawl-control/">AI Crawl Control</a> · <a href="https://developers.cloudflare.com/cloudflare-one/account-limits/">Zero Trust account limits</a> · <a href="https://developers.cloudflare.com/workers/platform/pricing/">Workers pricing</a> · <a href="https://developers.cloudflare.com/r2/pricing/">R2 pricing</a> · <a href="https://www.cloudflare.com/tld-policies/">Registrar TLD list</a></p>
+</section>
+
+<section>
+<h2 id="yaml-api">DNS and tunnels can be set with YAML; Access, WAF, and cache rules with the API</h2>
+<p>Cloudflare does not read YAML directly. Setting something with YAML means that a tool inside the cluster reads the YAML and makes reality match it. external-dns and cert-manager look at YAML and call the Cloudflare API, while cloudflared follows the routing rules in its own config file. For settings without such a tool, you call the API directly.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Setting</th><th>YAML (who reads it)</th><th>API</th><th>This homelab</th></tr></thead>
+<tbody>
+<tr><td data-l="Setting">DNS records, proxy status, TTL</td><td data-l="YAML">HTTPRoute annotations, DNSEndpoint (external-dns)</td><td data-l="API">DNS records API (<code>dns_records</code>)</td><td data-l="This homelab">Uses YAML</td></tr>
+<tr><td data-l="Setting">Tunnel routes</td><td data-l="YAML">cloudflared <code>config.yaml</code> (locally managed, ConfigMap)</td><td data-l="API"><code>cfd_tunnel/{id}/<wbr>configurations</code> (remotely managed)</td><td data-l="This homelab">Uses YAML</td></tr>
+<tr><td data-l="Setting">TXT records for certificate issuance</td><td data-l="YAML">ClusterIssuer (cert-manager DNS-01)</td><td data-l="API">DNS records API</td><td data-l="This homelab">Uses YAML</td></tr>
+<tr><td data-l="Setting">Access apps, policies, service tokens</td><td data-l="YAML">—</td><td data-l="API"><code>access/apps</code>, <code>access/policies</code></td><td data-l="This homelab">Uses the API</td></tr>
+<tr><td data-l="Setting">WAF custom rules, rate limiting</td><td data-l="YAML">—</td><td data-l="API">Rulesets API (<code>http_request_firewall_custom</code>, <code>http_ratelimit</code>)</td><td data-l="This homelab">In M6</td></tr>
+<tr><td data-l="Setting">Cache Rules, redirects, Configuration Rules</td><td data-l="YAML">—</td><td data-l="API">Rulesets API (<code>http_request_cache_settings</code> and others)</td><td data-l="This homelab">In M6 (Cache Rules)</td></tr>
+<tr><td data-l="Setting">Bot Fight Mode, AI crawler policies</td><td data-l="YAML">—</td><td data-l="API"><code>bot_management</code> (<code>fight_mode</code>, <code>ai_search</code>, <code>ai_training</code>, <code>ai_user</code>)</td><td data-l="This homelab">In M6 (AI crawler policies)</td></tr>
+</tbody></table></div>
+<p>The Rulesets API manages rules as one list per phase, and a PUT request replaces the whole list. So if you keep the rules as a JSON file in the charts repo and have a Job or CI upload it with PUT, the file in the repo is the configuration. If you don't mind HCL, you can also keep the same settings as code with Cloudflare's official Terraform provider.<span class="sug">Suggestion</span></p>
+<p class="src">Sources: <a href="https://github.com/kubernetes-sigs/external-dns/blob/master/docs/tutorials/cloudflare.md">external-dns Cloudflare tutorial</a> · <a href="https://developers.cloudflare.com/tunnel/features/locally-managed-tunnels/">Locally managed tunnels</a> · <a href="https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel-api/">Create a remotely managed tunnel with the API</a> · <a href="https://cert-manager.io/docs/configuration/acme/dns01/cloudflare/">cert-manager Cloudflare DNS-01</a> · <a href="https://developers.cloudflare.com/api/resources/zero_trust/subresources/access/subresources/applications/methods/create/">Access: add an application (API)</a> · <a href="https://developers.cloudflare.com/api/resources/zero_trust/subresources/access/subresources/policies/methods/create/">Access: add a policy (API)</a> · <a href="https://developers.cloudflare.com/ruleset-engine/rulesets-api/update/">Rulesets API update (PUT replaces the whole list)</a> · <a href="https://developers.cloudflare.com/waf/custom-rules/create-api/">WAF custom rules API</a> · <a href="https://developers.cloudflare.com/waf/rate-limiting-rules/create-api/">Rate limiting rules API</a> · <a href="https://developers.cloudflare.com/cache/how-to/cache-rules/create-api/">Cache Rules API</a> · <a href="https://developers.cloudflare.com/api/resources/bot_management/methods/update/">Bot Management settings API</a> · <a href="https://developers.cloudflare.com/terraform/">Cloudflare Terraform</a></p>
+</section>
+
+<section>
+<h2 id="gain">The biggest gain is hiding my home, and I can move one app at a time and roll back</h2>
+<div class="cols c3">
+<div><h3>Hide the home IP and close the ports</h3><p>Before M2, app hosts pointed to the router's DDNS name with a CNAME, so a simple DNS lookup revealed my home's public IP. With Tunnel, DNS shows only Cloudflare IPs and port forwarding on the router can be closed. It no longer matters if the public IP changes, so DDNS isn't needed either.</p></div>
+<div><h3>Move one app at a time, and roll back the same way</h3><p>A proxied record always gives visitors a Cloudflare IP. Even if I switch the tunnel behind a record from A (kind) to B (k3s), the DNS answer visitors get is still a Cloudflare IP, so there is no need to wait for their DNS caches to expire (my inference). That differs from changing the router's forwarding target, which moves every app at once. This is why this homelab adds Cloudflare before k3s.</p></div>
+<div><h3>Put a login in front of the admin consoles</h3><p>Before M2, argocd, grafana, opensearch, and minio-console were open on public hosts. Each has its own login, but anyone could reach the login page. Access authenticates in front of the origin and is free for up to 50 users. For this homelab I settled on emailed one-time codes, one allowed email address, and 1-week sessions.</p></div>
+<div><h3>See, choose, and block AI crawlers</h3><p>My current NGINX logs have only IPs, with no country, ASN, or crawler name. Security Analytics filters traffic by country, ASN, and IP and shows 31 days of it, and AI Crawl Control shows requests and robots.txt violations per crawler. A vague hunch becomes numbers I can check.</p></div>
+<div><h3>Attack traffic ends at the edge</h3><p>L3–L7 DDoS protection is on for every plan with no usage limit, and the Free Managed Ruleset blocks attacks on widely exploited vulnerabilities. Blocked requests use none of my home connection or server resources.</p></div>
+<div><h3>Start at $0</h3><p>Everything above is included in the Free plan. The upload and response limits, however, stay the same even on Pro ($20/month, billed annually). I'll consider paying when I need a specific feature, such as exceptions to the bot rules.</p></div>
+</div>
+<p class="src">Sources: <a href="https://developers.cloudflare.com/dns/proxy-status/">Proxy status</a> · <a href="https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/">Access self-hosted apps</a> · <a href="https://www.cloudflare.com/plans/zero-trust-services/">Zero Trust plans</a> · <a href="https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/">One-time PIN</a> · <a href="https://developers.cloudflare.com/waf/analytics/security-analytics/">Security Analytics</a> · <a href="https://developers.cloudflare.com/ddos-protection/">DDoS protection</a> · <a href="https://developers.cloudflare.com/waf/managed-rules/">Managed rules</a></p>
+</section>
+
+<section>
+<h2 id="ai">AI crawlers that identify themselves are blocked almost automatically. Only some of the hidden ones are caught</h2>
+<p class="lead">"If I add Cloudflare, won't it take care of AI crawling for me?" is half right. Crawlers that announce their name (User-Agent) are blocked at the edge with a few settings. Of the crawlers that pose as ordinary browsers and keep changing IPs, the free plan catches only some.</p>
+
+<h3 id="ratio" class="h3s">AI crawlers send back very few visitors for how much they scrape</h3>
+<p class="small">Crawl requests ÷ visits referred from that company's services. Cloudflare Radar data for July 2025, log scale.</p>
+<div class="bars" id="bars"></div>
+<p class="small">According to the same post, AI crawling over the previous 12 months was 80% for training, 18% for search, and 2% for handling user requests. Across 2025, AI bots made up 4.2% of HTML requests (Googlebot alone was 4.5%).</p>
+
+<h3 id="ladder" class="h3s">The ways to block range from "asking" to "enforcing"</h3>
+<ol class="ladder">
+<li><div class="lv">Ask<i style="width:15%"></i></div><div><h3>robots.txt and Content Signals</h3><p>With managed robots.txt on, Cloudflare prepends declarations such as <code>Content-signal: search=yes, ai-train=no</code> to your robots.txt, along with <code>Disallow: /</code> for GPTBot, ClaudeBot, CCBot, and others. Free. Whether to comply is up to the crawler.</p></div></li>
+<li><div class="lv">Edge block<i style="width:45%"></i></div><div><h3>AI crawler and agent policies</h3><p>In July 2026 the old "Block AI bots" toggle became three policies by behavior: Search, Agent, and Training. For each you choose Block, Block on pages with ads, or Allow, and Training also has Disallow, which declines through robots.txt. The policies apply to verified bots and to unverified bots that match them. Free. For new domains, all three default to Allow.</p></div></li>
+<li><div class="lv">Watch, pick<i style="width:45%"></i></div><div><h3>AI Crawl Control</h3><p>It shows requests, robots.txt violations, and data transferred per crawler, and lets you allow or block each one. The free plan shows only the last 24 hours and identifies crawlers only by User-Agent string. Blocking creates one WAF custom rule, which uses up 1 of the 5 free ones. Referral stats and choosing a 403 or 402 response are paid.</p></div></li>
+<li><div class="lv">Decoy<i style="width:30%"></i></div><div><h3>AI Labyrinth</h3><p>It adds invisible nofollow links to your pages and sends crawlers that follow them to AI-generated decoy pages. Free, but you have to turn it on. It does not block or challenge requests.</p></div></li>
+<li><div class="lv">By rule<i style="width:65%"></i></div><div><h3>WAF custom rules</h3><p>Even when a crawler hides its name, you can filter by country (<code>ip.src.country</code>), host, or path. Free gives you 5 rules, with no regular expressions and no Log action. Actions include Block, Managed Challenge, and Skip. The docs recommend these rules for country blocking on non-Enterprise plans.</p></div></li>
+<li><div class="lv">Rate limit<i style="width:55%"></i></div><div><h3>Rate limiting</h3><p>Free gives you 1 rule with a 10-second window per IP, and conditions can use only the path and whether the bot is verified. It can do little more than slow down heavy scraping from a single IP.</p></div></li>
+<li class="w"><div class="lv">Auto block<i style="width:75%"></i></div><div><h3>Bot Fight Mode</h3><p>It issues computationally expensive challenges to simple bots coming from cloud hosting and to headless browsers. Free. It applies to the whole domain, and Skip in WAF custom rules cannot make exceptions. The docs also say it may challenge API and mobile app traffic. In a setup like mine, where skills and routines call APIs, it is safer to start with it off.</p></div></li>
+<li><div class="lv">Paid<i style="width:95%"></i></div><div><h3>Super Bot Fight Mode, Bot Management</h3><p>Pro lets you block "definitely automated" traffic, Business extends that to "likely automated," and both let you make exceptions with Skip rules. Enterprise Bot Management lets rules use a bot score from 1 to 99 and JA3/JA4 fingerprints for each request.</p></div></li>
+</ol>
+
+<div class="hi callout"><p><b>Setting Training to Block also blocks Googlebot.</b> The Training policy also applies to crawlers that do both training and search, such as Googlebot, Bingbot, and Applebot. To keep your search visibility and refuse only training, choose Disallow. Disallow declines through robots.txt and, when Bot Preference Sync is on, also blocks training-only crawlers at the edge.</p></div>
+
+<div class="card case">
+<h3>Case: a crawler that hides its name (August 2025)</h3>
+<p>Cloudflare reported that Perplexity made 20–25 million requests a day with its own crawlers (PerplexityBot and Perplexity-User), and that when blocked it sent another 3–6 million a day with a User-Agent posing as Chrome on macOS. It said the crawler used IPs outside the published ranges, rotated IPs and ASNs, and ignored robots.txt or never read it at all. Cloudflare removed Perplexity from its verified bots list and added detection logic to its managed rules.</p>
+<p>Perplexity disputed this, saying the traffic belonged to a third-party service (BrowserBase). Either way, the case shows the same thing: robots.txt and User-Agent blocking work only when the other side is honest. AI Crawl Control on the free plan also identifies crawlers by User-Agent, so it misses this kind of traffic.</p>
+</div>
+
+<h3 class="h3s">Settings to turn on first<span class="sug">Suggestion</span></h3>
+<ol class="steps2">
+<li><b>Watch for a few days first.</b> Check requests by country and ASN in Security Analytics, and by crawler in AI Crawl Control. Free has no Log action, so before you turn a rule on, filter by the same conditions to estimate its impact.</li>
+<li><b>For AI policies, start with Training.</b> If the app doesn't need search visibility, set Training to Block; if it does, use Disallow. Leave Agent (agents that read in real time on a person's behalf) on Allow at first and watch. Cloudflare also recommends Allow for Personal Agents.</li>
+<li><b>Add one country rule.</b> Put a Managed Challenge on requests from abroad, but leave out verified bots, API paths, and hosts your automation calls. A challenge responds with HTML, so API clients cannot pass it.</li>
+<li><b>Start with Bot Fight Mode off.</b> As long as cloud routines call the apptoolkit, summora, and studywithai APIs, I won't turn on a feature that allows no exceptions.</li>
+<li><b>Check Browser Integrity Check too.</b> It is on by default and challenges requests with a missing or unusual User-Agent. If your scripts get caught, add a Skip rule (product <code>bic</code>) for the API host.</li>
+</ol>
+<pre class="code"><code># Example: country-based Managed Challenge (Security → WAF → Custom rules)
+(ip.src.country ne "KR"
+ and not cf.client.bot
+ and not starts_with(http.request.uri.path, "/api")
+ and http.host ne "apptoolkit.advenoh.pe.kr")</code></pre>
+<p class="small">I confirmed the <code>starts_with</code> function and the <code>ip.src.country</code> field in the docs. The docs don't say whether <code>cf.client.bot</code> (whether it is a verified bot) is available in custom rules on the free plan, so check in the dashboard's expression editor before using it.</p>
+<p>If a public API hands out its entire list in one go, the real fix, separate from edge defenses, is a page size limit or authentication in the app. Cloudflare guards the door; what to hand out inside, and how much, is still up to the app.<span class="sug">Suggestion</span></p>
+<p class="src">Sources: <a href="https://developers.cloudflare.com/bots/additional-configurations/block-ai-bots/">AI Crawler and Agent access policies</a> · <a href="https://blog.cloudflare.com/accountable-mixed-use-ai-crawlers/">Mixed-purpose crawlers</a> · <a href="https://developers.cloudflare.com/ai-crawl-control/get-started/">AI Crawl Control: get started</a> · <a href="https://developers.cloudflare.com/ai-crawl-control/features/manage-ai-crawlers/">Manage AI crawlers</a> · <a href="https://developers.cloudflare.com/bots/additional-configurations/ai-labyrinth/">AI Labyrinth</a> · <a href="https://developers.cloudflare.com/bots/additional-configurations/managed-robots-txt/">Managed robots.txt</a> · <a href="https://developers.cloudflare.com/bots/get-started/bot-fight-mode/">Bot Fight Mode</a> · <a href="https://developers.cloudflare.com/bots/get-started/super-bot-fight-mode/">Super Bot Fight Mode</a> · <a href="https://developers.cloudflare.com/waf/tools/browser-integrity-check/">Browser Integrity Check</a> · <a href="https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/">Challenge pages</a> · <a href="https://blog.cloudflare.com/perplexity-is-using-stealth-undeclared-crawlers-to-evade-website-no-crawl-directives/">Perplexity report</a> · <a href="https://techcrunch.com/2025/08/05/some-people-are-defending-perplexity-after-cloudflare-named-and-shamed-it/">TechCrunch on the counterarguments</a> · <a href="https://blog.cloudflare.com/crawlers-click-ai-bots-training/">Crawl-to-refer ratio</a> · <a href="https://blog.cloudflare.com/radar-2025-year-in-review/">Radar 2025 Year in Review</a></p>
+</section>
+
+<section>
+<h2 id="fit">It fits HTTP web apps at home well. Think twice if you have many large files, long requests, or non-HTTP protocols</h2>
+<div class="cols">
+<div class="fitc"><h3>Good fit</h3><ul>
+<li>Your public IP changes, or opening router ports is a problem</li>
+<li>Your traffic is HTTP(S) and WebSocket, such as web apps and REST APIs</li>
+<li>You want admin consoles on the internet but with one more login in front</li>
+<li>Your traffic is small enough for the free plan's features</li>
+</ul></div>
+<div class="fitc"><h3>Think twice</h3><ul>
+<li>You have uploads over 100MB or synchronous requests over 125 seconds. The upload limit is 200MB on Business, and only Enterprise can change the response limit</li>
+<li>You serve a lot of video or large files. The CDN terms say such use may be restricted without services like R2 or Stream</li>
+<li>You need to expose a protocol other than HTTP(S). By default the proxy accepts only certain HTTP and HTTPS ports, such as 80, 443, 8080, and 8443</li>
+<li>Your requests contain data no third party may see. For the WAF and cache to work, the edge has to decrypt TLS and look at the request</li>
+</ul></div>
+</div>
+<h3 id="pricing" class="h3s">Plans: start with Free. Pro doesn't solve the upload and timeout limits</h3>
+<div class="scroll"><table>
+<thead><tr><th>Item</th><th>Free</th><th>Pro</th><th>Business</th></tr></thead>
+<tbody id="plan"></tbody></table></div>
+<p class="small">Zero Trust is a separate plan. Free costs $0 for up to 50 users, with 24-hour log retention. Beyond that it is $7 per user per month. Enterprise is priced by contract and can raise the response limit to as much as 6,000 seconds and the upload limit to as much as 5GB.</p>
+<p class="src">Sources: <a href="https://developers.cloudflare.com/support/troubleshooting/http-status-codes/4xx-client-error/error-413/">413 (upload limits)</a> · <a href="https://developers.cloudflare.com/fundamentals/reference/connection-limits/">Connection limits</a> · <a href="https://www.cloudflare.com/service-specific-terms-application-services/">Service-specific terms</a> · <a href="https://developers.cloudflare.com/fundamentals/reference/network-ports/">Ports the proxy supports</a> · <a href="https://www.cloudflare.com/plans/">Plans page</a> · <a href="https://developers.cloudflare.com/waf/custom-rules/">Custom rule limits</a> · <a href="https://developers.cloudflare.com/waf/rate-limiting-rules/">Rate limiting limits</a> · <a href="https://developers.cloudflare.com/cache/how-to/cache-rules/">Cache Rules</a> · <a href="https://developers.cloudflare.com/rules/page-rules/">Page Rules</a> · <a href="https://developers.cloudflare.com/health-checks/">Health Checks</a> · <a href="https://developers.cloudflare.com/dns/zone-setups/partial-setup/">Partial setup</a></p>
+</section>
+
+<section>
+<h2 id="k3s">k3s runs in Lima VMs on two Mac minis, with one cloudflared per node</h2>
+<p>k3s is built for Linux, so it doesn't run directly on macOS. Both Macs run k3s inside a Lima VM (Ubuntu); mini-m5 handles production, and mini-m1 handles development with a supporting role. The table below lists the design decisions for this homelab.<span class="sug">Suggestion</span></p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Decision</th><th>Choice</th><th>Reason</th></tr></thead>
+<tbody>
+<tr><td data-l="Decision">Where k3s runs</td><td data-l="Choice">Inside a Lima VM (Ubuntu LTS) on both Macs</td><td data-l="Reason">k3s is built for Linux</td></tr>
+<tr><td data-l="Decision">VM network</td><td data-l="Choice">Lima bridged (socket_vmnet), with fixed IPs from the router</td><td data-l="Reason">The two VMs must reach each other on 6443/tcp (API server), 8472/udp (Flannel VXLAN), and 10250/tcp (kubelet)</td></tr>
+<tr><td data-l="Decision">Node roles</td><td data-l="Choice">mini-m5 = server, mini-m1 = agent</td><td data-l="Reason">Embedded etcd works only while a majority of servers is alive. With 2 servers the majority is 2, so losing just one stops it; HA takes an odd number, starting at 3. I also don't put the control plane on a development machine that reboots often</td></tr>
+<tr><td data-l="Decision">Stateful services</td><td data-l="Choice">Pinned to mini-m5</td><td data-l="Reason">A local-path volume is tied to the node that created it</td></tr>
+<tr><td data-l="Decision">What mini-m1 runs</td><td data-l="Choice">cloudflared ②, stateless replicas</td><td data-l="Reason">Its load swings during development</td></tr>
+<tr><td data-l="Decision">Entry</td><td data-l="Choice">Tunnel → Gateway (NGF). k3s's Traefik and ServiceLB are turned off</td><td data-l="Reason">My current HTTPRoutes work unchanged</td></tr>
+<tr><td data-l="Decision">Certificates</td><td data-l="Choice">cert-manager DNS-01 (Cloudflare)</td><td data-l="Reason">Issued without port 80. I switched to it first on the current kind cluster (Dec 13)</td></tr>
+<tr><td data-l="Decision">GitOps</td><td data-l="Choice">One charts repo, with only the bootstrap list kept per cluster</td><td data-l="Reason">To keep the same batch jobs and alerts from running in both clusters at once, each app changes lists on the day it moves</td></tr>
+<tr><td data-l="Decision">Sealed Secrets</td><td data-l="Choice">Load the same private key I backed up into the new cluster first</td><td data-l="Reason">The encrypted secrets in the repo keep working without being sealed again</td></tr>
+<tr><td data-l="Decision">Memory</td><td data-l="Choice">16GB and 10 CPUs for the mini-m5 VM</td><td data-l="Reason">Actual use is 7.5GiB today, and requests are 7.9GiB</td></tr>
+</tbody></table></div>
+<h3 id="compare" class="h3s">Compared with other setups</h3>
+<p>There are many ways to run Kubernetes on a Mac, but joining two Macs into one cluster requires a Linux VM on each Mac, and each VM needs a LAN IP from the router so they can reach each other. The table below covers only kind, which I use now, and the two setups that can be joined this way and have an official Lima template. I left out the Kubernetes built into Docker Desktop, OrbStack, and Colima because their official docs don't describe a way to add a node from another Mac.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Setup</th><th>Joining two Macs</th><th>Pros</th><th>Catch</th></tr></thead>
+<tbody>
+<tr><td data-l="Setup">kind (now)</td><td data-l="Two Macs">No. Nodes are containers inside one Docker host</td><td data-l="Pros">Runs several nodes with nothing but Docker</td><td data-l="Catch">Shares one VM's memory with the Docker I use for development</td></tr>
+<tr><td data-l="Setup"><b>Lima + k3s</b> (my choice)</td><td data-l="Two Macs">Yes. Each VM gets a LAN IP over a bridge (socket_vmnet), and the agent VM joins with the server address and token</td><td data-l="Pros">Minimum specs are 2 cores and 2GB for a server, 1 core and 512MB for an agent. Lima has an official k3s template</td><td data-l="Catch">socket_vmnet needs a sudoers setup. Lima's official example connects VMs on one Mac, so the two-Mac setup is pieced together from the docs</td></tr>
+<tr><td data-l="Setup">Lima + kubeadm</td><td data-l="Two Macs">Yes. Joining works the same way as k3s, using <code>kubeadm join</code></td><td data-l="Pros">It is plain upstream Kubernetes. Lima has an official k8s template</td><td data-l="Catch">Each machine needs at least 2GB of RAM, and the control plane at least 2 CPUs. Every node needs a unique hostname, MAC, and product_uuid, so be careful when cloning VMs</td></tr>
+</tbody></table></div>
+<p>In any of these setups, control plane HA starts at 3 machines (both k3s and kubeadm). With two Macs, whatever you choose, you end up with 1 control plane and 1 worker. The minimum worker memory is 512MB for k3s and 2GB for kubeadm. I chose k3s for this homelab.</p>
+<p class="src">Sources: <a href="https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/deployment-guides/kubernetes/">Kubernetes deployment guide</a> · <a href="https://docs.k3s.io/installation/requirements">k3s requirements</a> · <a href="https://docs.k3s.io/datastore/ha-embedded">k3s embedded etcd HA</a> · <a href="https://docs.k3s.io/installation/packaged-components">k3s packaged components</a> · <a href="https://lima-vm.io/docs/config/network/vmnet/">Lima vmnet networks</a> · <a href="https://cert-manager.io/docs/configuration/acme/dns01/cloudflare/">cert-manager Cloudflare DNS-01</a> · <a href="https://docs.docker.com/desktop/features/kubernetes/">Docker Desktop Kubernetes</a> · <a href="https://docs.orbstack.dev/kubernetes/">OrbStack Kubernetes</a> · <a href="https://github.com/abiosoft/colima/blob/main/docs/FAQ.md">Colima FAQ</a> · <a href="https://github.com/lima-vm/lima/tree/master/templates">Lima templates (k3s, k8s)</a> · <a href="https://lima-vm.io/docs/config/network/managed/macos/">Lima socket_vmnet</a> · <a href="https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/install-kubeadm/">kubeadm installation requirements</a></p>
+</section>
+
+<section>
+<h2 id="order">Add Cloudflare first, and the move to k3s becomes a record change</h2>
+<p>There are eight milestones. M0 through M2 are done, and M3 is being planned. Impact means how long writes stop, and status is as of 2026-12-16.</p>
+<div class="track" role="img" aria-label="Progress: M0, M1, M1b, and M2 done, M3 being planned, M4 through M6 upcoming"><span class="ok">M0</span><span class="ok">M1</span><span class="ok">M1b</span><span class="ok">M2</span><span class="go">M3</span><span>M4</span><span>M5</span><span>M6</span></div>
+<ol class="ms">
+<li><div class="mk"><b>M0</b><span class="st ok">Done · Dec 12</span></div><div><h3>Check the safety net</h3><p>I checked that I could recover data and settings no matter what went wrong. I confirmed that MySQL, ChromaDB, MinIO, and Grafana backups reach the NAS every day (for MySQL dumps, down to the final <code>Dump completed</code> line), exported the Netlify DNS records, and gathered copies of the keys and settings needed to rebuild the cluster, along with the router's port forwarding list. I decided to leave the retention period, off-site copies, and restore drills as they are.</p><p class="ml"><b>Impact</b>None</p></div></li>
+<li><div class="mk"><b>M1</b><span class="st ok">Done · Dec 14</span></div><div><h3>Move DNS to Cloudflare</h3><p>I left the visitor path alone and changed only the nameservers. All 28 records moved over as DNS only, and external-dns in the cluster creates them from HTTPRoute hosts and DNSEndpoint YAML. The Free plan supports only a full setup, where you switch the nameservers entirely, and since <code>pe.kr</code> is on the Public Suffix List, a domain under it can be added as a zone. If DNSSEC is on at your registrar, turn it off before you switch.</p><p>Even the morning after the nameserver change, some resolvers at KT, a Korean ISP, still returned the old Netlify answer. The <code>.kr</code> delegation TTL is 86,400 seconds (one day), so I deleted the old Netlify zone only after confirming that every resolver had moved over.</p><p class="ml"><b>Impact</b>Almost none. During propagation the old and new nameservers give the same answers</p><p class="ml"><b>Rollback</b>Until the old zone is deleted, set the nameservers back at the registrar</p></div></li>
+<li><div class="mk"><b>M1b</b><span class="st ok">Switched · Dec 14</span></div><div><h3>Move the blog and static sites (8 in all) to Workers</h3><p>I moved 8 sites from Netlify to Workers static assets, putting hosting and DNS in one account. For new projects, Cloudflare recommends Workers static assets over Pages. In each repo I moved the headers and redirects from <code>netlify.toml</code> to <code>_headers</code> and <code>_redirects</code>, added <code>wrangler.jsonc</code>, checked the site first at a <code>*.workers.dev</code> test address, and then attached the domain. I'll delete the Netlify sites after watching for 1–2 weeks.</p><p class="ml"><b>Impact</b>While each site's record changes, visitors may see a mix of the old and new sites, but the content is the same</p><p class="ml"><b>Rollback</b>Point the record back to the Netlify site address</p></div></li>
+<li><div class="mk"><b>M2</b><span class="st ok">Done · Dec 15</span></div><div><h3>Put Tunnel in front of the current kind cluster</h3><p>I routed every public host through the tunnel and closed the router ports. This step alone brings most of the benefits of Cloudflare. The switch to DNS-01 certificates and the cloudflared deployment were finished on Dec 13, and the rest went in this order.</p>
+<ul class="sm">
+<li>Groundwork: turned the apptoolkit audio API into an async job, converted audio to 64kbps mono, and updated the skills that call the API</li>
+<li>Pilot: turned the proxy on for a test host, then nextscene, and measured latency within Korea and the serving data center from my home connection and a mobile network</li>
+<li>Created a Zero Trust organization (Free) and put Access on the 4 admin consoles. Since June 2026, new organizations default to the Cloudflare IdP, which only account members can use, so I added emailed one-time codes myself</li>
+<li>Switched the remaining hosts → closed forwarding for 80·443 on the router → cleaned up the DDNS CNAMEs and removed the CoreDNS rewrite for apptoolkit</li>
+</ul>
+<p class="ml"><b>Impact</b>A few seconds per app (planned)</p><p class="ml"><b>Rollback</b>Until forwarding is closed, point the host records back to the router's DDNS CNAME (gray cloud)</p></div></li>
+<li><div class="mk"><b>M3</b><span class="st go">Planning</span></div><div><h3>Build k3s on mini-m5</h3><p>The goal is a new cluster, without production traffic, where all of the infrastructure is Healthy. I'll install the k3s server with <code>--disable traefik --disable servicelb</code> on a Lima VM (bridged, 16GB, 10 CPUs), restore the Sealed Secrets private key first, and then sync the infrastructure. The bootstrap is split per cluster, and I'll create a new tunnel (B) and check it with a test host. Loading the latest dump from the NAS into the new MySQL will be my first restore drill.</p><p class="ml"><b>Impact</b>None</p></div></li>
+<li><div class="mk"><b>M4</b><span class="st">Upcoming · Sat AM</span></div><div><h3>Move everything at once (restore from backup)</h3><p>I'll move the stateful services by restoring backups, then switch the records from tunnel A to B. I'll set the date after the M3 rehearsal.</p><p class="ml"><b>Impact</b>1–2 hours of full downtime</p><p class="ml"><b>Rollback</b>Point the hosts back to tunnel A and turn the old cluster's apps back on</p></div></li>
+<li><div class="mk"><b>M5</b><span class="st">Upcoming</span></div><div><h3>Join mini-m1 as an agent</h3><p>I'll stop kind (and delete it later), cut Docker Desktop's memory down to what development needs, and then set up a Lima VM and the k3s agent on mini-m1. I'll move over cloudflared ② and the stateless replicas, then practice turning off the m1 VM to see whether the sites still open.</p><p class="ml"><b>Impact</b>None</p></div></li>
+<li><div class="mk"><b>M6</b><span class="st">Optional</span></div><div><h3>Use more of Cloudflare</h3><p>I'll turn on Cache Rules (<code>/_next/static/*</code>, MinIO images), managed rules, and a rate limit (for example, on the ai-chatbot question API). The AI crawler policies and the country rule also go on here, after a few days of watching Security Analytics and AI Crawl Control.<span class="sug">Suggestion</span></p></div></li>
+</ol>
+
+<p class="src">Sources: <a href="https://developers.cloudflare.com/fundamentals/manage-domains/add-site/">Add a domain</a> · <a href="https://developers.cloudflare.com/dns/zone-setups/">Zone setups</a> · <a href="https://developers.cloudflare.com/dns/manage-dns-records/reference/ttl/">DNS record TTL</a> · <a href="https://developers.cloudflare.com/workers/static-assets/">Workers static assets</a> · <a href="https://developers.cloudflare.com/changelog/post/2026-06-18-cloudflare-idp-default/">Cloudflare IdP becomes the default</a> · <a href="https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/">One-time PIN</a></p>
+</section>
+
+<section>
+<h2 id="terms">Glossary</h2>
+<dl class="gl" id="gl"></dl>
+</section>
+
+<section class="refs">
+<h2 id="refs">References</h2>
+<p class="small">I opened and checked the Cloudflare docs on 2026-12-06, and the links added from the homelab migration on 2026-12-14. Many older blog posts give the response limit as 100 seconds, but the current docs say 125.</p>
+<ul class="reflist">
+<li><a href="https://developers.cloudflare.com/fundamentals/reference/connection-limits/">Connection limits (125 seconds, 524)</a></li>
+<li><a href="https://developers.cloudflare.com/support/troubleshooting/http-status-codes/4xx-client-error/error-413/">413: upload limits by plan</a></li>
+<li><a href="https://developers.cloudflare.com/dns/proxy-status/">Proxied and DNS-only</a></li>
+<li><a href="https://developers.cloudflare.com/ssl/origin-configuration/ssl-modes/">SSL/TLS encryption modes</a></li>
+<li><a href="https://developers.cloudflare.com/ssl/origin-configuration/origin-ca/">Origin CA certificates</a></li>
+<li><a href="https://developers.cloudflare.com/ssl/edge-certificates/universal-ssl/limitations/">Universal SSL limitations</a></li>
+<li><a href="https://developers.cloudflare.com/cache/concepts/default-cache-behavior/">Default cache behavior</a></li>
+<li><a href="https://www.cloudflare.com/service-specific-terms-application-services/">Service-specific terms (large files on the CDN)</a></li>
+<li><a href="https://blog.cloudflare.com/updated-tos/">Goodbye, section 2.8 (2023)</a></li>
+<li><a href="https://developers.cloudflare.com/ddos-protection/">DDoS protection</a></li>
+<li><a href="https://developers.cloudflare.com/waf/custom-rules/">WAF custom rules</a></li>
+<li><a href="https://developers.cloudflare.com/waf/rate-limiting-rules/">Rate limiting rules</a></li>
+<li><a href="https://developers.cloudflare.com/waf/managed-rules/">Managed rules</a></li>
+<li><a href="https://developers.cloudflare.com/bots/additional-configurations/block-ai-bots/">AI Crawler and Agent access policies</a></li>
+<li><a href="https://developers.cloudflare.com/ai-crawl-control/">AI Crawl Control</a></li>
+<li><a href="https://developers.cloudflare.com/bots/additional-configurations/ai-labyrinth/">AI Labyrinth</a></li>
+<li><a href="https://developers.cloudflare.com/bots/additional-configurations/managed-robots-txt/">Managed robots.txt</a></li>
+<li><a href="https://blog.cloudflare.com/content-signals-policy/">Content Signals Policy</a></li>
+<li><a href="https://developers.cloudflare.com/ai-crawl-control/features/pay-per-crawl/what-is-pay-per-crawl/">Pay per crawl (private beta)</a></li>
+<li><a href="https://developers.cloudflare.com/bots/get-started/bot-fight-mode/">Bot Fight Mode</a></li>
+<li><a href="https://developers.cloudflare.com/bots/concepts/bot/verified-bots/">Verified bots</a></li>
+<li><a href="https://developers.cloudflare.com/bots/reference/bot-verification/web-bot-auth/">Web Bot Auth</a></li>
+<li><a href="https://developers.cloudflare.com/turnstile/plans/">Turnstile plans</a></li>
+<li><a href="https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/">Cloudflare Tunnel</a></li>
+<li><a href="https://developers.cloudflare.com/cloudflare-one/faq/cloudflare-tunnels-faq/">Tunnel FAQ</a></li>
+<li><a href="https://developers.cloudflare.com/cloudflare-one/access-controls/policies/app-paths/">Access application paths</a></li>
+<li><a href="https://developers.cloudflare.com/cloudflare-one/access-controls/access-settings/session-management/">Access session management</a></li>
+<li><a href="https://developers.cloudflare.com/support/troubleshooting/restoring-visitor-ips/restoring-original-visitor-ips/">Restoring visitor IPs</a></li>
+<li><a href="https://answers.netlify.com/t/support-guide-why-not-proxy-to-netlify/8869">Netlify: why not to proxy</a></li>
+<li><a href="https://docs.netlify.com/manage/domains/configure-domains/configure-external-dns/">Netlify external DNS setup</a></li>
+<li><a href="https://github.com/cloudflare/origin-ca-issuer">origin-ca-issuer (for cert-manager)</a></li>
+<li><a href="https://github.com/kubernetes-sigs/external-dns/blob/master/docs/tutorials/cloudflare.md">external-dns Cloudflare tutorial</a></li>
+<li><a href="https://docs.nginx.com/nginx-gateway-fabric/reference/api/">NGF API reference (rewriteClientIP)</a></li>
+<li><a href="https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-5xx-errors/">Cloudflare 5xx errors</a></li>
+<li><a href="https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1033/">1033: Tunnel error</a></li>
+<li><a href="https://developers.cloudflare.com/tunnel/troubleshooting/https-origins/">Troubleshooting Tunnel HTTPS origins (redirect loops)</a></li>
+<li><a href="https://developers.cloudflare.com/fundamentals/concepts/cloudflare-ip-addresses/">Cloudflare IP addresses (block all others)</a></li>
+<li><a href="https://developers.cloudflare.com/rules/configuration-rules/response-body-inspection/">Response body inspection and streaming</a></li>
+<li><a href="https://developers.cloudflare.com/fundamentals/reference/http-headers/">Cloudflare HTTP headers</a></li>
+<li><a href="https://developers.cloudflare.com/cache/concepts/cache-responses/">Cache response statuses (cf-cache-status)</a></li>
+<li><a href="https://developers.cloudflare.com/fundamentals/reference/network-ports/">Ports the proxy supports</a></li>
+<li><a href="https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/detect-response/">Detecting challenge responses (cf-mitigated)</a></li>
+<li><a href="https://developers.cloudflare.com/network/websockets/">WebSocket</a></li>
+<li><a href="https://developers.cloudflare.com/r2/api/s3/presigned-urls/">R2 presigned URL</a></li>
+<li><a href="https://developers.cloudflare.com/speed/troubleshooting/slow-website/">Troubleshooting slow sites (/cdn-cgi/trace)</a></li>
+<li><a href="https://blog.cloudflare.com/cloudflares-commitment-to-free/">Cloudflare's commitment to free (where free traffic is served)</a></li>
+<li><a href="https://developers.cloudflare.com/dns/manage-dns-records/reference/ttl/">DNS record TTL (300 seconds for proxied records)</a></li>
+<li><a href="https://developers.cloudflare.com/tunnel/features/locally-managed-tunnels/">Locally managed tunnels</a></li>
+<li><a href="https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel-api/">Create a remotely managed tunnel with the API</a></li>
+<li><a href="https://developers.cloudflare.com/api/resources/zero_trust/subresources/access/subresources/applications/methods/create/">Access: add an application (API)</a></li>
+<li><a href="https://developers.cloudflare.com/api/resources/zero_trust/subresources/access/subresources/policies/methods/create/">Access: add a policy (API)</a></li>
+<li><a href="https://developers.cloudflare.com/ruleset-engine/rulesets-api/update/">Rulesets API update</a></li>
+<li><a href="https://developers.cloudflare.com/waf/custom-rules/create-api/">WAF custom rules API</a></li>
+<li><a href="https://developers.cloudflare.com/waf/rate-limiting-rules/create-api/">Rate limiting rules API</a></li>
+<li><a href="https://developers.cloudflare.com/cache/how-to/cache-rules/create-api/">Cache Rules API</a></li>
+<li><a href="https://developers.cloudflare.com/api/resources/bot_management/methods/update/">Bot Management settings API</a></li>
+<li><a href="https://developers.cloudflare.com/terraform/">Cloudflare Terraform</a></li>
+<li><a href="https://developers.cloudflare.com/workers/static-assets/">Workers static assets</a></li>
+<li><a href="https://github.com/cert-manager/cert-manager/releases/tag/v1.16.4">cert-manager v1.16.4 (handles a Cloudflare API change)</a></li>
+<li><a href="https://docs.k3s.io/installation/requirements">k3s requirements (ports between nodes)</a></li>
+<li><a href="https://docs.k3s.io/datastore/ha-embedded">k3s embedded etcd HA (odd number of servers)</a></li>
+<li><a href="https://lima-vm.io/docs/config/network/vmnet/">Lima vmnet networks (bridged)</a></li>
+</ul>
+</section>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+
+/* Lane chart */
+const lanes=[
+ {t:'Regular visitors',end:'pass'},
+ {t:'Search engine bots',end:'pass'},
+ {t:'Self-identified AI crawlers',stop:2},
+ {t:'Crawlers posing as browsers',end:'part'},
+ {t:'Known exploit attempts',stop:1},
+ {t:'High-volume attacks',stop:0},
+ {t:'Admin console before login',stop:3},
+ {t:'My automation scripts',end:'pass',warn:2}
+];
+const gates=['DDoS','WAF','Bots·AI','Access'];
+const fig=$('#lane');
+const drawLane=()=>{
+ const W=fig.clientWidth;
+ if(!W)return;
+ const nar=W<680;
+ const labW=nar?0:Math.min(220,W*.27);
+ const rowH=nar?54:42,top=nar?60:64;
+ const H=top+lanes.length*rowH+8;
+ if(fig.dataset.h!=String(H)){fig.style.height=H+'px';fig.dataset.h=String(H);}
+ const endW=nar?64:122,tunW=nar?42:78;
+ const x0=nar?0:labW+16,x1=W-endW-tunW,ex=W-endW;
+ const gw=(x1-x0)/4,gx=i=>x0+gw*(i+.5);
+ let s='<defs><pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="7" stroke="var(--line)" stroke-width="2"/></pattern></defs>';
+ s+=`<rect x="${x0}" y="0" width="${x1-x0}" height="${H}" fill="var(--sage)"/>`;
+ s+=`<rect x="${x1}" y="0" width="${tunW}" height="${H}" fill="url(#hatch)"/>`;
+ s+=`<rect x="${ex+1}" y="1" width="${endW-2}" height="${H-2}" fill="var(--card)" stroke="var(--line)" stroke-width="1"/>`;
+ s+=`<text x="${x0+10}" y="22" font-size="14" font-weight="700" fill="var(--ink)">Cloudflare edge</text>`;
+ s+=`<text x="${ex+10}" y="22" font-size="14" font-weight="700" fill="var(--ink)">${nar?'Home':'Mac mini'}</text>`;
+ s+=`<text x="${ex+10}" y="46" font-size="13" fill="var(--dim)">${nar?'kind':'kind · apps'}</text>`;
+ s+=`<text x="${x1+tunW/2}" y="46" font-size="13" fill="var(--dim)" text-anchor="middle">${nar?'Tunnel':'Tunnel'}</text>`;
+ gates.forEach((g,i)=>{
+  s+=`<line x1="${gx(i)}" y1="56" x2="${gx(i)}" y2="${H}" stroke="var(--bg)" stroke-width="2"/>`;
+  s+=`<text x="${gx(i)}" y="46" font-size="13" fill="var(--dim)" text-anchor="middle">${g}</text>`;
+ });
+ lanes.forEach((r,i)=>{
+  const yc=top+i*rowH+(nar?36:rowH/2);
+  const ink='var(--ink)';
+  if(r.warn!=null){
+   const bh=nar?46:30;
+   s+=`<rect x="0" y="${yc-(nar?32:15)}" width="${ex}" height="${bh}" fill="var(--butter)"/>`;
+  }
+  if(nar)s+=`<text x="4" y="${yc-12}" font-size="13" fill="${ink}">${r.t}</text>`;
+  else s+=`<text x="0" y="${yc+5}" font-size="14" fill="${ink}">${r.t}</text>`;
+  const xs=nar?4:labW+4;
+  const xe=r.stop!=null?gx(r.stop):ex+(nar?18:22);
+  s+=`<circle cx="${xs}" cy="${yc}" r="3" fill="${ink}"/>`;
+  s+=`<line x1="${xs}" y1="${yc}" x2="${xe}" y2="${yc}" stroke="${ink}" stroke-width="2.5"${r.end=='part'?' stroke-dasharray="7 5"':''}/>`;
+  if(r.stop!=null){
+   const x=gx(r.stop),d=7;
+   s+=`<path d="M${x-d} ${yc-d}L${x+d} ${yc+d}M${x+d} ${yc-d}L${x-d} ${yc+d}" stroke="${ink}" stroke-width="3.5" stroke-linecap="round"/>`;
+  }else if(r.end=='part'){
+   s+=`<circle cx="${xe}" cy="${yc}" r="6" fill="var(--bg)" stroke="${ink}" stroke-width="2"/>`;
+   if(!nar)s+=`<text x="${xe+12}" y="${yc+5}" font-size="13" fill="var(--dim)">some pass</text>`;
+  }else{
+   s+=`<circle cx="${xe}" cy="${yc}" r="5.5" fill="var(--ink)"/>`;
+  }
+  if(r.warn!=null){
+   const x=gx(r.warn);
+   s+=`<circle cx="${x}" cy="${yc}" r="9" fill="var(--ink)"/><text x="${x}" y="${yc+5}" font-size="14" font-weight="700" fill="var(--butter)" text-anchor="middle">!</text>`;
+  }
+ });
+ fig.innerHTML=`<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">${s}</svg>`;
+};
+const laneRO=new ResizeObserver(drawLane);
+laneRO.observe(fig);
+
+/* Feature map */
+const cats=[
+ ['Edge network',[
+  ['DNS','Free','k','Authoritative DNS. For each record you choose Proxied (orange cloud) or DNS-only (gray cloud). Security and cache features apply only to proxied records.'],
+  ['SSL/TLS','Free','k','Universal SSL automatically issues certificates for the apex and first-level subdomains on a 90-day cycle. Keep the origin leg on Full (strict). With Flexible, the origin leg is plaintext.'],
+  ['DDoS protection','Free','a','L3–L7 DDoS protection is on for every plan with no usage limit.',1],
+  ['CDN and cache','Free','k','By default it caches only certain extensions, such as css, js, and images. HTML and JSON are not cached by default. Up to 512MB per file, 10 Cache Rules.'],
+  ['Rules','Free','o','Up to 10 each of Redirect, Transform, Origin, and Configuration Rules. Page Rules are limited to 3 and are a legacy feature.']
+ ]],
+ ['Security and bots',[
+  ['WAF custom rules','5 free','k','Build conditions from country, host, path, and User-Agent, then apply Block, Managed Challenge, Skip, and so on. Free has no regular expressions or Log action.'],
+  ['AI crawler and agent policies','Free','k','Choose Block, Allow, or Disallow by behavior: Search, Agent, and Training. Applies to verified bots and to unverified bots that match them.'],
+  ['AI Crawl Control','Free (limited)','k','Shows requests and robots.txt violations per AI crawler and lets you allow or block each one. Free covers the last 24 hours and goes by User-Agent.'],
+  ['Security Analytics','Free (limited)','k','Filters all traffic by country, ASN, and IP. Kept for 31 days. The fields shown vary by plan, and Security Events on Free has sampled logs only.'],
+  ['Free Managed Ruleset','Free','a','Managed rules that block attacks on widely exploited, high-impact vulnerabilities. The full Cloudflare Managed Ruleset and the OWASP rules start at Pro.'],
+  ['Bot Fight Mode','Free','w','Challenges simple bots coming from the cloud and headless browsers. Rules cannot make exceptions, so it may block API automation.'],
+  ['Rate limiting','1 free','o','A single 10-second window per IP. Conditions can use only the path and whether the bot is verified.'],
+  ['AI Labyrinth','Free','o','Adds invisible nofollow links and sends crawlers that follow them to AI-generated decoy pages. It is not a blocking feature.'],
+  ['Managed robots.txt','Free','o','Prepends Content Signals declarations and Disallow entries for major AI crawlers to your robots.txt. Whether to comply is up to the crawler.'],
+  ['Turnstile','Free','o','A widget that replaces CAPTCHAs. You attach it to signup and login forms. It works without the Cloudflare proxy.']
+ ]],
+ ['Zero Trust',[
+  ['Tunnel','Free','k','cloudflared at home connects outward to publish your sites. No port forwarding or public IP needed. 1,000 tunnels per account.'],
+  ['Access','50 users free','k','Puts a login in front of your apps. Supports email OTP, GitHub, passkeys, and service tokens for scripts. With no policy, it denies everyone.']
+ ]],
+ ['Developer platform',[
+  ['Workers','Free','k','Serverless code that runs at the edge. 100,000 requests a day, 10ms of CPU per invocation. This homelab moved the blog and static sites (8 in all) to Workers static assets.'],
+  ['R2','Free','o','S3-compatible object storage. 10GB free every month, with no charge for data going out (egress).'],
+  ['Pages','Free','k','Static site hosting. 500 builds a month. For new projects, Workers static assets are recommended.'],
+  ['KV and D1','Free','o','Free limits for the key-value store (100,000 reads a day) and the SQLite-based database (5 million rows read a day, 5GB).']
+ ]],
+ ['Other',[
+  ['Web Analytics','Free','o','Visitor statistics without cookies or localStorage. You can just add the script, no proxy needed.'],
+  ['Email Routing','Free','o','Forwards mail sent to addresses on your domain to an existing mailbox.'],
+  ['Notifications','Free','o','Email and webhook alerts. Covers tunnel status, HTTP DDoS, and Universal SSL. Health Checks start at Pro.'],
+  ['Registrar','N/A','n','.kr is not on the list of supported TLDs. I keep the domain at its current registrar and change only the nameservers.']
+ ]]
+];
+const tagTxt={k:'Core',w:'Caution',a:'Automatic',o:'Optional',n:'N/A'};
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let filt='all';
+const drawCats=()=>{
+ $('#cats').innerHTML=cats.map(([c,items])=>{
+  const list=items.filter(it=>filt=='all'||(filt=='k'&&(it[2]=='k'||it[4]))||(filt=='w'&&(it[2]=='w'||it[2]=='a')));
+  if(!list.length)return '';
+  return `<div class="cat"><h3>${esc(c)}</h3><div class="cards">${list.map(([n,f,t,d])=>`<div class="card"><h4>${esc(n)} <span class="free">${esc(f)}</span> <span class="tag ${t=='k'?'k':t=='w'?'w':t=='a'?'a':''}">${tagTxt[t]}</span></h4><p>${esc(d)}</p></div>`).join('')}</div></div>`;
+ }).join('');
+};
+document.querySelectorAll('.chips button').forEach(b=>b.addEventListener('click',()=>{
+ filt=b.dataset.f;
+ document.querySelectorAll('.chips button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
+ drawCats();
+}));
+drawCats();
+
+/* Crawl-to-refer ratio */
+const ratio=[['Anthropic',38065],['OpenAI',1091],['Perplexity',195],['Google',5.4]];
+const pct=v=>Math.max(1.5,Math.log10(v)/5*100);
+$('#bars').innerHTML=ratio.map(([n,v])=>`<span class="nm">${n}</span><span class="tr"><i style="width:${pct(v)}%"></i></span><span class="vl">${v.toLocaleString('en-US')} : 1</span>`).join('')+
+ `<span></span><div class="axis">${['1','10','100','1K','10K','100K'].map((t,i)=>`<span style="left:${i*20}%">${t}</span>`).join('')}</div><span></span>`;
+
+/* Plans */
+const plan=[
+ ['Monthly price','$0','$20 annual / $25 monthly','$200 annual / $250 monthly'],
+ ['Upload limit','100MB','100MB','200MB'],
+ ['Response limit','125 s','125 s','125 s'],
+ ['WAF custom rules','5, no regex','20, no regex','100, regex'],
+ ['Rate limiting rules','1, 10 s window','2, up to 1 min','5, up to 10 min'],
+ ['Managed rules','Free Managed Ruleset','+ Managed, OWASP','+ Managed, OWASP'],
+ ['Bot protection','Bot Fight Mode (no exceptions)','Super BFM: definitely automated','+ likely automated'],
+ ['AI Crawl Control','24 hours, by UA','+ referral stats, 403/402 responses','+ referral stats, 403/402 responses'],
+ ['Cache Rules','10','25','50'],
+ ['Page Rules (legacy)','3','20','50'],
+ ['Snippets','None','25','50'],
+ ['Health Checks','None','10','50'],
+ ['CNAME (partial) setup','No','No','Yes'],
+ ['Universal SSL certificates','ECDSA','RSA + ECDSA','RSA + ECDSA']
+];
+$('#plan').innerHTML=plan.map(r=>`<tr>${r.map((c,i)=>i?`<td>${c}</td>`:`<td><b>${c}</b></td>`).join('')}</tr>`).join('');
+
+/* Glossary */
+const gl=[
+ ['Edge','A Cloudflare data center close to the visitor. TLS, security rules, and caching are handled here.'],
+ ['Origin','The server where the app actually runs. Here it is my home cluster (now kind on mini-m1; the goal is k3s on mini-m5 and mini-m1).'],
+ ['Proxied / DNS-only','Orange cloud / gray cloud. Proxied answers with Cloudflare IPs and applies the features. DNS-only gives out the real IP as is.'],
+ ['Full (strict)','A mode where Cloudflare also connects to the origin over HTTPS and validates the origin certificate.'],
+ ['Universal SSL','The free edge certificate. Covers the apex and first-level subdomains and renews automatically every 90 days.'],
+ ['Origin CA','An origin certificate that only Cloudflare trusts. Valid for up to 15 years, with no expiry alerts.'],
+ ['cloudflared','The Tunnel connector program. It runs on the origin side and opens connections to Cloudflare.'],
+ ['Locally managed tunnel','A tunnel whose routes live in the cloudflared config file. This homelab keeps them in a ConfigMap so they can be managed in the repo. Its counterpart is the remotely managed tunnel, which you manage in the dashboard.'],
+ ['Published application','A pair of a public hostname registered on a tunnel and an internal service URL.'],
+ ['Access','The app authentication feature of Zero Trust. With no policy, it denies by default.'],
+ ['Service token','Access credentials for scripts and servers. Sent in two headers.'],
+ ['Managed Challenge','A challenge where Cloudflare chooses between a non-interactive check and a click. API clients cannot pass it.'],
+ ['Verified bot','A bot that Cloudflare has confirmed identifies itself and follows robots.txt. Googlebot is one example.'],
+ ['Web Bot Auth','A way for bots to prove their identity by signing requests (RFC 9421). It is one route to becoming a verified bot.'],
+ ['413 / 524 / 522','Request body too large / origin response over 125 seconds / connection to the origin failed.'],
+ ['CF-Connecting-IP','The header Cloudflare adds for the origin with the visitor\'s real IP.'],
+ ['ASN','The number of the network (an ISP or cloud company) that operates an IP range. Useful for spotting crawlers that come from the cloud.'],
+ ['Ray ID (Cf-Ray)','An identifier attached to every request. The last three letters are the data center that handled it. If you keep it in the origin logs, you can match it against Cloudflare events.'],
+ ['cf-cache-status','A header that tells you whether the response came from the cache: HIT, MISS, EXPIRED, BYPASS, DYNAMIC, and so on.'],
+ ['DNS-01','A way to get a certificate by proving domain ownership with a DNS TXT record. It works with port 80 closed, and it is the only way to get a wildcard certificate.'],
+ ['external-dns','A controller that creates DNS records from cluster resources such as HTTPRoute. Here it creates Cloudflare records.'],
+ ['Lima','A tool for running Linux VMs on macOS. I use it to run k3s on the Mac minis.'],
+ ['Workers static assets','A way to upload static files to Workers and have the edge answer directly. Recommended over Pages for new projects.'],
+ ['Pre-clearance','A way to give browsers that passed Turnstile a cf_clearance cookie, so later API calls are not challenged.'],
+ ['GitOps','A way of working where what runs in the cluster is kept in a Git repo, and the cluster follows when the repo changes. Here ArgoCD follows the release branch of the charts repo.'],
+ ['fast-forward','A merge that only moves the branch tip forward when no commits have diverged. I use it to bring release to the same commit as main.']
+];
+$('#gl').innerHTML=gl.map(([t,d])=>`<div><dt>${t}</dt><dd>${d}</dd></div>`).join('');
+}
+</script>
+
+</body>
+</html>
