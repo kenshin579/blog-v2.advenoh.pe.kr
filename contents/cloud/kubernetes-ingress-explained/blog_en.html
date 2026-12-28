@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Understanding Kubernetes Ingress</title>
+<style>
+/* blog-v2 Bento 테마용 blog.html. embed-blog-html 스킬 템플릿에서 시작했다.
+   - 블로그 글 본문 칼럼(약 720px)에 iframe 으로 들어간다. 제목·날짜·태그는 블로그 히어로 카드가 보여준다
+   - id 가 붙은 h2/h3 만 블로그 목차에 오른다. 자체 목차 nav 는 두지 않는다
+   - 임베드되면 html[data-framed] 가 붙는다. 배경을 투명하게 둬서 글 배경이 비치게 한다
+   - html/body 에 height:100% 나 vh 단위를 쓰지 않는다 (높이 자동 맞춤이 <html> 박스 높이를 읽는다)
+   - 글꼴은 블로그가 --font-sans / --font-mono 로 넘겨준다. :root 에서 이 두 변수를 직접 정의하지 않는다 */
+
+/* ---------- 테마 토큰 (app/globals.css 의 --bento-* 값과 같다, --red/--red-soft/--line-strong 은 이 글 전용) ---------- */
+:root{
+  color-scheme:light;
+  --bg:#F2EFEA;--card:#FFFFFF;--ink:#0F0F0F;--dim:#6B6B6B;
+  --line:rgb(15 15 15/.10);--line-soft:rgb(15 15 15/.06);--line-strong:rgb(15 15 15/.24);
+  --accent:#16A968;--accent-ink:#0B7A48;--accent-soft:#CDEFDD;
+  --butter:#F5E6A8;--rose:#F5D5CB;--sage:#D9E4D4;--lavender:#E0D5F0;
+  --code-bg:#0F0F0F;--code-ink:#E8E6E1;--inline-code:rgb(15 15 15/.06);
+  --red:#D12F24;--red-soft:#FBE3DF;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme=light]){
+    color-scheme:dark;
+    --bg:#161512;--card:#1F1D1A;--ink:#F4F1EA;--dim:#8C857A;
+    --line:rgb(244 241 234/.12);--line-soft:rgb(244 241 234/.07);--line-strong:rgb(244 241 234/.26);
+    --accent:#16A968;--accent-ink:#5BD39A;--accent-soft:#164C31;
+    --butter:#4A4220;--rose:#4A2F2F;--sage:#3A4A3A;--lavender:#3A3050;
+    --code-bg:#0B0B0B;--code-ink:#E8E6E1;--inline-code:rgb(255 255 255/.10);
+    --red:#FF6B5E;--red-soft:#4A2522;
+  }
+}
+:root[data-theme=dark]{
+  color-scheme:dark;
+  --bg:#161512;--card:#1F1D1A;--ink:#F4F1EA;--dim:#8C857A;
+  --line:rgb(244 241 234/.12);--line-soft:rgb(244 241 234/.07);--line-strong:rgb(244 241 234/.26);
+  --accent:#16A968;--accent-ink:#5BD39A;--accent-soft:#164C31;
+  --butter:#4A4220;--rose:#4A2F2F;--sage:#3A4A3A;--lavender:#3A3050;
+  --code-bg:#0B0B0B;--code-ink:#E8E6E1;--inline-code:rgb(255 255 255/.10);
+  --red:#FF6B5E;--red-soft:#4A2522;
+}
+
+/* ---------- 기본 (블로그 .prose-bento 와 같은 타이포그래피) ---------- */
+*{box-sizing:border-box;min-width:0}
+html{background:var(--bg)}
+html[data-framed]{background:transparent}
+body{
+  margin:0 auto;max-width:760px;padding:32px 16px 48px;
+  color:var(--ink);
+  font:17px/1.75 var(--font-sans,"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif);
+  -webkit-font-smoothing:antialiased;overflow-x:clip;
+}
+[data-framed] body{max-width:none;padding:0}
+
+h2,h3{margin:0;color:var(--ink)}
+h2{font-size:1.875rem;font-weight:900;letter-spacing:-.035em;line-height:1.25;margin:0 0 .75rem;text-wrap:balance}
+h3{font-size:1.125rem;font-weight:800;letter-spacing:-.02em;line-height:1.35;margin-bottom:6px}
+p{margin:0 0 1.25rem}
+b,strong{font-weight:700}
+a{color:var(--accent-ink);text-underline-offset:2px;text-decoration-thickness:1px}
+a:hover{text-decoration-thickness:2px}
+ul,ol{padding-left:1.5rem;margin:0 0 1.25rem}
+li{margin-bottom:.5rem}
+li::marker{color:var(--dim)}
+code{font-family:var(--font-mono,"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace);font-size:.875em;padding:.125em .375em;border-radius:4px;background:var(--inline-code);overflow-wrap:anywhere}
+pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 var(--font-mono,"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace)}
+pre code{padding:0;background:none;font-size:inherit}
+
+section+section{margin-top:3rem}
+.intro{color:var(--dim)}
+
+/* ---------- 자주 쓰는 블록 ---------- */
+.card{background:var(--card);border-radius:20px;padding:20px}
+.note{padding:14px 16px;background:var(--accent-soft);border-radius:14px;font-size:15px;line-height:1.65;margin-top:18px}
+.note.warn{background:var(--rose)}
+.hi{padding:20px 22px;border-radius:20px;background:var(--butter)}
+.code{padding:16px 18px;border-radius:20px;background:var(--code-bg);color:var(--code-ink)}
+pre.code{white-space:pre;overflow-wrap:normal;overflow-x:auto}
+.code .k{color:var(--accent)}
+.code .c{color:var(--code-ink);opacity:.55}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.pill{font:inherit;font-size:14px;font-weight:600;min-height:40px;padding:6px 16px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.pill:hover{border-color:var(--ink)}
+.pill[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--card)}
+.pill:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;margin-top:16px;font-size:15px;line-height:1.6}
+thead{border-bottom:2px solid var(--line)}
+th,td{text-align:left;vertical-align:top;padding:10px 10px 10px 0}
+th{font-weight:700;font-size:13px;color:var(--dim)}
+tbody tr{border-bottom:1px solid var(--line-soft)}
+
+.refs{font-size:14px;color:var(--dim)}
+.refs h2{font-size:1.25rem}
+.refs ul{padding-left:1.1rem}
+
+/* ---------- 이 글의 컴포넌트 ---------- */
+.lead{font-size:1.125rem}
+.muted{color:var(--dim)}
+.small{font-size:14px}
+.mono{font-family:var(--font-mono,"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace);font-size:.88em}
+.label{font-size:13px;font-weight:700;color:var(--dim);margin-bottom:8px}
+.sub{margin-top:2.25rem}
+
+/* 구조도 (SVG) */
+.diagbox{padding:12px 8px;margin-top:20px}
+.diag{display:block;width:100%;min-width:640px;height:auto}
+.diag text{fill:var(--ink);font-family:var(--font-sans,"Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif)}
+.diag .t1{font-size:14px;font-weight:700}
+.diag .t2{font-size:12px;fill:var(--dim)}
+.diag .t3{font-size:11.5px;fill:var(--dim)}
+.diag .tm{font-family:var(--font-mono,"JetBrains Mono",ui-monospace,Menlo,monospace)}
+.diag .node{fill:var(--card);stroke:var(--line-strong);stroke-width:1.5}
+.diag .cluster{fill:var(--bg);stroke:var(--line-strong);stroke-width:1.5;stroke-dasharray:6 5}
+.diag .doc{fill:var(--card);stroke:var(--dim);stroke-width:1.2;stroke-dasharray:4 3}
+.diag .podgrp{fill:none;stroke:var(--line-strong);stroke-width:1.3;stroke-dasharray:3 3}
+.diag .pod{fill:var(--bg);stroke:var(--line-strong)}
+.diag .edge{fill:none;stroke:var(--dim);stroke-width:1.5;marker-end:url(#arr)}
+.diag .dashed{stroke-dasharray:4 4}
+.diag .ah{fill:var(--dim)}
+.diag .ahon{fill:var(--accent)}
+.diag .edge.on{stroke:var(--accent);stroke-width:2.8;stroke-dasharray:8 6;animation:flow .7s linear infinite;marker-end:url(#arrOn)}
+.diag .node.on{stroke:var(--accent);stroke-width:2.4;fill:var(--accent-soft)}
+.diag .podgrp.on{stroke:var(--accent);stroke-width:2}
+.diag #n404{opacity:0;transition:opacity .2s}
+.diag #n404.show{opacity:1}
+.diag .errpill{fill:var(--red-soft);stroke:var(--red);stroke-width:1.2}
+.diag .errtext{fill:var(--red);font-size:12.5px;font-weight:700}
+.diag .tagt{font-size:11.5px;fill:var(--accent-ink);font-weight:700}
+.diag .elab{font-size:12px;fill:var(--dim);font-weight:700}
+.diag .stat{font-size:22px;font-weight:800;fill:var(--accent-ink)}
+@keyframes flow{to{stroke-dashoffset:-14}}
+@media (prefers-reduced-motion:reduce){.diag .edge.on{animation:none}}
+.steps{margin:16px 0 0;font-size:15px}
+.steps li{margin-bottom:4px}
+
+/* URL 시뮬레이터 */
+.sim{display:grid;gap:18px;margin-top:20px}
+.urlbar{display:flex;flex-wrap:wrap;align-items:center;border-radius:12px;background:var(--bg)}
+.urlbar:focus-within{outline:2px solid var(--accent);outline-offset:1px}
+.urlbar span{padding:9px 0 9px 14px;color:var(--dim);font-family:var(--font-mono,"JetBrains Mono",ui-monospace,Menlo,monospace);font-size:15px}
+.urlbar select,.urlbar input{border:0;outline:none;background:transparent;color:var(--ink);font-family:var(--font-mono,"JetBrains Mono",ui-monospace,Menlo,monospace);font-size:16px;padding:9px 6px}
+.urlbar select{cursor:pointer;max-width:100%}
+.urlbar input{flex:1 1 110px;padding-right:14px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{font:13px var(--font-mono,"JetBrains Mono",ui-monospace,Menlo,monospace);border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:5px 12px;cursor:pointer;display:inline-flex;gap:6px;align-items:center;min-height:34px}
+.chip:hover{border-color:var(--ink)}
+.chip:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.chip.active{background:var(--ink);border-color:var(--ink);color:var(--card)}
+.chip i{font:700 12px var(--font-sans,"Pretendard Variable",Pretendard,sans-serif);font-style:normal;color:var(--red)}
+.chip.active i{color:inherit}
+.big{font:800 clamp(22px,4vw,28px)/1.2 var(--font-mono,"JetBrains Mono",ui-monospace,Menlo,monospace);white-space:nowrap}
+.big.ok{color:var(--accent-ink)}
+.big.err{color:var(--red)}
+.why{margin:0;font-size:15px}
+.why li{margin:5px 0}
+.why ul{margin:4px 0 0;padding-left:16px}
+.ok{color:var(--accent-ink);font-weight:700}
+.no{color:var(--red);font-weight:700}
+.ruletbl{margin-top:24px}
+.ruletbl table{margin-top:0}
+.ruletbl td,.ruletbl th{white-space:nowrap}
+tr.pick td{background:var(--accent-soft)}
+tr.pick td:first-child{border-radius:8px 0 0 8px;padding-left:8px}
+tr.pick td:last-child{border-radius:0 8px 8px 0}
+tr.dim td{color:var(--dim)}
+
+/* Service 타입 포함 관계 */
+.nest{display:flex;flex-direction:column;gap:12px;margin-top:4px}
+.box{border-radius:16px;padding:12px 14px 14px;background:var(--card)}
+.box .bt{font-weight:800;font-size:15px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.box .bs{font-size:14px;color:var(--dim);margin:2px 0 10px}
+.box.np{background:var(--bg)}
+.box.cip{background:var(--accent-soft)}
+.box.cip .bs,.box.ing .bs{margin-bottom:0}
+.box.ing{background:transparent;border:1.5px dashed var(--accent)}
+.box .tag{font-size:12px;font-weight:700;color:var(--accent-ink);border:1px solid var(--accent);border-radius:999px;padding:0 8px}
+
+/* 흔한 웹 서비스 하나 */
+.seg{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.ucs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
+.uc{font:inherit;color:inherit;text-align:left;border:0;background:var(--card);border-radius:16px;padding:14px 16px;cursor:pointer;display:flex;flex-direction:column;gap:2px}
+.uc:hover{box-shadow:inset 0 0 0 1px var(--line-strong)}
+.uc.on{background:var(--accent-soft);box-shadow:inset 0 0 0 2px var(--accent)}
+.uc:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.uc .a{font-weight:800;color:var(--accent-ink)}
+.uc .q{font-size:15px;line-height:1.5}
+.uc .eg{font-size:13.5px;line-height:1.5;color:var(--dim);margin-top:2px}
+.uc-cap{margin:12px 0 0;font-size:15px;line-height:1.65}
+
+/* LB 직접 연결 흐름 */
+.flows{display:flex;flex-direction:column;gap:16px;margin-top:18px}
+.fl{font-size:13px;font-weight:700;color:var(--dim);margin-bottom:6px}
+.hops{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.hop{border-radius:999px;padding:4px 12px;font-size:14px;background:var(--card);white-space:nowrap}
+.hop.key{background:var(--accent-soft);font-weight:700}
+.hops .ar{color:var(--dim)}
+
+/* 카드 칼럼 */
+.col{background:var(--card);border-radius:20px;padding:18px 20px}
+.kicker{font-size:13px;font-weight:700;color:var(--dim)}
+ul.plain{margin:0;padding-left:1.1rem;font-size:15px;line-height:1.65}
+ul.plain li{margin:6px 0}
+
+/* YAML 해부 */
+.callouts{margin:18px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:12px;font-size:15px;line-height:1.65}
+.callouts li{display:grid;grid-template-columns:26px minmax(0,1fr);border-top:1px solid var(--line);padding-top:10px;margin:0}
+.callouts .n{font-weight:800;color:var(--accent-ink)}
+.codehead{font-size:13px;font-weight:700;color:var(--dim);margin-bottom:8px}
+
+/* pathType */
+.ptypes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.ptypes p{font-size:15px;line-height:1.6;margin-bottom:10px}
+.ex{display:flex;flex-direction:column;gap:3px;font:14px var(--font-mono,"JetBrains Mono",ui-monospace,Menlo,monospace)}
+.ex .y::before{content:"✓ ";color:var(--accent-ink);font-weight:700}
+.ex .x::before{content:"✗ ";color:var(--red);font-weight:700}
+ol.prio{margin:0;font-size:15px}
+ol.prio li{margin:4px 0}
+
+/* 비교표와 결정 */
+.cmp td{font-size:14.5px}
+.cmp td:first-child{font-weight:700;white-space:nowrap}
+.dec{border-top:2px solid var(--line);margin-top:10px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:14px;padding:12px 0;border-bottom:1px solid var(--line-soft)}
+.row .q{font-size:15px}
+.row .a{font-weight:800;color:var(--accent-ink)}
+.row .eg{font-size:14px;color:var(--dim)}
+
+.summary ul{margin:0;font-size:16px}
+
+@media (max-width:600px){
+  h2{font-size:1.5rem}
+  .grid2,.ucs,.ptypes{grid-template-columns:minmax(0,1fr)}
+  .row{grid-template-columns:minmax(0,1fr);gap:4px}
+  table{font-size:13px}
+  th,td{padding:6px 4px}
+  .stack thead{display:none}
+  .stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line-soft)}
+  .stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 4px}
+  .stack td::before{content:attr(data-l);color:var(--dim);font-family:var(--font-sans,sans-serif)}
+  .cmp td{display:block}
+  .cmp td::before{display:block;font-size:12px}
+}
+</style>
+</head>
+<body>
+
+<section>
+  <p class="lead">Ingress is a set of rules that splits HTTP(S) requests from outside the cluster by <b>hostname</b> and <b>URL path</b> and sends each one to the right <b>Service</b> inside. The <b>Ingress resource</b> is where you write the rules, and the <b>Ingress Controller</b> is the program that actually receives requests and forwards them accordingly.</p>
+  <p class="intro">Think of a building with a single front entrance (the load balancer). The receptionist in the lobby (the Controller) reads the directory board (the Ingress rules) and sends visitors to the right floor (a Service). If you hang up the board but have no receptionist, nobody gets directed anywhere.</p>
+
+  <div class="card diagbox scroll">
+  <svg class="diag" viewBox="0 0 820 360" role="img" aria-label="Diagram of a user request passing through the load balancer and Ingress Controller to the Service and Pods that match the rules">
+    <defs>
+      <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+      <marker id="arrOn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ahon"/></marker>
+    </defs>
+    <rect x="295" y="12" width="515" height="336" rx="12" class="cluster"/>
+    <text x="311" y="36" class="t3" style="font-weight:700">Kubernetes cluster</text>
+
+    <text id="reqUrl" x="10" y="140" class="t3 tm">https://shop.example.com/api/users</text>
+    <rect id="n-client" x="10" y="155" width="120" height="60" rx="8" class="node"/>
+    <text x="70" y="181" class="t1" text-anchor="middle">User</text>
+    <text x="70" y="200" class="t2" text-anchor="middle">Browser · app</text>
+    <path id="e-cl" d="M130 185 H163" class="edge"/>
+    <rect id="n-lb" x="165" y="155" width="110" height="60" rx="8" class="node"/>
+    <text x="220" y="181" class="t1" text-anchor="middle">Load balancer</text>
+    <text x="220" y="200" class="t2" text-anchor="middle">1 external IP</text>
+    <path id="e-lc" d="M275 185 H313" class="edge"/>
+
+    <rect x="315" y="52" width="160" height="60" rx="6" class="doc"/>
+    <text x="395" y="77" class="t1" text-anchor="middle">Ingress resource</text>
+    <text x="395" y="96" class="t2" text-anchor="middle">Host/path rules (YAML)</text>
+    <path d="M395 112 V146" class="edge dashed"/>
+    <text x="403" y="134" class="t3">watch → configure</text>
+
+    <rect id="n-ctrl" x="315" y="148" width="160" height="74" rx="8" class="node"/>
+    <text x="395" y="173" class="t1" text-anchor="middle">Ingress Controller</text>
+    <text x="395" y="192" class="t2" text-anchor="middle">Reverse proxy Pod</text>
+    <text x="395" y="210" class="t3" text-anchor="middle">nginx · Traefik · Envoy …</text>
+    <g id="n404">
+      <path d="M395 222 V238" class="edge" style="marker-end:none"/>
+      <rect x="331" y="238" width="128" height="28" rx="14" class="errpill"/>
+      <text x="395" y="257" class="errtext" text-anchor="middle">No rule → 404</text>
+    </g>
+
+    <path id="e-web" d="M475 172 C512 172 508 85 543 85" class="edge"/>
+    <path id="e-api" d="M475 185 H543" class="edge"/>
+    <path id="e-admin" d="M475 198 C512 198 508 285 543 285" class="edge"/>
+    <g id="svcs"></g>
+  </svg>
+  </div>
+  <ol class="steps">
+    <li>DNS resolves <code>shop.example.com</code> to the load balancer's IP</li>
+    <li>The load balancer passes the request to an Ingress Controller Pod</li>
+    <li>The Controller decrypts HTTPS (TLS termination) and reads the <code>Host</code> header and the path</li>
+    <li>It compares them with the Ingress rules and picks the Service to send the request to</li>
+    <li>The request is forwarded to a Pod behind that Service. Many Controllers read the Service's endpoints (the list of Pod IPs) and send requests straight to the Pods</li>
+  </ol>
+
+  <div class="card sim">
+    <div>
+      <div class="label">Try changing the request URL</div>
+      <div class="urlbar">
+        <span>https://</span>
+        <select id="host" aria-label="Host">
+          <option>shop.example.com</option>
+          <option>admin.example.com</option>
+          <option>blog.example.com</option>
+        </select>
+        <input id="path" value="/api/users" aria-label="Path" spellcheck="false" autocomplete="off">
+      </div>
+      <div class="chips" id="chips"></div>
+    </div>
+    <div>
+      <div class="label">Destination</div>
+      <div id="result"></div>
+    </div>
+    <ol class="why" id="why"></ol>
+  </div>
+
+  <div class="ruletbl">
+    <div class="label">Rules registered in this Ingress (example domains)</div>
+    <div class="scroll">
+      <table class="stack">
+        <thead><tr><th>host</th><th>pathType</th><th>path</th><th>backend</th><th>For this request</th></tr></thead>
+        <tbody id="rules"></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2 id="service-types">Service types stack on each other, and Ingress sits in front</h2>
+  <p>ClusterIP, NodePort, LoadBalancer, and Ingress are not four options you pick one from. The first three are Service types, where each outer type includes the inner ones. Ingress is not a Service type but an HTTP router you put in front of Services.</p>
+  <div class="nest" role="img" aria-label="Diagram with Ingress in front, LoadBalancer containing NodePort, and NodePort containing ClusterIP">
+    <div class="box ing">
+      <div class="bt">Ingress <span class="tag">Not a Service type</span></div>
+      <div class="bs">Splits HTTP(S) by host and path and sends it to the ClusterIP Services behind it. The Controller itself is exposed through one LoadBalancer Service.</div>
+    </div>
+    <div class="box lb">
+      <div class="bt">LoadBalancer</div>
+      <div class="bs">Traffic comes in through the external LB's IP. Creating one also creates the two below by default.</div>
+      <div class="box np">
+        <div class="bt">NodePort</div>
+        <div class="bs">Traffic comes in through a port in the 30000–32767 range on every node.</div>
+        <div class="box cip">
+          <div class="bt">ClusterIP</div>
+          <div class="bs">A stable IP usable only inside the cluster. This is the default.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p style="margin-top:1.25rem">So there is only one question to ask: <b>who calls it, and over which protocol?</b> If only clients inside the cluster call it, use ClusterIP. If it is called from outside over HTTP(S), use Ingress. If it is called from outside over TCP/UDP, use LoadBalancer. NodePort takes the place of LoadBalancer in environments without an LB. The typical web service below contains all four cases.</p>
+
+  <div class="sub">
+    <h3 id="web-service-example">Seen in a typical web service</h3>
+    <p class="small muted" style="margin:0">Pick a case to highlight its path in the diagram. Switch to on-premises and NodePort takes the place of LoadBalancer.</p>
+    <div class="seg" role="group" aria-label="Environment"><button type="button" id="envCloud" class="pill on" aria-pressed="true">Cloud</button><button type="button" id="envPrem" class="pill" aria-pressed="false">On-premises (no LB)</button></div>
+    <div class="card diagbox scroll" style="margin-top:12px">
+    <svg class="diag" id="ucSvg" viewBox="0 0 820 400" role="img" aria-label="Service type used by each component of a typical web service, and the request paths">
+      <rect x="300" y="10" width="510" height="380" rx="12" class="cluster"/>
+      <text x="316" y="32" class="t3" style="font-weight:700">Kubernetes cluster</text>
+      <rect id="u-br" x="10" y="70" width="120" height="56" rx="8" class="node"/>
+      <text x="70" y="93" class="t1" text-anchor="middle">Browser</text>
+      <text x="70" y="112" class="t2" text-anchor="middle">HTTPS</text>
+      <rect id="u-iot" x="10" y="290" width="120" height="56" rx="8" class="node"/>
+      <text x="70" y="313" class="t1" text-anchor="middle">IoT device</text>
+      <text x="70" y="332" class="t2" text-anchor="middle">MQTT · TCP 1883</text>
+      <path id="u-e-br" d="M130 98 H158" class="edge"/>
+      <rect id="u-e1" x="160" y="70" width="120" height="56" rx="8" class="node"/>
+      <text id="u-e1a" x="220" y="93" class="t1" text-anchor="middle">External LB #1</text>
+      <text id="u-e1b" x="220" y="112" class="t2" text-anchor="middle">1 IP</text>
+      <path id="u-e-e1" d="M280 98 H318" class="edge"/>
+      <path id="u-e-iot" d="M130 318 H158" class="edge"/>
+      <rect id="u-e2" x="160" y="290" width="120" height="56" rx="8" class="node"/>
+      <text id="u-e2a" x="220" y="313" class="t1" text-anchor="middle">External LB #2</text>
+      <text id="u-e2b" x="220" y="332" class="t2" text-anchor="middle">1 IP</text>
+      <path id="u-e-e2" d="M280 318 H318" class="edge"/>
+      <rect id="u-ctrl" x="320" y="64" width="150" height="68" rx="8" class="node"/>
+      <text x="395" y="90" class="t1" text-anchor="middle">Ingress Controller</text>
+      <text id="u-ctag" x="395" y="112" class="tagt" text-anchor="middle">Service: LoadBalancer</text>
+      <rect id="u-mq" x="320" y="284" width="150" height="68" rx="8" class="node"/>
+      <text x="395" y="310" class="t1" text-anchor="middle">MQTT broker</text>
+      <text id="u-mtag" x="395" y="332" class="tagt" text-anchor="middle">Service: LoadBalancer</text>
+      <path id="u-e-web" d="M470 86 C490 86 488 66 508 66" class="edge"/>
+      <path id="u-e-api" d="M470 112 C492 112 486 146 508 146" class="edge"/>
+      <text x="487" y="62" class="elab" text-anchor="middle">/</text>
+      <text x="470" y="156" class="elab">/api</text>
+      <rect id="u-web" x="510" y="40" width="130" height="52" rx="8" class="node"/>
+      <text x="575" y="62" class="t1" text-anchor="middle">web</text>
+      <text x="575" y="80" class="tagt" text-anchor="middle">ClusterIP</text>
+      <rect id="u-api" x="510" y="120" width="130" height="52" rx="8" class="node"/>
+      <text x="575" y="142" class="t1" text-anchor="middle">api</text>
+      <text x="575" y="160" class="tagt" text-anchor="middle">ClusterIP</text>
+      <path id="u-e-pg" d="M640 146 H668" class="edge"/>
+      <path id="u-e-rd" d="M640 160 C656 160 652 226 668 226" class="edge"/>
+      <rect id="u-pg" x="670" y="120" width="130" height="52" rx="8" class="node"/>
+      <text x="735" y="142" class="t1" text-anchor="middle">postgres</text>
+      <text x="735" y="160" class="tagt" text-anchor="middle">ClusterIP</text>
+      <rect id="u-rd" x="670" y="200" width="130" height="52" rx="8" class="node"/>
+      <text x="735" y="222" class="t1" text-anchor="middle">redis</text>
+      <text x="735" y="240" class="tagt" text-anchor="middle">ClusterIP</text>
+      <text id="u-s1" x="520" y="306" class="stat">2 external entry points</text>
+      <text id="u-s2" x="520" y="330" class="t2">Of 6 Services, only the Ingress Controller</text>
+      <text id="u-s3" x="520" y="348" class="t2">and the MQTT broker are exposed</text>
+    </svg>
+    </div>
+    <p id="ucCap" class="uc-cap"></p>
+    <div class="ucs" id="ucs">
+      <button type="button" class="uc" data-k="cip"><span class="a">ClusterIP</span><span class="q">Only other Pods in the cluster call it</span><span class="eg">DBs, Redis, internal APIs. Most Services fall into this group.</span></button>
+      <button type="button" class="uc" data-k="ing"><span class="a">Ingress + ClusterIP behind it</span><span class="q">Called from outside over HTTP(S)</span><span class="eg">Traffic you can split by domain and path, such as web pages and REST APIs.</span></button>
+      <button type="button" class="uc" data-k="lb"><span class="a">LoadBalancer</span><span class="q">Called from outside over non-HTTP TCP/UDP</span><span class="eg">MQTT (1883), direct DB access, UDP game servers. The Ingress spec cannot handle these.</span></button>
+      <button type="button" class="uc" data-k="np"><span class="a">NodePort</span><span class="q">There is no LB, or external equipment has to point at a node port</span><span class="eg">Local testing, integration with on-premises L4 appliances. You rarely choose it directly.</span></button>
+    </div>
+  </div>
+  <div class="note">For a LoadBalancer Service to get an external IP, you need a cloud environment or an implementation such as MetalLB. On-premises or in a local cluster such as kind, with neither of these, <code>EXTERNAL-IP</code> stays stuck at <code>&lt;pending&gt;</code>, and you use NodePort instead.</div>
+
+  <div class="sub">
+    <h3 id="lb-direct">Can I connect a load balancer straight to a Service without Ingress?</h3>
+    <p>Yes. That is exactly what a <code>type: LoadBalancer</code> Service does. You don't always need Ingress, and Kubernetes doesn't install an Ingress Controller by default either. Plenty of clusters run without Ingress.</p>
+<pre class="code"><code><span class="k">apiVersion</span>: v1
+<span class="k">kind</span>: Service
+<span class="k">metadata</span>:
+  <span class="k">name</span>: web
+<span class="k">spec</span>:
+  <span class="k">type</span>: LoadBalancer   <span class="c"># creates an external LB just for this Service</span>
+  <span class="k">selector</span>:
+    <span class="k">app</span>: web
+  <span class="k">ports</span>:
+  - <span class="k">port</span>: 80
+    <span class="k">targetPort</span>: 8080</code></pre>
+    <div class="flows">
+      <div>
+        <div class="fl">Direct LB</div>
+        <div class="hops"><span class="hop">Client</span><span class="ar">→</span><span class="hop">External LB</span><span class="ar">→</span><span class="hop key">web Service</span><span class="ar">→</span><span class="hop">Pod</span></div>
+      </div>
+      <div>
+        <div class="fl">With Ingress</div>
+        <div class="hops"><span class="hop">Client</span><span class="ar">→</span><span class="hop">External LB</span><span class="ar">→</span><span class="hop key">Ingress Controller</span><span class="ar">→</span><span class="hop">web · api Services</span><span class="ar">→</span><span class="hop">Pod</span></div>
+      </div>
+      <p class="small muted" style="margin:0">The load balancer in the diagram at the top is also just one <code>type: LoadBalancer</code> Service, pointing at the Ingress Controller. The structure is the same. The only difference is whether the LB points at your app or at the Controller. The MQTT broker in the diagram above is the case where the LB connects directly, without Ingress.</p>
+    </div>
+    <div class="grid2" style="margin-top:22px">
+      <div class="col">
+        <h3>When a direct LB is enough</h3>
+        <ul class="plain">
+          <li>You only have 1–2 Services to expose, with one app per domain</li>
+          <li>The traffic is TCP/UDP rather than HTTP (MQTT, DBs, game servers). Ingress isn't even an option here</li>
+          <li>You don't want to run one more component, the Controller</li>
+        </ul>
+      </div>
+      <div class="col">
+        <h3>When you start to need Ingress</h3>
+        <ul class="plain">
+          <li><b>You have several HTTP Services to expose.</b> With direct LBs, every Service gets its own LB and IP, so cost and DNS management grow</li>
+          <li><b>You need to split one domain by path.</b> A direct LB works at L4 and can't see the path</li>
+          <li><b>You want to manage HTTPS certificates in one place.</b> With direct LBs, each app has to handle TLS, or you have to turn on the cloud LB's TLS feature for every Service</li>
+          <li><b>You need HTTP features.</b> HTTP→HTTPS redirects, URL rewrites, canary releases</li>
+        </ul>
+      </div>
+    </div>
+    <div class="note">If you have several HTTP Services or need HTTP features, use Ingress (or Gateway API). Otherwise, connecting directly with LoadBalancer is fine. A Service used only inside the cluster needs neither, and ClusterIP is enough.</div>
+  </div>
+</section>
+
+<section>
+  <h2 id="resource-controller">The resource holds the rules, and the Controller does the work</h2>
+  <div class="grid2">
+    <div class="col">
+      <div class="kicker">The rule sheet</div>
+      <h3>Ingress resource</h3>
+      <ul class="plain">
+        <li>YAML written with <code>kind: Ingress</code></li>
+        <li>It only says "which host and path go to which Service"</li>
+        <li>It is just stored in the API server and doesn't receive traffic itself</li>
+      </ul>
+    </div>
+    <div class="col">
+      <div class="kicker">The one doing the work</div>
+      <h3>Ingress Controller</h3>
+      <ul class="plain">
+        <li>A Pod that watches Ingress resources and turns them into its own proxy configuration</li>
+        <li>It isn't part of a default Kubernetes install, so you install it separately</li>
+        <li>You can run several side by side and tell them apart with <code>IngressClass</code></li>
+      </ul>
+    </div>
+  </div>
+  <div class="note warn">If you create an Ingress without a Controller, nothing happens. If <b>ADDRESS</b> in <code>kubectl get ingress</code> stays empty, first check that the Controller is running and that <code>ingressClassName</code> is correct.</div>
+</section>
+
+<section>
+  <h2 id="yaml">One YAML file holds the entry point, certificate, and path rules</h2>
+  <p class="muted small">Here are the same rules as in the diagram at the top, written as YAML.</p>
+<pre class="code"><code><span class="k">apiVersion</span>: networking.k8s.io/v1
+<span class="k">kind</span>: Ingress
+<span class="k">metadata</span>:
+  <span class="k">name</span>: shop-ingress
+<span class="k">spec</span>:
+  <span class="k">ingressClassName</span>: nginx   <span class="c"># ①</span>
+  <span class="k">tls</span>:                       <span class="c"># ②</span>
+  - <span class="k">hosts</span>: [shop.example.com]
+    <span class="k">secretName</span>: shop-tls
+  <span class="k">rules</span>:
+  - <span class="k">host</span>: shop.example.com   <span class="c"># ③</span>
+    <span class="k">http</span>:
+      <span class="k">paths</span>:
+      - <span class="k">path</span>: /api           <span class="c"># ④</span>
+        <span class="k">pathType</span>: Prefix
+        <span class="k">backend</span>:
+          <span class="k">service</span>:          <span class="c"># ⑤</span>
+            <span class="k">name</span>: api-svc
+            <span class="k">port</span>: { <span class="k">number</span>: 8080 }
+      - <span class="k">path</span>: /
+        <span class="k">pathType</span>: Prefix
+        <span class="k">backend</span>:
+          <span class="k">service</span>:
+            <span class="k">name</span>: web-svc
+            <span class="k">port</span>: { <span class="k">number</span>: 80 }
+  - <span class="k">host</span>: admin.example.com
+    <span class="k">http</span>:
+      <span class="k">paths</span>:
+      - <span class="k">path</span>: /
+        <span class="k">pathType</span>: Prefix
+        <span class="k">backend</span>:
+          <span class="k">service</span>:
+            <span class="k">name</span>: admin-svc
+            <span class="k">port</span>: { <span class="k">number</span>: 80 }</code></pre>
+  <ul class="callouts">
+    <li><span class="n">①</span><span><b>ingressClassName</b>: the Controller that handles these rules. Look up the name with <code>kubectl get ingressclass</code>. You can omit it if the cluster has a default class</span></li>
+    <li><span class="n">②</span><span><b>tls</b>: accept HTTPS for this host. The certificate and key live in a TLS Secret (<code>tls.crt</code>, <code>tls.key</code>) in the same namespace. The Controller terminates TLS here and usually sends plain HTTP inward</span></li>
+    <li><span class="n">③</span><span><b>host</b>: host-based routing. It is compared with the request's <code>Host</code> header. If omitted, the rule applies to every host</span></li>
+    <li><span class="n">④</span><span><b>path + pathType</b>: path-based routing. <code>pathType</code> is required as of <code>networking.k8s.io/v1</code></span></li>
+    <li><span class="n">⑤</span><span><b>backend.service</b>: the name and port of the target Service. It must be in the same namespace as the Ingress</span></li>
+  </ul>
+</section>
+
+<section>
+  <h2 id="pathtype">Prefix compares '/'-separated segments, and the longest path wins</h2>
+  <div class="ptypes">
+    <div class="col">
+      <h3>Exact</h3>
+      <p>Must be identical down to the last character.</p>
+      <div class="ex"><span class="muted">Rule /foo</span><span class="y">/foo</span><span class="x">/foo/</span><span class="x">/foo/bar</span></div>
+    </div>
+    <div class="col">
+      <h3>Prefix</h3>
+      <p>Matches when the leading segments, split on <code>/</code>, are the same. It does not compare character by character.</p>
+      <div class="ex"><span class="muted">Rule /foo</span><span class="y">/foo</span><span class="y">/foo/</span><span class="y">/foo/bar</span><span class="x">/foobar</span></div>
+    </div>
+    <div class="col">
+      <h3>ImplementationSpecific</h3>
+      <p>Leaves the interpretation to the Controller (IngressClass). Behavior can change when you switch Controllers, so it is less portable.</p>
+    </div>
+  </div>
+  <div class="sub">
+    <h3 id="precedence">When several rules match at once</h3>
+    <ol class="prio">
+      <li>The <b>longest path</b> wins. For a request to <code>/api/users</code>, <code>/</code> loses to <code>/api</code></li>
+      <li>If the lengths are equal, <b>Exact comes before Prefix</b></li>
+      <li>If no rule matches, the request goes to <code>defaultBackend</code>. If there isn't one, the Controller's default response (usually 404) is returned</li>
+      <li>Path matching is <b>case-sensitive</b>. <code>/API</code> and <code>/api</code> are different</li>
+    </ol>
+  </div>
+</section>
+
+<section>
+  <h2 id="gateway-api">The Ingress API is frozen, and Gateway API comes next</h2>
+  <div class="grid2">
+    <div class="col">
+      <h3>Limitations</h3>
+      <ul class="plain">
+        <li><b>HTTP(S) only.</b> The standard spec has no TCP or UDP routing</li>
+        <li><b>Few standard fields.</b> URL rewrites, header conditions, weighted splits (canary), and timeouts are written as annotations that differ by Controller. Switch Controllers and you have to rewrite them</li>
+        <li><b>Roles get mixed.</b> Settings owned by the infrastructure team (entry point, certificates) and by the app team (path rules) end up in one resource</li>
+      </ul>
+    </div>
+    <div class="col">
+      <h3>Current status</h3>
+      <ul class="plain">
+        <li>The official Kubernetes docs mark the Ingress API as <b>frozen</b> and recommend Gateway API. It is a GA API with no plans for removal, but it will not change any further</li>
+        <li>The retirement of the community <code>ingress-nginx</code> controller was announced in November 2025, and there have been no releases or security patches since March 2026. It is a different project from NGINX Ingress Controller, which is made by F5</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="sub">
+    <h3 id="ingress-vs-gateway">How Ingress and Gateway API differ</h3>
+    <p class="small">Ingress puts the entry point settings and the routing rules in a single resource. Gateway API splits the two into resources by role, and turns features that Ingress handled through annotations into standard fields.</p>
+    <div class="scroll">
+      <table class="stack cmp">
+        <thead><tr><th>Item</th><th>Ingress</th><th>Gateway API</th></tr></thead>
+        <tbody>
+          <tr><td>Resources</td><td data-l="Ingress">A single <code>Ingress</code> (+ <code>IngressClass</code>)</td><td data-l="Gateway API">Split into <code>GatewayClass</code> · <code>Gateway</code> · <code>HTTPRoute</code> and others</td></tr>
+          <tr><td>Ownership</td><td data-l="Ingress">Entry point, certificates, and path rules mixed in one file</td><td data-l="Gateway API">Infrastructure providers own <code>GatewayClass</code>, cluster operators own <code>Gateway</code>, app developers own <code>HTTPRoute</code></td></tr>
+          <tr><td>Protocols</td><td data-l="Ingress">HTTP(S) only</td><td data-l="Gateway API">HTTP and gRPC (<code>GRPCRoute</code>) are standard. TCP and UDP Routes are too, since v1.6</td></tr>
+          <tr><td>Match on</td><td data-l="Ingress">host, path</td><td data-l="Gateway API">host, path, <b>header, query param, method</b></td></tr>
+          <tr><td>Traffic splitting</td><td data-l="Ingress">No standard. Annotations per Controller</td><td data-l="Gateway API"><code>weight</code> in <code>backendRefs</code></td></tr>
+          <tr><td>Headers · redirects · rewrites</td><td data-l="Ingress">Annotations that differ by Controller</td><td data-l="Gateway API">Standard <code>filters</code> field in HTTPRoute</td></tr>
+          <tr><td>Namespaces</td><td data-l="Ingress">Ingress and Service must be in the same namespace</td><td data-l="Gateway API">Routes in several namespaces share one Gateway. Referencing a Service in another namespace requires permission through a <code>ReferenceGrant</code></td></tr>
+          <tr><td>Installation</td><td data-l="Ingress">Built into Kubernetes</td><td data-l="Gateway API">CRDs are installed separately. Implementations often install them for you</td></tr>
+          <tr><td>Status</td><td data-l="Ingress">Frozen, no new features</td><td data-l="Gateway API">Under active development (docs are at v1.7)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="note">The difference you notice most is that <b>the annotations go away</b>. To send "only 10% to the new version" with Ingress, you had to look up each Controller's annotations, and rewrite all of them if you switched Controllers. With Gateway API, the same YAML works even when the implementation changes (Envoy Gateway, Istio, Cilium, Traefik, and so on). Each feature has a defined support level, such as Core or Extended, so you can also check how much an implementation supports.</div>
+  </div>
+
+  <div class="sub">
+    <h3 id="gateway-yaml">The same routing in Gateway API splits into two files</h3>
+    <p class="small muted">This example ports the <code>shop.example.com/api</code> rule from the YAML above and adds a canary (90:10). In the building analogy, the management office runs the front entrance (<code>Gateway</code>), and each tenant puts up its own directory board (<code>HTTPRoute</code>) within the limits the office allows.</p>
+    <div class="codehead">① Cluster operator: entry point and certificate</div>
+<pre class="code"><code><span class="k">apiVersion</span>: gateway.networking.k8s.io/v1
+<span class="k">kind</span>: Gateway
+<span class="k">metadata</span>:
+  <span class="k">name</span>: shop-gw
+  <span class="k">namespace</span>: infra
+<span class="k">spec</span>:
+  <span class="k">gatewayClassName</span>: example  <span class="c"># the implementation's class</span>
+  <span class="k">listeners</span>:
+  - <span class="k">name</span>: https
+    <span class="k">protocol</span>: HTTPS
+    <span class="k">port</span>: 443
+    <span class="k">hostname</span>: shop.example.com
+    <span class="k">tls</span>:
+      <span class="k">certificateRefs</span>:
+      - <span class="k">name</span>: shop-tls
+    <span class="k">allowedRoutes</span>:
+      <span class="k">namespaces</span>:
+        <span class="k">from</span>: All  <span class="c"># which Routes may attach</span></code></pre>
+    <div class="codehead" style="margin-top:18px">② App developer: path rules (in their own namespace)</div>
+<pre class="code"><code><span class="k">apiVersion</span>: gateway.networking.k8s.io/v1
+<span class="k">kind</span>: HTTPRoute
+<span class="k">metadata</span>:
+  <span class="k">name</span>: shop-api
+  <span class="k">namespace</span>: shop
+<span class="k">spec</span>:
+  <span class="k">parentRefs</span>:          <span class="c"># which Gateway to attach to</span>
+  - <span class="k">name</span>: shop-gw
+    <span class="k">namespace</span>: infra
+  <span class="k">hostnames</span>: [shop.example.com]
+  <span class="k">rules</span>:
+  - <span class="k">matches</span>:
+    - <span class="k">path</span>:
+        <span class="k">type</span>: PathPrefix   <span class="c"># Prefix in Ingress</span>
+        <span class="k">value</span>: /api
+    <span class="k">backendRefs</span>:
+    - <span class="k">name</span>: api-v1
+      <span class="k">port</span>: 8080
+      <span class="k">weight</span>: 90         <span class="c"># canary 90:10</span>
+    - <span class="k">name</span>: api-v2
+      <span class="k">port</span>: 8080
+      <span class="k">weight</span>: 10</code></pre>
+  </div>
+
+  <div class="sub">
+    <h3 id="which-one">So which one should you use, and when?</h3>
+    <div class="dec">
+      <div class="row"><div class="q">You are starting fresh, need canary or header routing, or have several teams sharing one entry point</div><div><div class="a">Gateway API</div><div class="eg">You use standard fields, with no annotations.</div></div></div>
+      <div class="row"><div class="q">Your existing Ingress works well with simple host and path routing</div><div><div class="a">Keep Ingress for now</div><div class="eg">The Ingress API is GA, and there are no plans to remove it.</div></div></div>
+      <div class="row"><div class="q">You are using <code>ingress-nginx</code></div><div><div class="a">Consider moving to Gateway API</div><div class="eg">Support has ended. Gateway API has no Ingress kind, so a one-time conversion is needed, and the <code>ingress2gateway</code> tool can convert your existing Ingress resources.</div></div></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2 id="commands">Commands for checking things</h2>
+<pre class="code"><code>kubectl get ingressclass               <span class="c"># installed Controllers (classes)</span>
+kubectl get ingress -A                 <span class="c"># HOSTS · ADDRESS</span>
+kubectl describe ingress shop-ingress  <span class="c"># Rules · Backends · Events</span>
+
+<span class="c"># Test without DNS: set the Host header yourself</span>
+curl -H "Host: shop.example.com" http://&lt;ADDRESS&gt;/api/users</code></pre>
+</section>
+
+<section class="summary">
+  <h2 id="summary">Summary</h2>
+  <div class="hi">
+    <ul>
+      <li><b>Ingress</b> is a set of <b>L7 routing rules</b> that splits external HTTP(S) requests by host and path and sends them to Services</li>
+      <li>The rules (the resource) do nothing on their own. Traffic flows only when there is a <b>Controller</b></li>
+      <li>Prefix matches paths by segment, and the longest path wins. If you are starting fresh, consider <b>Gateway API</b> as well</li>
+    </ul>
+  </div>
+</section>
+
+<section class="refs">
+  <h2 id="refs">References</h2>
+  <ul>
+    <li><a href="https://kubernetes.io/docs/concepts/services-networking/ingress/">Kubernetes docs: Ingress</a></li>
+    <li><a href="https://kubernetes.io/docs/concepts/services-networking/ingress-controllers/">Kubernetes docs: Ingress Controllers</a></li>
+    <li><a href="https://kubernetes.io/docs/concepts/services-networking/service/">Kubernetes docs: Service</a></li>
+    <li><a href="https://kubernetes.io/blog/2025/11/11/ingress-nginx-retirement/">Ingress NGINX Retirement: What You Need to Know (Kubernetes blog, 2025-11-11)</a></li>
+    <li><a href="https://gateway-api.sigs.k8s.io/">Kubernetes Gateway API</a></li>
+    <li><a href="https://github.com/kubernetes-sigs/ingress2gateway">kubernetes-sigs/ingress2gateway</a></li>
+    <li><a href="/ingress-nginx-지원-종료-이후-gateway-api로의-마이그레이션-전략/">Migration Strategy to Gateway API After Ingress NGINX End of Support</a> (this blog)</li>
+  </ul>
+</section>
+
+<script>
+{
+  const RULES=[
+    {host:'shop.example.com',type:'Prefix',path:'/api',svc:'api-svc',port:8080,key:'api'},
+    {host:'shop.example.com',type:'Prefix',path:'/',svc:'web-svc',port:80,key:'web'},
+    {host:'admin.example.com',type:'Prefix',path:'/',svc:'admin-svc',port:80,key:'admin'}
+  ];
+  const SVCS=[{key:'web',y:60,label:'shop.example.com /'},{key:'api',y:160,label:'shop.example.com /api'},{key:'admin',y:260,label:'admin.example.com /'}];
+  const PRESETS=[
+    ['shop.example.com','/',''],['shop.example.com','/products/42',''],['shop.example.com','/api/users',''],
+    ['shop.example.com','/apis','trap'],['shop.example.com','/API/users','trap'],
+    ['admin.example.com','/dashboard',''],['blog.example.com','/','no rule']
+  ];
+  const $=s=>document.querySelector(s);
+  const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const seg=p=>p.split('/').filter(Boolean);
+  const norm=p=>{p=(p||'').trim().replace(/[?#].*$/,'');return p.charAt(0)==='/'?p:'/'+p;};
+
+  $('#svcs').innerHTML=SVCS.map(s=>{
+    const c=s.y+25,name=RULES.find(r=>r.key===s.key).svc;
+    return `<rect id="n-${s.key}" x="545" y="${s.y}" width="140" height="50" rx="8" class="node"/>
+      <text x="615" y="${s.y+21}" class="t1" text-anchor="middle">${name}</text>
+      <text x="615" y="${s.y+39}" class="t3" text-anchor="middle">${s.label}</text>
+      <path d="M685 ${c} H703" class="edge"/>
+      <rect id="p-${s.key}" x="705" y="${c-20}" width="98" height="40" rx="6" class="podgrp"/>
+      <rect x="712" y="${c-12}" width="40" height="24" rx="4" class="pod"/><text x="732" y="${c+4}" class="t3" text-anchor="middle">Pod</text>
+      <rect x="757" y="${c-12}" width="40" height="24" rx="4" class="pod"/><text x="777" y="${c+4}" class="t3" text-anchor="middle">Pod</text>`;
+  }).join('');
+
+  const match=(r,p)=>{
+    if(r.type==='Exact')return r.path===p;
+    const a=seg(r.path),b=seg(p);
+    return a.length<=b.length&&a.every((x,i)=>x===b[i]);
+  };
+  const whyNot=(r,p)=>{
+    if(r.type==='Exact')return 'not an exact match';
+    const a=seg(r.path),b=seg(p);
+    for(let i=0;i<a.length;i++){
+      if(i>=b.length)return 'the request path is shorter than the rule';
+      if(a[i]!==b[i]){
+        if(a[i].toLowerCase()===b[i].toLowerCase())return `<code>${esc(b[i])}</code> ≠ <code>${esc(a[i])}</code>, matching is case-sensitive`;
+        if(b[i].startsWith(a[i]))return `the text starts with <code>${esc(a[i])}</code>, but the segment is <code>${esc(b[i])}</code>, so it is different`;
+        return `segment <code>${esc(b[i])}</code> ≠ <code>${esc(a[i])}</code>`;
+      }
+    }
+    return '';
+  };
+
+  const chips=$('#chips');
+  chips.innerHTML=PRESETS.map((p,i)=>`<button type="button" class="chip" data-i="${i}" title="https://${p[0]}${esc(p[1])}">${p[0].split('.')[0]}${esc(p[1])}${p[2]?`<i>${p[2]}</i>`:''}</button>`).join('');
+  chips.addEventListener('click',e=>{
+    const b=e.target.closest('.chip');if(!b)return;
+    const p=PRESETS[+b.dataset.i];$('#host').value=p[0];$('#path').value=p[1];run();
+  });
+  const setOn=(id,on)=>{const el=document.getElementById(id);if(el)el.classList.toggle('on',on);};
+
+  function run(){
+    const host=$('#host').value,path=norm($('#path').value);
+    const rows=RULES.map(r=>({r,same:r.host===host,ok:r.host===host&&match(r,path)}));
+    const cands=rows.filter(x=>x.ok).sort((x,y)=>(y.r.path.length-x.r.path.length)||(x.r.type===y.r.type?0:x.r.type==='Exact'?-1:1));
+    const win=cands[0]||null;
+
+    $('#result').innerHTML=win
+      ?`<div class="big ok">→ ${win.r.svc}:${win.r.port}</div><div class="muted small">Forwarded to a Pod behind ${win.r.svc}</div>`
+      :`<div class="big err">→ 404</div><div class="muted small">No matching rule</div>`;
+
+    const hostRows=rows.filter(x=>x.same),steps=[];
+    if(!hostRows.length){
+      steps.push(`<b>Check the host</b>: no rule covers <code>${esc(host)}</code>.`);
+      steps.push('<b>Result</b>: there is no <code>defaultBackend</code> either, so the Controller returns its default response (usually 404).');
+    }else{
+      steps.push(`<b>Check the host</b>: candidate rules for <code>${esc(host)}</code>: ${hostRows.length}.`);
+      const parts=seg(path);
+      const li=hostRows.map(x=>{
+        const head=`<code>${x.r.path}</code> (${x.r.type}) → `;
+        return x.ok
+          ?`<li>${head}<span class="ok">match</span>${x.r.path==='/'?', <code>/</code> is a prefix of every path':''}</li>`
+          :`<li>${head}<span class="no">no match</span>, ${whyNot(x.r,path)}</li>`;
+      }).join('');
+      steps.push(`<b>Compare the path</b>: splitting <code>${esc(path)}</code> on <code>/</code> gives [${parts.length?parts.map(esc).join(', '):'empty list'}]<ul>${li}</ul>`);
+      steps.push(win
+        ?(cands.length>1?`<b>Precedence</b>: of the ${cands.length} matches, the longest one, <code>${win.r.path}</code>, wins.`:'<b>Selection</b>: only one rule matches, so it is used as is.')
+        :'<b>Result</b>: no path matches, so the default response (usually 404) is returned.');
+    }
+    $('#why').innerHTML=steps.map(s=>`<li>${s}</li>`).join('');
+
+    $('#rules').innerHTML=rows.map(x=>{
+      let st,cls='';
+      if(!x.same){st='different host';cls='dim';}
+      else if(x===win){st='<span class="ok">✓ selected</span>';cls='pick';}
+      else if(x.ok){st='matched, but shorter';}
+      else{st='<span class="no">✗ path mismatch</span>';}
+      return `<tr class="${cls}"><td class="mono" data-l="host">${x.r.host}</td><td class="mono" data-l="pathType">${x.r.type}</td><td class="mono" data-l="path">${x.r.path}</td><td class="mono" data-l="backend">${x.r.svc}:${x.r.port}</td><td data-l="Result">${st}</td></tr>`;
+    }).join('');
+
+    ['e-cl','e-lc','n-client','n-lb','n-ctrl'].forEach(id=>setOn(id,true));
+    SVCS.forEach(s=>{const on=!!win&&win.r.key===s.key;['e-','n-','p-'].forEach(p=>setOn(p+s.key,on));});
+    $('#n404').classList.toggle('show',!win);
+    let url='https://'+host+path;
+    if(url.length>40)url=url.slice(0,39)+'…';
+    $('#reqUrl').textContent=url;
+    document.querySelectorAll('.chip').forEach(c=>{const p=PRESETS[+c.dataset.i];c.classList.toggle('active',p[0]===host&&p[1]===path);});
+  }
+  $('#host').addEventListener('change',run);
+  $('#path').addEventListener('input',run);
+  run();
+}
+</script>
+<script>
+{
+  const UC={
+    cip:{env:null,on:['u-api','u-pg','u-rd','u-e-pg','u-e-rd'],cap:'Only the api Pods call postgres and redis. There is no need to expose them, so they are ClusterIP. The Services for web and api are ClusterIP too, and the Ingress Controller receives requests from outside and passes them on.'},
+    ing:{env:null,on:['u-br','u-e1','u-ctrl','u-web','u-api','u-e-br','u-e-e1','u-e-web','u-e-api'],cap:'HTTPS requests from the browser come in through a single entry point, and the Ingress rules send / to web and /api to api. There is no need to expose web and api separately.'},
+    lb:{env:'cloud',on:['u-iot','u-e2','u-mq','u-e-iot','u-e-e2'],cap:'MQTT is not HTTP, so Ingress cannot handle it. The broker gets a LoadBalancer Service and receives traffic directly through External LB #2. The Ingress Controller itself is a LoadBalancer Service too.'},
+    np:{env:'prem',on:['u-e1','u-e2','u-ctrl','u-mq','u-e-e1','u-e-e2'],cap:'On-premises with no LB implementation, you use NodePort instead of LoadBalancer to open ports (30443, 31883) on each node, and point an external L4 appliance at those ports. The rest of the structure stays the same.'}
+  };
+  const ENV={
+    cloud:{e1:['External LB #1','1 IP'],e2:['External LB #2','1 IP'],tag:'Service: LoadBalancer',s:['2 external entry points','Of 6 Services, only the Ingress Controller','and the MQTT broker are exposed']},
+    prem:{e1:['L4 appliance','nodeIP:30443'],e2:['L4 appliance','nodeIP:31883'],tag:'Service: NodePort',s:['2 node ports','Opens a port on each node instead of an LB','30443 → Controller, 31883 → broker']}
+  };
+  let env='cloud',cur='ing';
+  const g=id=>document.getElementById(id);
+  const draw=()=>{
+    const e=ENV[env];
+    g('u-e1a').textContent=e.e1[0];g('u-e1b').textContent=e.e1[1];
+    g('u-e2a').textContent=e.e2[0];g('u-e2b').textContent=e.e2[1];
+    g('u-ctag').textContent=e.tag;g('u-mtag').textContent=e.tag;
+    g('u-s1').textContent=e.s[0];g('u-s2').textContent=e.s[1];g('u-s3').textContent=e.s[2];
+    g('ucSvg').querySelectorAll('.on').forEach(el=>el.classList.remove('on'));
+    UC[cur].on.forEach(id=>g(id).classList.add('on'));
+    g('ucCap').textContent=UC[cur].cap;
+    [['envCloud','cloud'],['envPrem','prem']].forEach(([id,v])=>{g(id).classList.toggle('on',env===v);g(id).setAttribute('aria-pressed',env===v);});
+    document.querySelectorAll('.uc').forEach(b=>{const on=b.dataset.k===cur;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);});
+  };
+  g('ucs').addEventListener('click',ev=>{const b=ev.target.closest('.uc');if(!b)return;cur=b.dataset.k;if(UC[cur].env)env=UC[cur].env;draw();});
+  g('envCloud').addEventListener('click',()=>{env='cloud';if(cur==='np')cur='ing';draw();});
+  g('envPrem').addEventListener('click',()=>{env='prem';if(cur==='lb')cur='np';draw();});
+  draw();
+}
+</script>
+
+</body>
+</html>

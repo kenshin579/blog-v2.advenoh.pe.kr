@@ -597,7 +597,7 @@ ol.prio li{margin:4px 0}
         <tbody>
           <tr><td>리소스</td><td data-l="Ingress"><code>Ingress</code> 하나 (+ <code>IngressClass</code>)</td><td data-l="Gateway API"><code>GatewayClass</code> · <code>Gateway</code> · <code>HTTPRoute</code> 등으로 나뉜다</td></tr>
           <tr><td>관리 주체</td><td data-l="Ingress">입구·인증서와 경로 규칙이 한 파일에 섞인다</td><td data-l="Gateway API">인프라 제공자는 <code>GatewayClass</code>, 클러스터 운영자는 <code>Gateway</code>, 앱 개발자는 <code>HTTPRoute</code></td></tr>
-          <tr><td>프로토콜</td><td data-l="Ingress">HTTP(S)만</td><td data-l="Gateway API">HTTP, gRPC(<code>GRPCRoute</code>)는 표준. TCP·UDP Route는 아직 experimental 채널</td></tr>
+          <tr><td>프로토콜</td><td data-l="Ingress">HTTP(S)만</td><td data-l="Gateway API">HTTP, gRPC(<code>GRPCRoute</code>)는 표준. TCP·UDP Route도 v1.6부터 표준</td></tr>
           <tr><td>매칭 조건</td><td data-l="Ingress">host, path</td><td data-l="Gateway API">host, path, <b>header, query param, method</b></td></tr>
           <tr><td>트래픽 분할</td><td data-l="Ingress">표준 없음. Controller별 annotation</td><td data-l="Gateway API"><code>backendRefs</code>의 <code>weight</code></td></tr>
           <tr><td>헤더 수정 · 리다이렉트 · rewrite</td><td data-l="Ingress">Controller마다 다른 annotation</td><td data-l="Gateway API">HTTPRoute <code>filters</code> 표준 필드</td></tr>
