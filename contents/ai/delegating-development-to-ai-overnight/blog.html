@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI로 개발하는데 시간이 더 없어져서, 자는 동안 일하게 만들었다</title>
+<style>
+/* blog-v2 Bento 테마용 blog.html 뼈대. embed-blog-html 스킬이 복사해서 쓴다.
+   - 블로그 글 본문 칼럼(약 720px)에 iframe 으로 들어간다. 제목·날짜·태그는 블로그 히어로 카드가 보여준다
+   - 블로그 넓게 읽기(목차 접기)에서는 iframe 이 900px 까지 넓어진다. 그림·격자는 고정 px 폭 대신 유동 폭으로 만든다
+   - id 가 붙은 h2/h3 만 블로그 목차에 오른다. 자체 목차 nav 는 두지 않는다
+   - 임베드되면 html[data-framed] 가 붙는다. 배경을 투명하게 둬서 글 배경이 비치게 한다
+   - html/body 에 height:100% 나 vh 단위를 쓰지 않는다 (높이 자동 맞춤이 <html> 박스 높이를 읽는다)
+   - 글꼴은 블로그가 --font-sans / --font-mono 로 넘겨준다. :root 에서 이 두 변수를 직접 정의하지 않는다 */
+
+/* ---------- 테마 토큰 (app/globals.css 의 --bento-* 값과 같다) ---------- */
+:root{
+  color-scheme:light;
+  --bg:#F2EFEA;--card:#FFFFFF;--ink:#0F0F0F;--dim:#6B6B6B;
+  --line:rgb(15 15 15/.10);--line-soft:rgb(15 15 15/.06);
+  --accent:#16A968;--accent-ink:#0B7A48;--accent-soft:#CDEFDD;
+  --butter:#F5E6A8;--rose:#F5D5CB;--sage:#D9E4D4;--lavender:#E0D5F0;
+  --code-bg:#0F0F0F;--code-ink:#E8E6E1;--inline-code:rgb(15 15 15/.06);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme=light]){
+    color-scheme:dark;
+    --bg:#161512;--card:#1F1D1A;--ink:#F4F1EA;--dim:#8C857A;
+    --line:rgb(244 241 234/.12);--line-soft:rgb(244 241 234/.07);
+    --accent:#16A968;--accent-ink:#5BD39A;--accent-soft:#164C31;
+    --butter:#4A4220;--rose:#4A2F2F;--sage:#3A4A3A;--lavender:#3A3050;
+    --code-bg:#0B0B0B;--code-ink:#E8E6E1;--inline-code:rgb(255 255 255/.10);
+  }
+}
+:root[data-theme=dark]{
+  color-scheme:dark;
+  --bg:#161512;--card:#1F1D1A;--ink:#F4F1EA;--dim:#8C857A;
+  --line:rgb(244 241 234/.12);--line-soft:rgb(244 241 234/.07);
+  --accent:#16A968;--accent-ink:#5BD39A;--accent-soft:#164C31;
+  --butter:#4A4220;--rose:#4A2F2F;--sage:#3A4A3A;--lavender:#3A3050;
+  --code-bg:#0B0B0B;--code-ink:#E8E6E1;--inline-code:rgb(255 255 255/.10);
+}
+
+/* ---------- 기본 (블로그 .prose-bento 와 같은 타이포그래피) ---------- */
+*{box-sizing:border-box;min-width:0}
+html{background:var(--bg)}
+html[data-framed]{background:transparent}
+body{
+  margin:0 auto;max-width:760px;padding:32px 16px 48px;
+  color:var(--ink);
+  font:17px/1.75 var(--font-sans,"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif);
+  -webkit-font-smoothing:antialiased;overflow-x:clip;
+}
+[data-framed] body{max-width:none;padding:0}
+
+h2,h3{margin:0;color:var(--ink)}
+h2{font-size:1.875rem;font-weight:900;letter-spacing:-.035em;line-height:1.25;margin:0 0 .75rem;text-wrap:balance}
+h3{font-size:1.125rem;font-weight:800;letter-spacing:-.02em;line-height:1.35;margin-bottom:6px}
+p{margin:0 0 1.25rem}
+b,strong{font-weight:700}
+a{color:var(--accent-ink);text-underline-offset:2px;text-decoration-thickness:1px}
+a:hover{text-decoration-thickness:2px}
+ul,ol{padding-left:1.5rem;margin:0 0 1.25rem}
+li{margin-bottom:.5rem}
+li::marker{color:var(--dim)}
+code{font-family:var(--font-mono,"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace);font-size:.875em;padding:.125em .375em;border-radius:4px;background:var(--inline-code);overflow-wrap:anywhere}
+pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 var(--font-mono,"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace)}
+pre code{padding:0;background:none;font-size:inherit}
+
+section+section{margin-top:3rem}
+.intro{color:var(--dim)}
+
+/* ---------- 자주 쓰는 블록 ---------- */
+/* 흰 카드 (블로그 bento-card) */
+.card{background:var(--card);border-radius:20px;padding:20px}
+/* 요점 상자 */
+.note{padding:14px 16px;background:var(--accent-soft);border-radius:14px;font-size:15px;line-height:1.65}
+/* 주의 상자 */
+.warn{padding:20px 22px;border-radius:20px;background:var(--rose)}
+/* 강조 상자 (블로그 인용구 색) */
+.hi{padding:20px 22px;border-radius:20px;background:var(--butter)}
+/* 코드·명령 블록 (블로그 코드블록과 같은 어두운 카드) */
+.code{padding:16px 18px;border-radius:20px;background:var(--code-bg);color:var(--code-ink)}
+/* 2칸 격자 */
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+/* 알약 버튼 (선택형 토글) */
+.pill{font:inherit;font-size:14px;font-weight:600;min-height:40px;padding:6px 16px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.pill:hover{border-color:var(--ink)}
+.pill[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--card)}
+.pill:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+
+/* 표 (블로그 GFM 표) */
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;margin-top:16px;font-size:15px;line-height:1.6}
+thead{border-bottom:2px solid var(--line)}
+th,td{text-align:left;vertical-align:top;padding:10px 10px 10px 0}
+th{font-weight:700;font-size:13px;color:var(--dim)}
+tbody tr{border-bottom:1px solid var(--line-soft)}
+
+.refs{font-size:14px;color:var(--dim)}
+.refs h2{font-size:1.25rem}
+
+/* ---------- 이 글의 그림 ---------- */
+.fig{margin:1.75rem 0}
+.fig figcaption{margin-top:12px;font-size:14px;line-height:1.6;color:var(--dim)}
+.me{background:var(--butter)}.ai{background:var(--lavender)}.sc{background:var(--sage)}.st{background:var(--bg)}
+.key{display:inline-block;width:12px;height:12px;border-radius:4px;margin:0 5px 0 0;vertical-align:-1px}
+.src{background:var(--card)}
+.gap{margin-left:10px}
+/* 구성 요소 그림: 층 넷과 그 사이의 화살표 */
+.layer{background:var(--card);border-radius:20px;padding:14px 16px 16px}
+.layer h4{margin:0 0 10px;font-size:17px;font-weight:800;line-height:1.35}
+.layer h4 span{font-weight:400;font-size:14px;color:var(--dim);margin-left:6px}
+.boxes{display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));gap:10px}
+.boxes div{border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.45;position:relative}
+.boxes b{display:block;font-size:15px;line-height:1.4}
+.boxes i{display:table;margin-top:7px;padding:2px 7px;border-radius:6px;background:var(--card);font-style:normal;font-size:12px;line-height:1.5;font-family:var(--font-mono,ui-monospace,Menlo,monospace)}
+.chain{gap:22px}
+.chain div+div::before{content:"→";position:absolute;left:-19px;top:50%;transform:translateY(-50%);color:var(--dim);font-size:15px}
+.safe{margin-top:10px;border:1.5px dashed var(--dim);border-radius:12px;padding:8px 12px;font-size:14px;line-height:1.45}
+.links{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:0 16px}
+.links p{margin:0;display:flex;align-items:center;gap:9px;min-height:54px;font-size:14px;line-height:1.35;font-weight:700}
+.links svg{flex:none;width:12px;height:54px;color:var(--dim)}
+.num{flex:none;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:var(--ink);color:var(--card);font-size:13px;font-weight:700;line-height:1}
+.steps{list-style:none;padding:0;margin:0 0 1.25rem}
+.steps li{display:flex;gap:12px;margin:0;padding:7px 0}
+.steps .num{margin-top:4px}
+.work div{padding:14px 16px;font-size:15px}.work b{font-size:16px}
+.work ul{margin:8px 0 0;padding-left:18px}.work li{margin:0;padding:2px 0;font-size:15px;line-height:1.5}
+.work .box{background:var(--card)}
+/* 스킬 목록 */
+.skills{margin:0 0 1.5rem;padding:0;list-style:none}
+.skills li{margin:0;padding:13px 0;border-top:1px solid var(--line-soft);display:grid;grid-template-columns:184px minmax(0,1fr);gap:2px 16px;align-items:baseline}
+.skills li:last-child{border-bottom:1px solid var(--line-soft)}
+.skills b{font-size:14.5px;font-weight:600;font-family:var(--font-mono,ui-monospace,Menlo,monospace)}.skills span{display:block;font-size:14px;color:var(--dim)}
+.skills p{margin:0;font-size:16px;line-height:1.6}
+/* 내 몫과 AI 몫 */
+.share{display:grid;gap:8px}
+.share div{display:grid;grid-template-columns:150px minmax(0,1fr);gap:12px;align-items:center;font-size:15px;line-height:1.35}
+.share p{margin:0;display:flex;height:32px;border-radius:10px;overflow:hidden;font-size:13px;font-weight:700}
+.share p span{display:flex;align-items:center;padding:0 10px;white-space:nowrap;overflow:hidden}
+.share em{font-style:normal}
+.links p:only-child{grid-column:1/-1}
+.axis{color:var(--dim)}.share .axis p{height:auto;justify-content:space-between;font-weight:400}
+.card{background:var(--card);border-radius:16px;padding:16px 18px;margin:0 0 1.25rem;font-size:16px;line-height:1.6}
+.card dl{margin:0;display:grid;grid-template-columns:84px minmax(0,1fr);gap:8px 14px}
+.talk .cap{margin:0 0 10px;font-size:14px;color:var(--dim)}.talk dl{grid-template-columns:52px minmax(0,1fr)}.talk .i,.talk .i+dd{color:var(--accent-ink);font-weight:700}
+.card dt{font-weight:700}.card dd{margin:0}
+table{margin-bottom:1.5rem}
+td:first-child{font-weight:700;width:22%}
+.wide td:first-child{width:36%}
+.labels td:last-child,.labels th{white-space:nowrap}.labels td code{white-space:nowrap}
+.who{display:inline-block;padding:1px 9px;border-radius:999px;font-size:13px;font-weight:700;line-height:1.6;margin-right:4px}
+.three td:first-child{width:24%}.three td:nth-child(2){width:33%;color:var(--dim)}
+/* 앱 화면 */
+.shot a{display:block}
+.shot img{display:block;width:100%;height:auto;border-radius:14px;border:1px solid var(--line)}
+p+h3,ul+h3,.card+h3{margin-top:2.25rem}
+h3{font-size:1.25rem}
+.fix b{color:var(--accent-ink)}
+
+@media (max-width:600px){
+  .boxes{grid-template-columns:minmax(0,1fr);gap:8px}
+  .chain{gap:20px}
+  .chain div+div::before{content:"↓";left:14px;top:-19px;transform:none;line-height:1.2;font-size:14px}
+  .links{padding:0 4px;gap:8px}
+  .skills li{grid-template-columns:minmax(0,1fr)}
+  .skills span{display:inline;margin-left:8px}
+  .share div{grid-template-columns:minmax(0,1fr);gap:3px}
+  .share .axis>span:empty{display:none}
+  .share p span{padding:0 7px}
+  .share .sc em{display:none}
+  .card:not(.talk) dl{grid-template-columns:minmax(0,1fr);gap:0}
+  .card:not(.talk) dd{margin-bottom:8px}
+  /* 라벨 표는 폰에서 라벨·차례를 한 줄에, 뜻을 그 아래에 둔다 */
+  .labels thead{display:none}
+  .labels tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line-soft)}
+  .labels td,.labels td:first-child{display:block;width:auto;padding:0;border:0}
+  .labels td:nth-child(2){grid-column:1/-1;grid-row:2}
+  .labels td:last-child::before{content:"다음 차례 ";font-size:13px;color:var(--dim)}
+  .labels .who{margin:0 0 0 4px}
+  h2{font-size:1.5rem}
+  .grid2{grid-template-columns:minmax(0,1fr)}
+}
+</style>
+</head>
+<body>
+
+<section>
+<p>나는 AI로 개발하면 시간이 남을 줄 알았다. 실제로는 시간이 더 없어졌다. 여러 프로젝트에 AI를 하나씩 띄워 놓고, 이쪽 AI에게 일을 시킨 다음 저쪽 AI의 결과를 확인하러 다녔다. AI가 빨라진 만큼 나는 일을 더 시켰고, 시킨 만큼 더 확인해야 했다. 내가 공부할 시간은 계속 뒤로 밀렸고, 전부터 하고 싶던 새 프로젝트도 시작하지 못했다.</p>
+<p>AI를 기다리는 시간도 애매했다. AI가 작업 하나를 끝내는 데 보통 6분쯤 걸린다. 내가 다른 일을 시작하기에는 짧고, 지켜보기에는 길다. 그래서 내가 자는 동안 AI가 일하는 시스템을 만들었다. 도깨비가 밤사이 일을 해 놓는 것 같아서 이름을 도깨비라고 붙였다.</p>
+<p>이 글은 도깨비가 무엇으로 이루어져 있고 어떻게 움직이는지, 내가 AI에게 일을 맡기려고 무엇을 정했는지 정리한 것이다. 도깨비를 만들면서 나는 AI와 일할 때 위임하는 방식이 꼭 필요하다는 것을 배웠다.</p>
+</section>
+
+<section>
+<h2 id="flow">전체 흐름</h2>
+<p>도깨비는 네 부분으로 되어 있다. 할 일을 정하는 나, 할 일과 결과가 쌓이는 GitHub, 새벽에 AI가 일하는 집의 맥, 그리고 내가 만들어 운영하는 서비스다. 새벽에는 AI가 나에게 물어볼 수 없다. 그래서 AI는 GitHub에 적힌 것만 보고 일한다.</p>
+<figure class="fig">
+<div class="layer"><h4>나<span>고르고, 정하고, 답하는 사람</span></h4>
+<div class="boxes"><div class="me"><b>내가 고른다</b>목요일 저녁, AI에게 맡길 일<i>/k:dokkaebi-plan</i></div><div class="me"><b>내가 정한다</b>주말, 생각이 더 필요한 일<i>/k:dokkaebi-discuss</i></div><div class="me"><b>내가 답한다</b>매일 아침, 밤사이 나온 결과에<i>/k:dokkaebi-brief</i></div></div></div>
+<div class="links"><p><svg viewBox="0 0 12 54" aria-hidden="true"><path d="M6 3v46M1.5 43.5 6 50l4.500-6.500" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="num">1</span>내가 할 일을 맡긴다</p><p><svg viewBox="0 0 12 54" aria-hidden="true"><path d="M6 51V5M1.500 10.500 6 4l4.500 6.500" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="num">5</span>내가 결과를 보고 답한다</p></div>
+<div class="layer"><h4>GitHub<span>할 일과 결과가 모두 남는 곳</span></h4>
+<div class="boxes"><div class="st"><b>할 일 (issue)</b>AI가 무엇을 어디까지 할지<i>auto:ready</i></div><div class="st"><b>결과 (PR)</b>AI가 고친 코드와 확인한 내용<i>auto:pr</i></div><div class="st"><b>실행 기록</b>AI가 언제 무엇을 했는지</div></div>
+<div class="safe"><b>GitHub Actions</b>가 PR이 올라올 때마다 테스트와 코드 리뷰를 돌린다</div></div>
+<div class="links"><p><svg viewBox="0 0 12 54" aria-hidden="true"><path d="M6 3v46M1.5 43.5 6 50l4.500-6.500" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="num">2</span>AI가 할 일을 꺼낸다</p><p><svg viewBox="0 0 12 54" aria-hidden="true"><path d="M6 51V5M1.500 10.500 6 4l4.500 6.500" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="num">3</span>AI가 고친 코드를 올린다</p></div>
+<div class="layer"><h4>집에 있는 맥<span>매일 새벽, AI가 일하는 곳</span></h4>
+<div class="boxes chain" style="--n:4"><div class="sc"><b>Orca</b>새벽에 AI를 깨운다</div><div class="ai"><b>만드는 AI</b>코드를 고친다<i>/k:dokkaebi-run</i></div><div class="ai"><b>확인하는 AI</b>앱을 직접 써 본다<i>/k:dokkaebi-test</i></div><div class="sc"><b>스크립트</b>조건을 따져 머지한다</div></div>
+<div class="safe"><b>안전장치</b>가 AI의 위험한 명령을 실행되기 전에 막는다</div></div>
+<div class="links"><p><svg viewBox="0 0 12 54" aria-hidden="true"><path d="M6 3v46M1.5 43.5 6 50l4.500-6.500" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="num">4</span>스크립트가 통과한 것만 배포한다</p></div>
+<div class="layer"><h4>서비스<span>내가 만들어 운영하는 웹 앱들</span></h4>
+<div class="boxes"><div class="ai"><b>AI가 다시 확인한다</b>배포한 것이 잘 되는지<i>/k:dokkaebi-check</i></div><div class="sc"><b>스크립트가 되돌린다</b>앱이 깨지면 이전 버전으로</div><div class="ai"><b>AI가 매주 점검한다</b>느린 곳과 오류가 있는지<i>/k:dokkaebi-checkup</i></div></div></div>
+<figcaption><i class="key me"></i>내가 하는 일 <i class="key ai gap"></i>AI가 하는 일 <i class="key sc gap"></i>프로그램이 정해진 대로 하는 일. <code>/k:</code>로 시작하는 것은 그 일을 할 때 쓰는 스킬이고, <code>auto:</code>로 시작하는 것은 GitHub 라벨이다.</figcaption>
+</figure>
+<ol class="steps">
+<li><span class="num">1</span><span><b>내가</b> 할 일을 고르면 AI가 그것을 issue로 적어 GitHub에 올린다. issue는 할 일 카드라고 보면 된다.</span></li>
+<li><span class="num">2</span><span>새벽이 되면 <b>Orca가</b> AI를 깨우고, <b>만드는 AI가</b> issue를 하나씩 꺼낸다.</span></li>
+<li><span class="num">3</span><span><b>만드는 AI가</b> 코드를 고쳐 PR로 올린다. PR은 고친 코드를 원래 코드에 넣기 전에 검토하는 자리다. PR이 올라오면 <b>GitHub Actions가</b> 테스트와 코드 리뷰를 저절로 돌린다. 이어서 <b>확인하는 AI가</b> 앱을 띄워 써 보고 결과를 PR에 적는다.</span></li>
+<li><span class="num">4</span><span><b>스크립트가</b> 정해 둔 조건을 따져, 모두 통과한 PR만 머지하고 배포한다. 머지는 고친 코드를 원래 코드에 넣는 것이고, 배포는 그것을 실제 서비스에 반영하는 것이다.</span></li>
+<li><span class="num">5</span><span>아침에 <b>내가</b> 브리핑이 떠 있는 터미널을 열어 결과를 읽고, 그 자리에서 AI에게 답한다. 내가 고쳐 달라고 한 것은 AI가 다음 새벽에 가장 먼저 한다.</span></li>
+</ol>
+<p>AI가 모든 일을 끝내지는 못한다. issue가 모호하면 AI는 이유를 적고 다음 일로 넘어간다. 로그인이나 권한처럼 사람이 봐야 하는 변경은 스크립트가 머지하지 않고, 내가 볼 때까지 남겨 둔다.</p>
+<p>12월 19일부터 29일까지 AI가 올린 PR은 58개이고, 그중 56개가 머지됐다. 50개는 내가 보고 머지를 결정했고, 6개는 스크립트가 스스로 머지했다. 기록이 남은 새벽 9번 동안 AI가 혼자 일한 시간은 8.6시간이다.</p>
+</section>
+
+<section>
+<h2 id="parts">구성 요소</h2>
+<p>도깨비를 위해 새로 만든 서버는 없다. 나는 이미 쓰던 도구에 역할을 나눠 줬다.</p>
+<table>
+<thead><tr><th>구성 요소</th><th>하는 일</th><th>쓴 도구</th></tr></thead>
+<tbody>
+<tr><td>issue와 PR</td><td>내가 맡긴 일과 AI가 한 일이 모두 남는다. 지금 누구 차례인지는 라벨로 표시한다</td><td>GitHub</td></tr>
+<tr><td>메모</td><td>내가 떠오른 생각을 적어 두면 AI가 읽어 할 일 후보로 모은다</td><td>Notion</td></tr>
+<tr><td>예약 실행</td><td>정해진 시각에 AI를 깨운다. 할 일이 없으면 깨우지 않는다</td><td>Orca 자동화</td></tr>
+<tr><td>자동 검사</td><td>PR이 올라올 때마다 테스트와 코드 리뷰를 돌린다</td><td>GitHub Actions</td></tr>
+<tr><td>AI</td><td>만드는 AI가 코드를 고치고, 확인하는 AI가 따로 써 본다</td><td>Claude Code</td></tr>
+<tr><td>스킬</td><td>AI가 단계마다 무엇을 어떻게 할지 알려 주는 지시서</td><td>Claude Code 스킬</td></tr>
+<tr><td>안전장치</td><td>AI가 하면 안 되는 명령을 실행하려고 하면 막는다</td><td>Claude Code hook</td></tr>
+<tr><td>스크립트</td><td>일의 순서를 정하고, 조건을 따져 머지하고 배포한다</td><td>직접 만든 프로그램</td></tr>
+<tr><td>도깨비 앱</td><td>여러 프로젝트에 남은 일을 한 화면에 모아 나에게 보여 준다</td><td>직접 만든 데스크톱 앱</td></tr>
+</tbody>
+</table>
+<p>꼭 같은 도구를 쓸 필요는 없다. 맥이나 리눅스에 들어 있는 cron도 AI를 깨울 수 있고, 스크립트가 하는 판단은 처음에는 사람이 직접 하면 된다.</p>
+<h3 id="sources">할 일은 GitHub issue와 Notion에서 가져온다</h3>
+<p>내가 할 일을 적어 두는 곳은 주로 두 군데다. 프로젝트마다 쌓인 GitHub issue가 있고, 생각날 때마다 적어 두는 Notion 메모가 있다. 매주 목요일에 AI가 두 곳을 읽어 한 표로 모으면 나는 그 표에서 고른다. Notion에는 개발과 상관없는 할 일도 섞여 있어서, AI는 내가 정해 둔 프로젝트의 메모만 가져온다.</p>
+<figure class="fig">
+<div class="boxes chain" style="--n:4"><div class="src"><b>할 일이 있는 곳</b>GitHub issue<br>Notion 메모</div><div class="ai"><b>AI가 모은다</b>한 표로 모아 추천한다</div><div class="me"><b>내가 고른다</b>새벽에 맡길 것과 주말에 논의할 것</div><div class="ai"><b>AI가 issue로 만든다</b>이미 issue면 라벨만 붙인다</div></div>
+</figure>
+<p>Notion 메모는 떠오른 생각을 적은 것이라 AI가 바로 일을 시작하기에는 부족할 때가 많다. 그래서 AI는 메모를 읽었다고 곧바로 issue를 만들지 않고, 내가 고른 것만 만든다. 만든 issue의 주소는 AI가 그 메모에 적어 둔다. 그래야 다음 주에 같은 일이 후보로 다시 올라오지 않는다.</p>
+<h3 id="actions">PR이 올라오면 GitHub Actions가 저절로 움직인다</h3>
+<p>도깨비에서 저절로 실행되는 것은 두 가지다. 정해진 시각에 하는 일은 Orca가 시작하고, PR이 올라오거나 머지될 때 하는 일은 GitHub Actions가 시작한다. GitHub Actions는 저장소에 어떤 일이 생기면 미리 정해 둔 작업을 실행해 주는 기능이다. 내가 낮에 올린 PR에도 똑같이 돈다.</p>
+<table>
+<thead><tr><th>언제</th><th>GitHub Actions가 하는 일</th><th>그다음</th></tr></thead>
+<tbody>
+<tr><td>PR이 올라올 때</td><td>테스트를 돌리고 결과를 PR에 코멘트로 남긴다</td><td>실패하면 스크립트가 머지하지 않는다</td></tr>
+<tr><td>PR이 올라올 때</td><td>리뷰하는 AI를 불러 코드를 읽게 한다. AI는 심각한 문제만 그 줄에 댓글로 단다</td><td>만드는 AI가 맞는 지적인지 확인하고 고친다</td></tr>
+<tr><td>앱을 배포할 때</td><td>스크립트가 부르면 서버에 올릴 앱 이미지를 만든다. 무료 사용량을 거의 다 쓰면 집에 있는 맥이 대신 만든다</td><td>스크립트가 그 이미지로 배포한다</td></tr>
+<tr><td>블로그를 머지할 때</td><td>사이트를 바로 배포한다</td><td>머지하면 곧바로 공개되므로 머지는 내가 보고 정한다</td></tr>
+</tbody>
+</table>
+<p>리뷰하는 AI는 코드를 읽고, 확인하는 AI는 앱을 띄워 써 본다. 만드는 AI까지 세면 PR 하나를 AI 셋이 나눠 맡는 셈이다.</p>
+<h3 id="orca">아침에 같은 터미널에서 이어서 일한다</h3>
+<p>내가 예약 실행에 Orca를 쓰는 이유가 있다. Orca는 Claude Code 같은 AI를 여러 개 띄워 놓고 쓰는 앱이다. 정해진 시각이 되면 Orca가 새 터미널을 열고 그 안에서 스킬을 실행해 준다. 내가 Orca에 적어 둔 것은 <code style="white-space:nowrap">/k:dokkaebi-brief</code> 같은 한 줄이 전부다.</p>
+<p>아침에 내가 그 터미널을 열면 AI는 이미 브리핑을 끝냈고, 밤사이 결과를 다 읽은 채로 기다린다. 나는 처음부터 다시 설명할 필요 없이 바로 다음 일을 시킨다.</p>
+<div class="card talk"><p class="cap">아침 터미널의 예</p><dl>
+<dt>Orca</dt><dd><code>/k:dokkaebi-brief</code></dd>
+<dt>AI</dt><dd>정하실 것이 두 가지 있습니다.<br>1. 저장 안내 문구: 확인하는 AI가 써 봤고 문제가 없었습니다. 머지할까요?<br>2. 알림 시각: issue에 어느 나라 시간인지 적혀 있지 않아 만드는 AI가 멈췄습니다.</dd>
+<dt class="i">나</dt><dd>1번은 머지해 줘. 2번은 한국 시간으로 해.</dd>
+<dt>AI</dt><dd>1번을 머지했습니다. 이어서 완료 조건이 실제로 되는지 확인하겠습니다. 2번은 issue에 한국 시간이라고 적고 다음 새벽에 다시 맡기겠습니다.</dd>
+</dl></div>
+<p>cron이 AI를 깨워도 AI는 똑같이 일한다. 다만 내가 이어서 말하려면 그 대화를 따로 찾아 다시 열어야 한다. 나에게는 결과를 읽은 자리에서 바로 이어 가는 것이 훨씬 편했다.</p>
+</section>
+
+<section>
+<h2 id="skills">핵심 스킬</h2>
+<p>스킬은 내가 AI에게 주는 업무 지시서다. 내가 한 번 적어 두면, 다음부터는 <code style="white-space:nowrap">/k:dokkaebi-plan</code>처럼 이름만 불러도 AI가 그대로 일한다. 앞의 <code>k</code>는 스킬을 묶어 둔 내 플러그인 이름이다. Orca가 정해진 시각에 부르기도 하고, 내가 직접 입력하기도 한다. 도깨비는 스킬 일곱 개로 돌아간다.</p>
+<ul class="skills">
+<li><div><b>/k:dokkaebi-checkup</b><span>목요일 오후 5시</span></div><p>AI가 운영 중인 서비스에서 느린 곳, 오류, 보안 문제를 찾아 중요한 것 3개까지만 나에게 알려 준다.</p></li>
+<li><div><b>/k:dokkaebi-plan</b><span>목요일 오후 6시</span></div><p>GitHub issue와 Notion 메모에 흩어진 할 일을 AI가 한 표로 모으고, 이번 주에 할 만한 것을 추천한다. 그중에서 내가 고른다.</p></li>
+<li><div><b>/k:dokkaebi-discuss</b><span>주말</span></div><p>AI가 미리 조사해 둔 내용을 보여 주며 나에게 하나씩 묻는다. 내가 정하면 AI가 계획까지 적는다.</p></li>
+<li><div><b>/k:dokkaebi-run</b><span>매일 새벽</span></div><p>만드는 AI가 issue를 하나씩 꺼내 코드를 고치고 PR을 올린다. 새벽 작업 전체를 이끄는 스킬이다.</p></li>
+<li><div><b>/k:dokkaebi-test</b><span>PR이 올라온 뒤</span></div><p>코드를 짜지 않은 새 AI가 앱을 띄워, issue에 적힌 완료 조건을 하나씩 해 본다.</p></li>
+<li><div><b>/k:dokkaebi-check</b><span>머지하거나 배포한 뒤</span></div><p>완료 조건이 실제로 지켜졌는지 AI가 확인한다. 안 된 것이 있으면 issue를 다시 열고, 다른 문제를 찾으면 새 issue로 만든다.</p></li>
+<li><div><b>/k:dokkaebi-brief</b><span>매일 아침 7시</span></div><p>AI가 밤사이 결과를 모아 내가 답해야 할 것부터 보여 준다. 내가 답하면 AI가 그 자리에서 이어서 처리한다.</p></li>
+</ul>
+</section>
+
+<section>
+<h2 id="labels">라벨로 누구 차례인지 표시한다</h2>
+<p>라벨은 GitHub에서 issue와 PR에 붙이는 이름표다. 새벽의 AI는 나에게 "이거 해도 되나요?"라고 물을 수 없다. 그래서 AI는 라벨을 보고 무엇을 할지 안다. 내가 맡기기로 정한 issue에는 <code>auto:ready</code>가 붙고, 이 라벨이 없는 issue는 AI가 새로 시작하지 않는다.</p>
+<figure class="fig">
+<div class="boxes chain" style="--n:3"><div class="me"><b>내가 맡긴다</b>issue에 라벨이 붙는다<i>auto:ready</i></div><div class="ai"><b>AI가 PR을 올린다</b>PR에 라벨이 붙는다<i>auto:pr</i></div><div class="sc"><b>스크립트나 AI가 머지한다</b>issue가 닫힌다</div></div>
+<figcaption>별일이 없을 때 라벨이 바뀌는 순서. 정할 것이 있거나 일이 막히면 아래 표의 다른 라벨이 붙는다.</figcaption>
+</figure>
+<table class="labels">
+<thead><tr><th>라벨</th><th>뜻</th><th>다음 차례</th></tr></thead>
+<tbody>
+<tr><td><code>auto:candidate</code></td><td>AI가 매주 점검하다가 찾은 문제다. 맡길지는 내가 아직 고르지 않았다</td><td><span class="who me">나</span></td></tr>
+<tr><td><code>auto:discuss</code></td><td>맡기기 전에 정할 것이 있다. AI가 새벽에 먼저 조사해 두면 주말에 내가 AI와 이야기해서 정한다</td><td><span class="who ai">AI</span><span class="who me">나</span></td></tr>
+<tr><td><code>auto:ready</code></td><td>내가 맡긴 일이다. AI가 새벽에 시작해도 된다</td><td><span class="who ai">AI</span></td></tr>
+<tr><td><code>auto:first</code></td><td>급한 일이다. <code>auto:ready</code>와 함께 붙고, AI가 다음 새벽에 앞 순서로 한다</td><td><span class="who ai">AI</span></td></tr>
+<tr><td><code>auto:pr</code></td><td>AI가 올린 PR이다. 내가 낮에 만든 PR과 구별하려고 붙인다</td><td><span class="who sc">스크립트</span><span class="who me">나</span></td></tr>
+<tr><td><code>auto:changes</code></td><td>PR에서 고칠 것이 나왔다. AI가 다음 새벽에 새 일보다 먼저 고친다</td><td><span class="who ai">AI</span></td></tr>
+<tr><td><code>auto:blocked</code></td><td>AI가 막혀서 멈췄다. 이유는 코멘트에 적혀 있다</td><td><span class="who me">나</span></td></tr>
+</tbody>
+</table>
+<p>내가 라벨을 직접 붙이고 떼는 일은 거의 없다. 내가 앱에서 고르거나 터미널에서 말하면 AI와 스크립트가 라벨을 바꾼다. 앞의 아침 대화에서 내가 "2번은 한국 시간으로 해"라고 답하면, AI가 그 내용을 issue에 적고 <code>auto:blocked</code>를 떼고 <code>auto:ready</code>를 붙인다.</p>
+</section>
+
+<section>
+<h2 id="app">여러 프로젝트를 한눈에 보는 앱</h2>
+<p>여러 프로젝트를 함께 진행하다 보면 나는 정신이 없다. AI가 막힌 일도, 내가 봐야 할 PR도 프로젝트마다 흩어져 있기 때문이다. 그래서 GitHub의 issue와 PR을 라벨에 따라 나눠 한 화면에 모아 보여 주는 데스크톱 앱도 간단하게 만들었다.</p>
+<figure class="fig shot">
+<a href="/images/ai/delegating-development-to-ai-overnight/dokkaebi-app.webp" target="_blank" rel="noopener"><picture><source media="(max-width:600px)" srcset="/images/ai/delegating-development-to-ai-overnight/dokkaebi-app-mobile.webp" width="760" height="540"><img src="/images/ai/delegating-development-to-ai-overnight/dokkaebi-app.webp" width="2120" height="1200" alt="도깨비 앱의 상태판. 막힘과 문제, 검수할 PR, 배포 기다림, 논의할 것, 새벽 대기, 이번 주 끝남 칸에 카드가 놓여 있다"></picture></a>
+<figcaption>도깨비 앱의 상태판. 내가 답해야 할 일, 기다리는 일, 끝난 일이 차례로 나온다. 카드를 누르면 자세한 내용이 열린다. <span class="zoom">그림을 누르면 전체 화면을 크게 볼 수 있다. </span>화면에 나온 프로젝트와 숫자는 이 글을 위해 지어낸 예시다.</figcaption>
+</figure>
+<table>
+<thead><tr><th>주요 기능</th><th>내가 쓰는 방법</th></tr></thead>
+<tbody>
+<tr><td>상태판</td><td>모든 프로젝트의 일을 상태별로 본다. 프로젝트별로 묶어 볼 수도 있다. 급한 일은 "먼저 하기"를 눌러 다음 새벽의 앞 순서로 보낸다</td></tr>
+<tr><td>고르기</td><td>AI가 목요일에 모아 둔 표에서 맡길 일을 체크해 보낸다. 내가 고른 것은 다음 새벽에 issue가 된다</td></tr>
+<tr><td>통계</td><td>남은 일이 늘고 있는지 줄고 있는지, AI가 하룻밤에 몇 개를 하는지 본다</td></tr>
+<tr><td>알림</td><td>내가 답해야 할 일의 개수가 맥 화면 맨 위 메뉴 막대에 나온다. 밤 9시에도 내가 볼 PR이 남아 있으면 앱이 알려 준다</td></tr>
+</tbody>
+</table>
+<p>아직 사용성은 그리 좋지 않다. 앱에서는 보고 고르는 것까지만 할 수 있고, 머지나 답은 내가 터미널에서 AI에게 말해야 한다.</p>
+</section>
+
+<section>
+<h2 id="day-night">낮에 하는 일과 새벽에 맡기는 일</h2>
+<p>내가 모든 일을 새벽에 맡기는 것은 아니다. 집중해서 해야 하는 일은 지금도 예전처럼 AI와 핑퐁하듯 주고받으며 한다. 내가 말하면 AI가 만들고, 나는 결과를 보고 다시 말한다.</p>
+<p>달라진 것은 그다음이다. 어느 정도 집중해서 개발하고 나면 버그나 더 손보고 싶은 곳이 눈에 띈다. 지금 바로 하지 않아도 되는 일이면 나는 굳이 바로 하지 않는다. 새벽 issue로 등록하고 넘어간다.</p>
+<figure class="fig">
+<div class="boxes chain work" style="--n:2"><div class="me"><b>낮에 내가 AI와 주고받으며 한다</b><ul><li>집중해서 만들어야 하는 일</li><li>내가 보면서 방향을 정해야 하는 일</li><li>지금 바로 고쳐야 하는 일</li></ul></div><div class="ai"><b>새벽 issue로 등록해 AI에게 맡긴다</b><ul><li>개발하다 발견한 급하지 않은 버그</li><li>지금 바로 하지 않아도 되는 개선</li><li>무엇을 하면 끝인지 적을 수 있는 일</li></ul></div></div>
+<figcaption>낮에 개발하다가 급하지 않은 일이 나오면 새벽 issue로 넘긴다.</figcaption>
+</figure>
+<p>12월 19일부터 29일까지 머지된 PR 가운데 도깨비가 만든 것은 15% 정도다. 아직은 내가 낮에 AI와 주고받으며 한 일이 훨씬 많다.</p>
+</section>
+
+<section>
+<h2 id="rules">내가 일을 맡기려고 정한 것</h2>
+
+<h3 id="rule-done">issue에 끝나는 조건까지 적는다</h3>
+<p>새벽에는 AI가 물어볼 사람이 없다. 그래서 issue마다 무엇을 하면 끝인지, 무엇은 하지 말아야 하는지가 적혀 있어야 한다. AI가 초안을 쓰고, 내가 읽고 고친다. 이 내용이 비어 있으면 나는 새벽에 맡기지 않는다. issue는 이렇게 생겼다.</p>
+<div class="card"><dl>
+<dt>목표</dt><dd>로그인하지 않은 사람이 저장을 누르면 앱이 안내 문구를 보여 준다</dd>
+<dt>안 할 것</dt><dd>로그인 화면은 고치지 않는다</dd>
+<dt>완료 조건</dt><dd>목록과 상세 페이지에서 모두 안내가 나온다. 로그인한 사람은 지금처럼 저장할 수 있다</dd>
+</dl></div>
+<p>화면 디자인처럼 취향이 갈리거나 데이터 구조처럼 되돌리기 어려운 일은 바로 맡기지 않는다. 주말에 내가 AI와 이야기하며 방향을 정한 다음 맡긴다.</p>
+
+<h3 id="rule-guard">안전장치가 위험한 명령을 막는다</h3>
+<p>내가 AI에게 "배포하지 마라"고 부탁하는 것만으로는 부족하다. 새벽에 일하는 AI가 운영 서버를 바꾸거나 자기 작업 폴더 밖의 파일을 지우려고 하면, 안전장치가 명령이 실행되기 전에 거절한다. 거절한 이유도 AI에게 알려 준다. 그러면 AI는 다른 방법을 찾거나 멈춘다.</p>
+
+<h3 id="rule-verify">만들지 않은 AI가 확인한다</h3>
+<p>만든 AI에게 "잘됐는지 봐 줘"라고 하면, 그 AI는 자기가 생각한 부분만 보기 쉽다. 그래서 새 AI가 확인한다. 만든 AI가 한 말은 확인하는 AI에게 일부러 전하지 않는다. 지금까지 확인하는 AI가 12번 써 보고 2번 문제를 찾았다. 하나는 사용자가 화면을 열기만 해도 다른 탭에서 바꾼 설정이 옛 값으로 돌아가는 버그였다.</p>
+
+<h3 id="rule-merge">머지는 스크립트가 판단한다</h3>
+<p>AI가 "다 됐습니다"라고 해도 스크립트는 그 말만으로 머지하지 않는다. 확인하는 AI가 통과시켰는지, GitHub Actions의 테스트가 성공했는지, 리뷰하는 AI가 찾은 심각한 문제가 남아 있지 않은지, 사람이 봐야 하는 변경은 아닌지를 스크립트가 따진다. 배포한 뒤 앱이 깨지면 스크립트가 이전 버전으로 되돌리고, 그 앱의 자동 머지와 배포를 끈다. 다시 켜는 것은 나만 할 수 있다. 스크립트가 실제로 되돌린 적은 아직 없다.</p>
+
+<h3 id="rule-ask">나는 머지 버튼을 직접 누르지 않는다</h3>
+<p>스크립트가 머지하지 않고 남겨 둔 PR은 내가 보고 정한다. 그때도 나는 GitHub에서 머지 버튼을 직접 누르지 않고, 반드시 AI에게 머지를 시킨다. 그래야 AI가 머지한 뒤의 일까지 이어서 한다.</p>
+<figure class="fig">
+<div class="boxes chain" style="--n:4"><div class="me"><b>내가 시킨다</b>"이 PR 머지해 줘"</div><div class="ai"><b>AI가 머지한다</b>필요하면 배포도 한다</div><div class="ai"><b>AI가 확인한다</b>완료 조건대로 되는지</div><div class="ai"><b>AI가 남긴다</b>결과와 새로 찾은 문제를</div></div>
+</figure>
+<p>AI는 issue에 적힌 완료 조건을 하나씩 확인하고 결과를 issue에 적는다. 안 된 것이 있으면 그 issue를 다시 열어 다음 새벽에 맡긴다. 확인하다가 다른 버그를 찾으면 새 issue로 만든다. 내가 버튼을 직접 누르면 이 과정이 바로 이어지지 않는다. 다음 새벽에 AI가 빠진 것을 찾아 확인하기는 하지만, 그만큼 나는 문제를 늦게 알게 된다.</p>
+
+<h3 id="rule-amount">AI가 하룻밤에 할 양을 정해 둔다</h3>
+<p>AI는 평일에 8개, 쉬는 날에 15개까지 한 번에 하나씩 일한다. 한 작업이 60분을 넘기면 AI는 멈추고 이유를 남긴다. 내가 아직 확인하지 않은 PR이 있는 프로젝트에서는 AI가 새 일을 시작하지 않는다. 내 확인이 밀렸는데 AI가 일을 더 쌓는 것을 막으려고 정했다.</p>
+</section>
+
+<section>
+<h2 id="expand">나는 한꺼번에 맡기지 않았다</h2>
+<p>내 처음 목표는 AI가 2주에 PR 3건을 올리는 것이었고, 머지와 배포는 내가 직접 하기로 했다. 엿새 뒤에 생각을 바꿨다. 다른 AI가 PR마다 앱을 띄워 확인한다면 머지까지 맡겨도 되겠다고 봤고, 배포는 앱이 깨졌을 때 되돌리는 조건을 먼저 정한 다음 맡겼다.</p>
+<figure class="fig">
+<div class="share" id="share"></div>
+<figcaption><i class="key me"></i>내가 하던 일 <i class="key ai gap"></i>AI가 하는 일 <i class="key sc gap"></i>스크립트가 하는 일. 앱을 띄워 확인하기, 머지, 배포는 내가 정해 둔 앱에서만 맡긴다.</figcaption>
+</figure>
+<p>나는 맡기기 전에 연습도 했다. 이미 머지한 PR에 버그를 일부러 넣고, 확인하는 AI가 그 버그를 찾는지 봤다. AI가 찾는 것을 본 뒤에 앱 하나에서만 자동 머지를 켰고, 이틀 뒤 나머지 여섯 개도 켰다. 무엇을 할지 고르는 일과 어떻게 할지 정하는 일은 지금도 내가 한다.</p>
+</section>
+
+<section>
+<h2 id="trouble">해 보니 생긴 문제</h2>
+<h3 id="t-spec">AI가 첫 작업부터 막혔다</h3>
+<p class="fix">내가 맡긴 issue에 이미 고친 부분과 남은 부분이 섞여 있어서, AI는 어디까지 해야 하는지 정할 수 없었다. issue에 <b>범위를 적어 주자</b> AI가 몇 분 뒤에 PR을 올렸다. 이 일 뒤로 나는 끝나는 조건이 없는 issue를 맡기지 않는다.</p>
+<h3 id="t-stuck">크리스마스이브 새벽에 AI가 7시간을 멈춰 있었다</h3>
+<p class="fix">AI가 "이 명령을 실행해도 될까요?"라고 묻는 창을 띄웠는데, 답해야 할 나는 자고 있었다. AI는 새벽 4시 41분에 멈췄고 나는 낮 12시가 넘어서야 발견했다. 지금은 AI가 그런 명령을 쓰려고 하면 <b>안전장치가 묻지 않고 거절하고</b>, AI가 다른 방법을 찾는다. AI가 20분 넘게 움직이지 않으면 아침 브리핑이 멈춘 것 같다고 알려 준다.</p>
+</section>
+
+<section>
+<h2 id="backlog">할 일은 계속 쌓인다</h2>
+<p>맡길 일이 많으면 계속 쌓이는 issue도 생기게 마련이다. issue를 적는 것까지 AI가 거들다 보니, 내가 맡기는 속도가 AI가 해내는 속도를 앞질렀다. AI를 기다리는 issue는 나흘 만에 17개에서 76개가 됐다. 그동안 나는 이렇게 바꿔 봤다.</p>
+<table class="wide">
+<thead><tr><th>내가 바꾼 것</th><th>왜 바꿨나</th></tr></thead>
+<tbody>
+<tr><td>AI가 하룻밤에 하는 수를 늘렸다</td><td>처음에는 하룻밤에 1개였다. 5개, 8개로 늘렸고, 내가 결과를 볼 시간이 많은 쉬는 날에는 15개까지 하게 했다</td></tr>
+<tr><td>이어지는 큰 작업을 먼저 하게 했다</td><td>AI가 맡긴 순서대로 하니 작은 일만 먼저 끝났다. 큰 작업은 앞 단계가 밀려 뒤가 계속 기다렸다. 이제 작은 일은 주로 쉬는 날에 한다</td></tr>
+<tr><td>급한 일을 앞으로 당길 수 있게 했다</td><td>내가 "먼저 하기"로 표시했거나 기한이 일주일 안인 issue는 순서를 앞지른다</td></tr>
+<tr><td>AI가 일을 시작하는 시각을 당겼다</td><td>AI가 앱을 띄워 확인하는 시간이 더해지면서 새벽이 모자랐다. 4시 30분에 시작하던 것을 2시 40분으로 옮겼다</td></tr>
+</tbody>
+</table>
+<p>그래도 아직 들어오는 일이 더 많다. 12월 27일부터 29일까지 사흘 동안 AI가 올린 PR은 22개인데, 같은 사흘에 등록되어 아직 기다리는 issue는 69개다. 양만 늘려서 풀릴 문제도 아니다. PR이 늘면 내가 확인할 것도 함께 는다. 그래서 요즘은 모두 해내려 하기보다 무엇을 먼저 할지 정하는 데 신경을 쓴다.</p>
+<h3 id="t-stale">오래 기다린 issue는 내용이 틀려진다</h3>
+<p class="fix">쌓인 issue에는 문제가 하나 더 있다. issue에는 그것을 적은 날의 코드를 보고 쓴 내용이 담겨 있다. 그런데 새벽마다 AI가 앞의 작업을 끝내면서 코드를 바꾼다. 그러면 뒤에 남은 issue에는 이미 고쳐진 문제나 지금과 다른 화면이 적혀 있을 수 있다. AI가 그 내용을 그대로 믿으면 엉뚱한 것을 만든다.</p>
+<p class="fix">도깨비의 첫 작업이 막힌 것도 이 때문이었다. 앞서 끝난 작업이 문제의 일부를 이미 고쳤는데, issue에는 예전 내용이 그대로 남아 있었다. 내용이 이상하면 AI가 멈추기는 하지만, 오래된 issue를 미리 골라내는 장치는 아직 없다. 그래서 issue를 너무 많이 쌓아 두지 않고, 오래 기다린 issue는 <b>지금 코드와 맞는지 다시 읽어 봐야 한다.</b></p>
+</section>
+
+<section>
+<h2 id="limits">아쉬운 점: 내 시스템에 맞춰져 있다</h2>
+<p>내 스킬에는 분명한 단점이 있다. 처음부터 내가 쓰려고 만든 것이라, 다른 사람이 그대로 가져다 쓸 만큼 일반화되어 있지 않다. AI가 새벽에 일할 프로젝트 목록은 설정으로 빼 두었다. 하지만 앱을 띄우고 배포하는 것처럼 실제로 일을 하는 부분에는 내 프로젝트와 도구의 이름이 그대로 적혀 있다. 가장 긴 <code style="white-space:nowrap">/k:dokkaebi-run</code>은 500줄쯤 되는데, 그중 40줄에 그런 이름이 나온다.</p>
+<figure class="fig">
+<div class="boxes work" style="--n:2"><div class="sc"><b>다른 곳에서도 쓸 수 있는 것</b><ul><li>끝나는 조건까지 적는 issue 형식</li><li>만드는 AI와 확인하는 AI를 나누는 것</li><li>위험한 명령을 막는 안전장치</li><li>하룻밤에 할 양과 순서를 정하는 규칙</li></ul></div><div class="st box"><b>내 시스템에 묶여 있는 것</b><ul><li>앱을 띄우는 방법. 앱 일곱 개마다 따로 적었다</li><li>배포하고 되돌리는 방법. 내 서버에 맞췄다</li><li>할 일을 모으는 곳. 내 Notion과 메모 폴더를 읽는다</li><li>예약 실행. Orca를 쓴다고 보고 만들었다</li></ul></div></div>
+</figure>
+<p>그래서 나는 이 스킬을 그대로 가져가라고 권하지 않는다. 구조와 규칙만 참고하고, 자기 시스템에 맞는 스킬은 AI와 함께 새로 만드는 편이 낫다고 본다.</p>
+</section>
+
+<section>
+<h2 id="start">작게 시작하는 순서</h2>
+<p>처음부터 이 구조를 다 만들 필요는 없다. 내가 다시 시작한다면 이 순서로 한다.</p>
+<ol>
+<li>내가 급하지 않은 작은 일 하나를 끝나는 조건까지 적고, 자기 전에 AI에게 시킨 다음 자리를 뜬다</li>
+<li>AI가 하면 안 되는 일을 정하고, 안전장치가 막게 한다</li>
+<li>며칠 문제가 없으면 Orca나 cron이 정해진 시각에 AI를 깨우게 한다</li>
+<li>결과를 확인하는 두 번째 AI를 붙인다</li>
+<li>머지와 배포는 맨 나중에, 앱 하나부터 스크립트에 넘긴다</li>
+</ol>
+</section>
+
+<section>
+<h2 id="time">그래서 내 시간이 남았을까</h2>
+<p>시간이 남지는 않았다. 쉬는 날에 나는 여전히 하루 100번 넘게 AI에게 말을 걸었다. 도깨비를 만들고 고치는 데 들어간 PR만 50개가 넘는다.</p>
+<p>그래도 시간을 쓰는 곳이 달라졌다. 전에는 하던 프로젝트만으로도 시간이 모자라서, 하고 싶은 새 프로젝트가 있어도 시작하지 못했다. 급하지 않은 일을 새벽에 맡기고 나서는 미뤄 둔 것을 시작할 수 있었다. 12월 27일부터 29일까지 사흘 사이에 나는 웹에서 두는 장기, 유명한 사람들의 가계도, 지금 우주에 무엇이 있는지 3D로 보는 사이트를 새로 시작했다. 같은 사흘 동안 하던 프로젝트에서는 AI가 PR 22개를 올렸다.</p>
+<p>새 프로젝트는 아직 새벽에 맡기지 않는다. 방향을 정할 것이 많아서 낮에 내가 AI와 주고받으며 만든다. 새벽의 AI가 하던 프로젝트를 맡아 주는 덕분에 내가 낮에 새 프로젝트를 할 수 있다.</p>
+</section>
+
+<section>
+<h2 id="delegate">AI와 일할 때는 위임해야 한다</h2>
+<p>이 글에서 내가 가장 하고 싶은 말이다. 내가 AI 옆에 붙어서 하나씩 시키면, AI가 아무리 빨라도 내가 보고 답하는 만큼만 일이 나아간다. AI를 여러 개 띄워도 내가 확인하러 다닐 곳만 늘었다. AI가 일하는 동안 내가 기다릴 필요는 없다. 그러려면 내가 일하는 방식부터 바꿔야 했다.</p>
+<table class="three">
+<thead><tr><th></th><th>옆에서 지켜볼 때</th><th>위임할 때</th></tr></thead>
+<tbody>
+<tr><td>시작하기 전</td><td>내가 짧게 말하고 바로 시작한다</td><td>내가 끝나는 조건과 하면 안 되는 일을 적어 둔다</td></tr>
+<tr><td>AI가 일하는 동안</td><td>내가 화면을 보며 기다린다</td><td>나는 자거나 다른 일을 한다</td></tr>
+<tr><td>AI가 막혔을 때</td><td>내가 바로 답해 준다</td><td>AI가 이유를 남기고 다음 일로 넘어간다</td></tr>
+<tr><td>일이 끝났을 때</td><td>내가 처음부터 확인한다</td><td>다른 AI가 먼저 확인하고, 나는 그 결과를 보고 정한다</td></tr>
+</tbody>
+</table>
+<p>위임에는 준비가 필요하다. 어디까지 할지 모호한 일은 첫날부터 막혔고, 묻는 창 하나 때문에 AI가 7시간을 멈춰 있기도 했다. 그래서 나는 끝나는 조건을 적고, 하면 안 되는 것을 정하고, 만든 쪽이 아닌 다른 쪽에 확인을 맡겼다. AI가 잘 해내면 그때 더 맡겼다. 사람에게 일을 맡길 때도 똑같이 필요한 것들이다.</p>
+</section>
+
+<section>
+<h2 id="next">이제 무엇에 시간을 쓸까</h2>
+<p>남은 숙제는 새벽에 일을 맡기고 생긴 낮 시간을 내가 어디에 쓰느냐다. 새 프로젝트를 시작한 것은 좋지만, 그것도 결국 개발이다. 익숙해서인지 나는 시간이 나면 또 개발을 하게 된다. 그런데 내가 무엇을 만들지 잘 고르려면 아는 것이 있어야 하고, 공부는 AI가 대신해 주지 못한다.</p>
+<p>나는 만나지 않던 사람을 만나고, 안 읽던 책을 읽고, 모르는 분야에 대해서도 뭔가 해 보려고 시도하려고 한다. 무엇이 맞을지는 몰라도 일단 해 보는 게 낫다고 생각한다.</p>
+</section>
+
+<section class="refs">
+<h2 id="refs">참고</h2>
+<p>Claude Code 문서: <a href="https://code.claude.com/docs/en/skills">스킬</a> · <a href="https://code.claude.com/docs/en/hooks">Hooks</a> · <a href="https://code.claude.com/docs/en/headless">비대화형 실행</a></p>
+<p>예약 실행에 쓴 앱: <a href="https://github.com/stablyai/orca">Orca</a></p>
+<p>PR이 올라올 때 도는 자동 작업: <a href="https://docs.github.com/ko/actions">GitHub Actions 문서</a></p>
+</section>
+
+<script>
+{
+const N=12,R=[['코드 고쳐 PR 올리기',1,'19일부터'],['머지한 뒤 확인',2,'20일부터'],['논의할 일 미리 조사',3,'21일부터'],['앱을 띄워 확인',8,'26일부터'],['머지',9,'27일부터',1],['배포',9,'27일부터',1],['무엇을 할지 고르기',N],['어떻게 할지 정하기',N]];
+document.getElementById('share').innerHTML='<div class="axis"><span></span><p><span style="padding:0">12월 18일</span><span style="padding:0">29일</span></p></div>'+R.map(([n,d,t,s])=>`<div>${n}<p><span class="me" style="width:${d/N*100}%">${d>1?'나':''}</span>${t?`<span class="${s?'sc':'ai'}" style="width:${(N-d)/N*100}%">${s?'스크립트':'AI'}<em>, ${t}</em></span>`:''}</p></div>`).join('');
+}
+</script>
+
+</body>
+</html>
