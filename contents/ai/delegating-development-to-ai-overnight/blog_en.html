@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>I Stopped Waiting for AI to Finish Its Work</title>
+<style>
+/* blog-v2 Bento 테마용 blog.html 뼈대. embed-blog-html 스킬이 복사해서 쓴다.
+   - 블로그 글 본문 칼럼(약 720px)에 iframe 으로 들어간다. 제목·날짜·태그는 블로그 히어로 카드가 보여준다
+   - 블로그 넓게 읽기(목차 접기)에서는 iframe 이 900px 까지 넓어진다. 그림·격자는 고정 px 폭 대신 유동 폭으로 만든다
+   - id 가 붙은 h2/h3 만 블로그 목차에 오른다. 자체 목차 nav 는 두지 않는다
+   - 임베드되면 html[data-framed] 가 붙는다. 배경을 투명하게 둬서 글 배경이 비치게 한다
+   - html/body 에 height:100% 나 vh 단위를 쓰지 않는다 (높이 자동 맞춤이 <html> 박스 높이를 읽는다)
+   - 글꼴은 블로그가 --font-sans / --font-mono 로 넘겨준다. :root 에서 이 두 변수를 직접 정의하지 않는다 */
+
+/* ---------- 테마 토큰 (app/globals.css 의 --bento-* 값과 같다) ---------- */
+:root{
+  color-scheme:light;
+  --bg:#F2EFEA;--card:#FFFFFF;--ink:#0F0F0F;--dim:#6B6B6B;
+  --line:rgb(15 15 15/.10);--line-soft:rgb(15 15 15/.06);
+  --accent:#16A968;--accent-ink:#0B7A48;--accent-soft:#CDEFDD;
+  --butter:#F5E6A8;--rose:#F5D5CB;--sage:#D9E4D4;--lavender:#E0D5F0;
+  --code-bg:#0F0F0F;--code-ink:#E8E6E1;--inline-code:rgb(15 15 15/.06);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme=light]){
+    color-scheme:dark;
+    --bg:#161512;--card:#1F1D1A;--ink:#F4F1EA;--dim:#8C857A;
+    --line:rgb(244 241 234/.12);--line-soft:rgb(244 241 234/.07);
+    --accent:#16A968;--accent-ink:#5BD39A;--accent-soft:#164C31;
+    --butter:#4A4220;--rose:#4A2F2F;--sage:#3A4A3A;--lavender:#3A3050;
+    --code-bg:#0B0B0B;--code-ink:#E8E6E1;--inline-code:rgb(255 255 255/.10);
+  }
+}
+:root[data-theme=dark]{
+  color-scheme:dark;
+  --bg:#161512;--card:#1F1D1A;--ink:#F4F1EA;--dim:#8C857A;
+  --line:rgb(244 241 234/.12);--line-soft:rgb(244 241 234/.07);
+  --accent:#16A968;--accent-ink:#5BD39A;--accent-soft:#164C31;
+  --butter:#4A4220;--rose:#4A2F2F;--sage:#3A4A3A;--lavender:#3A3050;
+  --code-bg:#0B0B0B;--code-ink:#E8E6E1;--inline-code:rgb(255 255 255/.10);
+}
+
+/* ---------- 기본 (블로그 .prose-bento 와 같은 타이포그래피) ---------- */
+*{box-sizing:border-box;min-width:0}
+html{background:var(--bg)}
+html[data-framed]{background:transparent}
+body{
+  margin:0 auto;max-width:760px;padding:32px 16px 48px;
+  color:var(--ink);
+  font:17px/1.75 var(--font-sans,"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif);
+  -webkit-font-smoothing:antialiased;overflow-x:clip;
+}
+[data-framed] body{max-width:none;padding:0}
+
+h2,h3{margin:0;color:var(--ink)}
+h2{font-size:1.875rem;font-weight:900;letter-spacing:-.035em;line-height:1.25;margin:0 0 .75rem;text-wrap:balance}
+h3{font-size:1.125rem;font-weight:800;letter-spacing:-.02em;line-height:1.35;margin-bottom:6px}
+p{margin:0 0 1.25rem}
+b,strong{font-weight:700}
+a{color:var(--accent-ink);text-underline-offset:2px;text-decoration-thickness:1px}
+a:hover{text-decoration-thickness:2px}
+ul,ol{padding-left:1.5rem;margin:0 0 1.25rem}
+li{margin-bottom:.5rem}
+li::marker{color:var(--dim)}
+code{font-family:var(--font-mono,"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace);font-size:.875em;padding:.125em .375em;border-radius:4px;background:var(--inline-code);overflow-wrap:anywhere}
+pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 var(--font-mono,"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace)}
+pre code{padding:0;background:none;font-size:inherit}
+
+section+section{margin-top:3rem}
+.intro{color:var(--dim)}
+
+/* ---------- 자주 쓰는 블록 ---------- */
+/* 흰 카드 (블로그 bento-card) */
+.card{background:var(--card);border-radius:20px;padding:20px}
+/* 요점 상자 */
+.note{padding:14px 16px;background:var(--accent-soft);border-radius:14px;font-size:15px;line-height:1.65}
+/* 주의 상자 */
+.warn{padding:20px 22px;border-radius:20px;background:var(--rose)}
+/* 강조 상자 (블로그 인용구 색) */
+.hi{padding:20px 22px;border-radius:20px;background:var(--butter)}
+/* 코드·명령 블록 (블로그 코드블록과 같은 어두운 카드) */
+.code{padding:16px 18px;border-radius:20px;background:var(--code-bg);color:var(--code-ink)}
+/* 2칸 격자 */
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+/* 알약 버튼 (선택형 토글) */
+.pill{font:inherit;font-size:14px;font-weight:600;min-height:40px;padding:6px 16px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.pill:hover{border-color:var(--ink)}
+.pill[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--card)}
+.pill:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+
+/* 표 (블로그 GFM 표) */
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;margin-top:16px;font-size:15px;line-height:1.6}
+thead{border-bottom:2px solid var(--line)}
+th,td{text-align:left;vertical-align:top;padding:10px 10px 10px 0}
+th{font-weight:700;font-size:13px;color:var(--dim)}
+tbody tr{border-bottom:1px solid var(--line-soft)}
+
+.refs{font-size:14px;color:var(--dim)}
+.refs h2{font-size:1.25rem}
+
+/* ---------- 이 글의 그림 ---------- */
+.fig{margin:1.75rem 0}
+.fig figcaption{margin-top:12px;font-size:14px;line-height:1.6;color:var(--dim)}
+.me{background:var(--butter)}.ai{background:var(--lavender)}.sc{background:var(--sage)}.st{background:var(--bg)}
+.key{display:inline-block;width:12px;height:12px;border-radius:4px;margin:0 5px 0 0;vertical-align:-1px}
+.src{background:var(--card)}
+.gap{margin-left:10px}
+/* 구성 요소 그림: 층 넷과 그 사이의 화살표 */
+.layer{background:var(--card);border-radius:20px;padding:14px 16px 16px}
+.layer h4{margin:0 0 10px;font-size:17px;font-weight:800;line-height:1.35}
+.layer h4 span{font-weight:400;font-size:14px;color:var(--dim);margin-left:6px}
+.boxes{display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));gap:10px}
+.boxes div{border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.45;position:relative}
+.boxes b{display:block;font-size:15px;line-height:1.4}
+.boxes i{display:table;margin-top:7px;padding:2px 7px;border-radius:6px;background:var(--card);font-style:normal;font-size:12px;line-height:1.5;font-family:var(--font-mono,ui-monospace,Menlo,monospace)}
+.chain{gap:22px}
+.chain div+div::before{content:"→";position:absolute;left:-19px;top:50%;transform:translateY(-50%);color:var(--dim);font-size:15px}
+.safe{margin-top:10px;border:1.5px dashed var(--dim);border-radius:12px;padding:8px 12px;font-size:14px;line-height:1.45}
+.links{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:0 16px}
+.links p{margin:0;display:flex;align-items:center;gap:9px;min-height:54px;font-size:14px;line-height:1.35;font-weight:700}
+.links svg{flex:none;width:12px;height:54px;color:var(--dim)}
+.num{flex:none;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:var(--ink);color:var(--card);font-size:13px;font-weight:700;line-height:1}
+.steps{list-style:none;padding:0;margin:0 0 1.25rem}
+.steps li{display:flex;gap:12px;margin:0;padding:7px 0}
+.steps .num{margin-top:4px}
+.work div{padding:14px 16px;font-size:15px}.work b{font-size:16px}
+.work ul{margin:8px 0 0;padding-left:18px}.work li{margin:0;padding:2px 0;font-size:15px;line-height:1.5}
+.work .box{background:var(--card)}
+/* 스킬 목록 */
+.skills{margin:0 0 1.5rem;padding:0;list-style:none}
+.skills li{margin:0;padding:13px 0;border-top:1px solid var(--line-soft);display:grid;grid-template-columns:184px minmax(0,1fr);gap:2px 16px;align-items:baseline}
+.skills li:last-child{border-bottom:1px solid var(--line-soft)}
+.skills b{font-size:14.5px;font-weight:600;font-family:var(--font-mono,ui-monospace,Menlo,monospace)}.skills span{display:block;font-size:14px;color:var(--dim)}
+.skills p{margin:0;font-size:16px;line-height:1.6}
+/* 내 몫과 AI 몫 */
+.share{display:grid;gap:8px}
+.share div{display:grid;grid-template-columns:150px minmax(0,1fr);gap:12px;align-items:center;font-size:15px;line-height:1.35}
+.share p{margin:0;display:flex;height:32px;border-radius:10px;overflow:hidden;font-size:13px;font-weight:700}
+.share p span{display:flex;align-items:center;padding:0 10px;white-space:nowrap;overflow:hidden}
+.share em{font-style:normal}
+.links p:only-child{grid-column:1/-1}
+.axis{color:var(--dim)}.share .axis p{height:auto;justify-content:space-between;font-weight:400}
+.card{background:var(--card);border-radius:16px;padding:16px 18px;margin:0 0 1.25rem;font-size:16px;line-height:1.6}
+.card dl{margin:0;display:grid;grid-template-columns:84px minmax(0,1fr);gap:8px 14px}
+.talk .cap{margin:0 0 10px;font-size:14px;color:var(--dim)}.talk dl{grid-template-columns:52px minmax(0,1fr)}.talk .i,.talk .i+dd{color:var(--accent-ink);font-weight:700}
+.card dt{font-weight:700}.card dd{margin:0}
+table{margin-bottom:1.5rem}
+td:first-child{font-weight:700;width:22%}
+.wide td:first-child{width:36%}
+.labels td:last-child,.labels th{white-space:nowrap}.labels td code{white-space:nowrap}
+.who{display:inline-block;padding:1px 9px;border-radius:999px;font-size:13px;font-weight:700;line-height:1.6;margin-right:4px}
+.three td:first-child{width:24%}.three td:nth-child(2){width:33%;color:var(--dim)}
+/* 앱 화면 */
+.shot a{display:block}
+.shot img{display:block;width:100%;height:auto;border-radius:14px;border:1px solid var(--line)}
+p+h3,ul+h3,.card+h3{margin-top:2.25rem}
+h3{font-size:1.25rem}
+.fix b{color:var(--accent-ink)}
+
+@media (max-width:600px){
+  .boxes{grid-template-columns:minmax(0,1fr);gap:8px}
+  .chain{gap:20px}
+  .chain div+div::before{content:"↓";left:14px;top:-19px;transform:none;line-height:1.2;font-size:14px}
+  .links{padding:0 4px;gap:8px}
+  .skills li{grid-template-columns:minmax(0,1fr)}
+  .skills span{display:inline;margin-left:8px}
+  .share div{grid-template-columns:minmax(0,1fr);gap:3px}
+  .share .axis>span:empty{display:none}
+  .share p span{padding:0 7px}
+  .share .sc em{display:none}
+  .card:not(.talk) dl{grid-template-columns:minmax(0,1fr);gap:0}
+  .card:not(.talk) dd{margin-bottom:8px}
+  /* 라벨 표는 폰에서 라벨·차례를 한 줄에, 뜻을 그 아래에 둔다 */
+  .labels thead{display:none}
+  .labels tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line-soft)}
+  .labels td,.labels td:first-child{display:block;width:auto;padding:0;border:0}
+  .labels td:nth-child(2){grid-column:1/-1;grid-row:2}
+  .labels td:last-child::before{content:"Next turn ";font-size:13px;color:var(--dim)}
+  .labels .who{margin:0 0 0 4px}
+  h2{font-size:1.5rem}
+  .grid2{grid-template-columns:minmax(0,1fr)}
+}
+</style>
+</head>
+<body>
+
+<section>
+<p>I thought developing with AI would leave me with time to spare. In practice I had even less. I kept one AI running per project, gave work to one, then went off to check what another had produced. The faster AI got, the more work I gave it, and the more I gave it, the more I had to check. Time to study kept getting pushed back, and I never got to start the new projects I had been wanting to do.</p>
+<p>Waiting for AI was awkward too. It usually takes AI about 6 minutes to finish one task. That is too short for me to start something else and too long to sit and watch. So I built a system where AI works while I sleep. It felt like having a dokkaebi, a goblin from Korean folklore, get things done during the night, so I named it Dokkaebi.</p>
+<p>This post covers what Dokkaebi is made of, how it works, and what I had to decide before I could hand work to AI. Building it taught me that working with AI really does require delegation.</p>
+</section>
+
+<section>
+<h2 id="flow">The overall flow</h2>
+<p>Dokkaebi has four parts: me, deciding what to do; GitHub, where the work and the results pile up; the Mac at home, where AI works overnight; and the services I build and run. AI can't ask me anything in the middle of the night, so it works only from what is written on GitHub.</p>
+<figure class="fig">
+<div class="layer"><h4>Me<span>the one who chooses, decides, and answers</span></h4>
+<div class="boxes"><div class="me"><b>I choose</b>Thursday evening: work to hand to AI<i>/k:dokkaebi-plan</i></div><div class="me"><b>I decide</b>Weekend: work that needs more thought<i>/k:dokkaebi-discuss</i></div><div class="me"><b>I answer</b>Every morning: what came out overnight<i>/k:dokkaebi-brief</i></div></div></div>
+<div class="links"><p><svg viewBox="0 0 12 54" aria-hidden="true"><path d="M6 3v46M1.5 43.5 6 50l4.500-6.500" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="num">1</span>I hand over the work</p><p><svg viewBox="0 0 12 54" aria-hidden="true"><path d="M6 51V5M1.500 10.500 6 4l4.500 6.500" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="num">5</span>I read the results and answer</p></div>
+<div class="layer"><h4>GitHub<span>where all the work and results are kept</span></h4>
+<div class="boxes"><div class="st"><b>Work (issue)</b>What AI should do, and how far<i>auto:ready</i></div><div class="st"><b>Result (PR)</b>The code AI changed and what was checked<i>auto:pr</i></div><div class="st"><b>Run log</b>What AI did and when</div></div>
+<div class="safe"><b>GitHub Actions</b> runs tests and a code review every time a PR is opened</div></div>
+<div class="links"><p><svg viewBox="0 0 12 54" aria-hidden="true"><path d="M6 3v46M1.5 43.5 6 50l4.500-6.500" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="num">2</span>AI picks up the work</p><p><svg viewBox="0 0 12 54" aria-hidden="true"><path d="M6 51V5M1.500 10.500 6 4l4.500 6.500" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="num">3</span>AI pushes the changed code</p></div>
+<div class="layer"><h4>The Mac at home<span>where AI works every night</span></h4>
+<div class="boxes chain" style="--n:4"><div class="sc"><b>Orca</b>Wakes AI overnight</div><div class="ai"><b>Builder AI</b>Changes the code<i>/k:dokkaebi-run</i></div><div class="ai"><b>Checker AI</b>Tries out the app<i>/k:dokkaebi-test</i></div><div class="sc"><b>Script</b>Checks the conditions and merges</div></div>
+<div class="safe"><b>The guardrail</b> blocks dangerous commands from AI before they run</div></div>
+<div class="links"><p><svg viewBox="0 0 12 54" aria-hidden="true"><path d="M6 3v46M1.5 43.5 6 50l4.500-6.500" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="num">4</span>The script deploys only what passed</p></div>
+<div class="layer"><h4>Services<span>the web apps I build and run</span></h4>
+<div class="boxes"><div class="ai"><b>AI checks again</b>Whether what was deployed works<i>/k:dokkaebi-check</i></div><div class="sc"><b>The script rolls back</b>To the previous version if the app breaks</div><div class="ai"><b>AI inspects weekly</b>Looks for slow spots and errors<i>/k:dokkaebi-checkup</i></div></div></div>
+<figcaption><i class="key me"></i>What I do <i class="key ai gap"></i>What AI does <i class="key sc gap"></i>What a program does by fixed rules. Names starting with <code>/k:</code> are the skills used for that step, and names starting with <code>auto:</code> are GitHub labels.</figcaption>
+</figure>
+<ol class="steps">
+<li><span class="num">1</span><span>When <b>I</b> choose the work, AI writes it up as an issue and posts it on GitHub. Think of an issue as a to-do card.</span></li>
+<li><span class="num">2</span><span>Before dawn, <b>Orca</b> wakes AI, and <b>the builder AI</b> picks up issues one at a time.</span></li>
+<li><span class="num">3</span><span><b>The builder AI</b> changes the code and opens a PR. A PR is where changed code gets reviewed before it goes into the original code. When a PR is opened, <b>GitHub Actions</b> automatically runs the tests and a code review. Then <b>the checker AI</b> starts the app, tries it out, and writes the result on the PR.</span></li>
+<li><span class="num">4</span><span><b>The script</b> goes through a fixed set of conditions, then merges and deploys only the PRs that pass all of them. Merging puts the changed code into the original code, and deploying applies it to the live service.</span></li>
+<li><span class="num">5</span><span>In the morning <b>I</b> open the terminal where the briefing is waiting, read the results, and answer AI right there. Anything I ask to have fixed is the first thing AI does the next night.</span></li>
+</ol>
+<p>AI doesn't finish everything. If an issue is vague, it writes down why and moves on to the next one. Changes a person should look at, such as login or permissions, are not merged by the script. They stay open until I look at them.</p>
+<p>From December 19 to 29, AI opened 58 PRs, and 56 of them were merged. I reviewed and decided to merge 50 of those, and the script merged 6 on its own. Over the 9 nights on record, AI worked alone for 8.6 hours.</p>
+</section>
+
+<section>
+<h2 id="parts">Components</h2>
+<p>I didn't build any new server for Dokkaebi. I gave roles to tools I was already using.</p>
+<table>
+<thead><tr><th>Component</th><th>What it does</th><th>Tool used</th></tr></thead>
+<tbody>
+<tr><td>Issues and PRs</td><td>Keep all the work I handed over and everything AI did. Labels show whose turn it is now</td><td>GitHub</td></tr>
+<tr><td>Notes</td><td>When I jot down an idea, AI reads it and collects it as a candidate for work</td><td>Notion</td></tr>
+<tr><td>Scheduled runs</td><td>Wake AI at set times. If there is nothing to do, AI is not woken</td><td>Orca automations</td></tr>
+<tr><td>Automatic checks</td><td>Run tests and a code review every time a PR is opened</td><td>GitHub Actions</td></tr>
+<tr><td>AI</td><td>The builder AI changes the code, and the checker AI tries it out separately</td><td>Claude Code</td></tr>
+<tr><td>Skills</td><td>Instructions that tell AI what to do at each step and how</td><td>Claude Code skills</td></tr>
+<tr><td>Guardrail</td><td>Blocks AI when it tries to run a command it must not run</td><td>Claude Code hooks</td></tr>
+<tr><td>Script</td><td>Sets the order of work, checks the conditions, then merges and deploys</td><td>A program I wrote</td></tr>
+<tr><td>Dokkaebi app</td><td>Gathers the remaining work from all my projects on one screen for me</td><td>A desktop app I made</td></tr>
+</tbody>
+</table>
+<p>You don't need the same tools. The cron that comes with macOS or Linux can wake AI too, and a person can make the script's decisions by hand at first.</p>
+<h3 id="sources">Work comes from GitHub issues and Notion</h3>
+<p>I mostly write down things to do in two places: the GitHub issues that pile up in each project, and the Notion notes I jot down whenever something comes to mind. Every Thursday AI reads both and gathers them into one table, and I choose from that table. Notion also holds to-dos that have nothing to do with development, so AI only takes notes for the projects I have specified.</p>
+<figure class="fig">
+<div class="boxes chain" style="--n:4"><div class="src"><b>Where work is</b>GitHub issues<br>Notion notes</div><div class="ai"><b>AI gathers it</b>Into one table, with suggestions</div><div class="me"><b>I choose</b>What to run overnight and what to discuss on the weekend</div><div class="ai"><b>AI makes issues</b>If one already exists, it only adds a label</div></div>
+</figure>
+<p>Notion notes are just passing thoughts, so they often don't say enough for AI to start working right away. That's why AI doesn't create an issue just because it read a note. It creates one only for what I choose. AI then writes the issue's address in that note, so the same work doesn't come up as a candidate again the next week.</p>
+<h3 id="actions">GitHub Actions starts by itself when a PR is opened</h3>
+<p>Two things in Dokkaebi run by themselves. Orca starts the work that happens at set times, and GitHub Actions starts the work that happens when a PR is opened or merged. GitHub Actions is a feature that runs predefined jobs when something happens in a repository. It runs the same way on PRs I open during the day.</p>
+<table>
+<thead><tr><th>When</th><th>What GitHub Actions does</th><th>What comes next</th></tr></thead>
+<tbody>
+<tr><td>A PR is opened</td><td>Runs the tests and leaves the result as a comment on the PR</td><td>If they fail, the script doesn't merge</td></tr>
+<tr><td>A PR is opened</td><td>Calls a reviewer AI to read the code. It comments only on serious problems, right on the line</td><td>The builder AI checks whether each comment is right and fixes the ones that are</td></tr>
+<tr><td>An app is deployed</td><td>Builds the app image for the server when the script asks. If the free quota is nearly used up, the Mac at home builds it instead</td><td>The script deploys that image</td></tr>
+<tr><td>A blog PR is merged</td><td>Deploys the site right away</td><td>Merging publishes it immediately, so I look at it and decide on the merge myself</td></tr>
+</tbody>
+</table>
+<p>The reviewer AI reads the code, and the checker AI starts the app and tries it out. Counting the builder AI, three AIs share the work on a single PR.</p>
+<h3 id="orca">In the morning I pick up in the same terminal</h3>
+<p>There is a reason I use Orca for scheduled runs. Orca is an app for running several AIs like Claude Code side by side. At the set time, Orca opens a new terminal and runs a skill in it. All I have written in Orca is a single line like <code style="white-space:nowrap">/k:dokkaebi-brief</code>.</p>
+<p>By the time I open that terminal in the morning, AI has already finished the briefing and is waiting, having read all of the night's results. I can give it the next task right away without explaining everything from the beginning.</p>
+<div class="card talk"><p class="cap">An example from a morning terminal</p><dl>
+<dt>Orca</dt><dd><code>/k:dokkaebi-brief</code></dd>
+<dt>AI</dt><dd>There are two things for you to decide.<br>1. Message about saving: the checker AI tried it and found no problems. Shall I merge it?<br>2. Notification time: the issue doesn't say which country's time zone to use, so the builder AI stopped.</dd>
+<dt class="i">Me</dt><dd>Merge number 1. For number 2, use Korean time.</dd>
+<dt>AI</dt><dd>I merged number 1. Next I'll check that the completion criteria are actually met. For number 2, I'll write Korean time in the issue and hand it over again for the next night.</dd>
+</dl></div>
+<p>AI does the same work if cron wakes it. The difference is that to continue the conversation, I would have to find it and open it again. For me, carrying on right where I read the results was much more convenient.</p>
+</section>
+
+<section>
+<h2 id="skills">Core skills</h2>
+<p>A skill is a set of work instructions I give to AI. Once I have written it down, I only need to call it by name, like <code style="white-space:nowrap">/k:dokkaebi-plan</code>, and AI works exactly that way. The <code>k</code> in front is the name of my plugin that bundles the skills. Sometimes Orca calls them at set times, and sometimes I type them myself. Dokkaebi runs on seven skills.</p>
+<ul class="skills">
+<li><div><b>/k:dokkaebi-checkup</b><span>Thursday, 5 p.m.</span></div><p>AI looks for slow spots, errors, and security problems in the running services and tells me about the important ones, 3 at most.</p></li>
+<li><div><b>/k:dokkaebi-plan</b><span>Thursday, 6 p.m.</span></div><p>AI gathers the work scattered across GitHub issues and Notion notes into one table and suggests what is worth doing this week. I choose from those.</p></li>
+<li><div><b>/k:dokkaebi-discuss</b><span>Weekend</span></div><p>AI shows me what it has researched in advance and asks me questions one at a time. Once I decide, AI writes everything up, including the plan.</p></li>
+<li><div><b>/k:dokkaebi-run</b><span>Every night</span></div><p>The builder AI picks up issues one at a time, changes the code, and opens PRs. This skill leads all of the overnight work.</p></li>
+<li><div><b>/k:dokkaebi-test</b><span>After a PR is opened</span></div><p>A new AI that didn't write the code starts the app and tries out the completion criteria in the issue one by one.</p></li>
+<li><div><b>/k:dokkaebi-check</b><span>After merge or deploy</span></div><p>AI checks whether the completion criteria are really met. If something isn't working, it reopens the issue, and if it finds another problem, it creates a new issue.</p></li>
+<li><div><b>/k:dokkaebi-brief</b><span>Every morning, 7 a.m.</span></div><p>AI gathers the night's results and shows me what I need to answer first. When I answer, AI carries on with it right there.</p></li>
+</ul>
+</section>
+
+<section>
+<h2 id="labels">Labels show whose turn it is</h2>
+<p>A label is a tag you attach to an issue or PR on GitHub. The AI working overnight can't ask me "Is it okay to do this?" So it looks at the labels to know what to do. Issues I have decided to hand over get <code>auto:ready</code>, and AI doesn't start any issue without that label.</p>
+<figure class="fig">
+<div class="boxes chain" style="--n:3"><div class="me"><b>I hand it over</b>The issue gets a label<i>auto:ready</i></div><div class="ai"><b>AI opens a PR</b>The PR gets a label<i>auto:pr</i></div><div class="sc"><b>The script or AI merges it</b>The issue is closed</div></div>
+<figcaption>How the labels change when all goes well. If something needs deciding or the work gets stuck, one of the other labels in the table below is added.</figcaption>
+</figure>
+<table class="labels">
+<thead><tr><th>Label</th><th>Meaning</th><th>Next turn</th></tr></thead>
+<tbody>
+<tr><td><code>auto:candidate</code></td><td>A problem AI found in its weekly inspection. I haven't chosen yet whether to hand it over</td><td><span class="who me">Me</span></td></tr>
+<tr><td><code>auto:discuss</code></td><td>Something must be decided before handing it over. AI researches it overnight first, then I talk it through with AI on the weekend and decide</td><td><span class="who ai">AI</span><span class="who me">Me</span></td></tr>
+<tr><td><code>auto:ready</code></td><td>Work I have handed over. AI may start it overnight</td><td><span class="who ai">AI</span></td></tr>
+<tr><td><code>auto:first</code></td><td>Urgent work. It goes together with <code>auto:ready</code>, and AI does it near the front of the line the next night</td><td><span class="who ai">AI</span></td></tr>
+<tr><td><code>auto:pr</code></td><td>A PR opened by AI. The label sets it apart from the PRs I make during the day</td><td><span class="who sc">Script</span><span class="who me">Me</span></td></tr>
+<tr><td><code>auto:changes</code></td><td>Something in the PR needs fixing. AI fixes it the next night before any new work</td><td><span class="who ai">AI</span></td></tr>
+<tr><td><code>auto:blocked</code></td><td>AI got stuck and stopped. The reason is in a comment</td><td><span class="who me">Me</span></td></tr>
+</tbody>
+</table>
+<p>I almost never add or remove labels myself. When I choose something in the app or say something in the terminal, AI and the script change the labels. In the morning conversation above, when I answer "For number 2, use Korean time," AI writes that in the issue, removes <code>auto:blocked</code>, and adds <code>auto:ready</code>.</p>
+</section>
+
+<section>
+<h2 id="app">An app that shows every project at a glance</h2>
+<p>Running several projects at once makes my head spin. Work where AI got stuck and PRs I need to look at are scattered across all of them. So I also made a simple desktop app that sorts GitHub issues and PRs by label and shows them all on one screen.</p>
+<figure class="fig shot">
+<a href="/images/ai/delegating-development-to-ai-overnight/dokkaebi-app.webp" target="_blank" rel="noopener"><picture><source media="(max-width:600px)" srcset="/images/ai/delegating-development-to-ai-overnight/dokkaebi-app-mobile.webp" width="760" height="540"><img src="/images/ai/delegating-development-to-ai-overnight/dokkaebi-app.webp" width="2120" height="1200" alt="The Dokkaebi app's status board. Cards sit in columns for stuck or problem items, PRs to review, waiting to deploy, to discuss, queued for the night, and finished this week"></picture></a>
+<figcaption>The Dokkaebi app's status board. It shows work I need to answer, work that is waiting, and finished work, in that order. Clicking a card opens the details. <span class="zoom">Click the image to see the full screen at a larger size. </span>The projects and numbers on the screen are examples made up for this post.</figcaption>
+</figure>
+<table>
+<thead><tr><th>Main feature</th><th>How I use it</th></tr></thead>
+<tbody>
+<tr><td>Status board</td><td>I see the work in every project by status. I can also group it by project. For urgent work, I press "Do first" to move it near the front of the next night's line</td></tr>
+<tr><td>Choosing</td><td>I check off work to hand over in the table AI gathered on Thursday and send it. What I choose becomes issues the next night</td></tr>
+<tr><td>Stats</td><td>I see whether the remaining work is growing or shrinking, and how many tasks AI does in a night</td></tr>
+<tr><td>Notifications</td><td>The number of things I need to answer appears in the menu bar at the top of the Mac screen. If there are still PRs for me to look at by 9 p.m., the app tells me</td></tr>
+</tbody>
+</table>
+<p>It isn't very easy to use yet. In the app I can only look and choose. To merge or answer, I have to talk to AI in the terminal.</p>
+</section>
+
+<section>
+<h2 id="day-night">Work I do by day and work I hand over at night</h2>
+<p>I don't leave everything for the night. Work that needs focus I still do the way I always have, going back and forth with AI like ping-pong. I say something, AI builds it, and I look at the result and say something again.</p>
+<p>What changed is what comes after. Once I've spent a while on focused development, I start to notice bugs and places I'd like to polish. If something doesn't have to be done right now, I don't do it right now. I register it as an overnight issue and move on.</p>
+<figure class="fig">
+<div class="boxes chain work" style="--n:2"><div class="me"><b>By day, I do it back and forth with AI</b><ul><li>Work that needs focused building</li><li>Work where I need to look and set the direction</li><li>Things that must be fixed right now</li></ul></div><div class="ai"><b>I register it as an overnight issue for AI</b><ul><li>Non-urgent bugs found while developing</li><li>Improvements that don't have to happen right now</li><li>Work where I can write down what counts as done</li></ul></div></div>
+<figcaption>When something non-urgent comes up while I'm developing during the day, I pass it on as an overnight issue.</figcaption>
+</figure>
+<p>Of the PRs merged from December 19 to 29, about 15% were made by Dokkaebi. For now, the work I do by day, going back and forth with AI, is still far larger.</p>
+</section>
+
+<section>
+<h2 id="rules">What I decided so I could hand over work</h2>
+
+<h3 id="rule-done">Every issue says what counts as done</h3>
+<p>Overnight, AI has no one to ask. So each issue has to say what counts as done and what must not be done. AI writes the draft, and I read and correct it. If that part is empty, I don't hand it over for the night. An issue looks like this.</p>
+<div class="card"><dl>
+<dt>Goal</dt><dd>When someone who isn't logged in presses save, the app shows a message explaining what to do</dd>
+<dt>Won't do</dt><dd>Don't change the login screen</dd>
+<dt>Done if</dt><dd>The message appears on both the list and detail pages. Logged-in users can still save as they do now</dd>
+</dl></div>
+<p>I don't hand over work right away if it depends on taste, like screen design, or is hard to undo, like data structures. I talk it over with AI on the weekend, settle the direction, and then hand it over.</p>
+
+<h3 id="rule-guard">A guardrail blocks dangerous commands</h3>
+<p>Just asking AI "don't deploy" is not enough. If the AI working overnight tries to change a production server or delete files outside its own working folder, the guardrail refuses the command before it runs. It also tells AI why. AI then finds another way or stops.</p>
+
+<h3 id="rule-verify">An AI that didn't build it does the checking</h3>
+<p>If you ask the AI that built something "Can you see if it works?", it tends to look only at the parts it already thought of. So a new AI does the checking. I deliberately don't pass on to it what the builder AI said. So far the checker AI has tried things out 12 times and found problems in 2 of them. One was a bug where just opening a screen reverted settings changed in another tab to their old values.</p>
+
+<h3 id="rule-merge">A script decides on merges</h3>
+<p>When AI says "It's all done," the script doesn't merge on that word alone. It checks whether the checker AI passed it, whether the tests in GitHub Actions succeeded, whether any serious problem found by the reviewer AI remains, and whether the change is one a person should look at. If the app breaks after a deploy, the script rolls it back to the previous version and turns off automatic merging and deploying for that app. Only I can turn them back on. The script has never actually had to roll anything back yet.</p>
+
+<h3 id="rule-ask">I don't press the merge button myself</h3>
+<p>I look at the PRs the script left unmerged and decide. Even then, I don't press the merge button on GitHub myself. I always have AI do the merge, because then AI also carries on with what comes after it.</p>
+<figure class="fig">
+<div class="boxes chain" style="--n:4"><div class="me"><b>I tell AI</b>"Merge this PR"</div><div class="ai"><b>AI merges</b>And deploys if needed</div><div class="ai"><b>AI checks</b>Whether the completion criteria are met</div><div class="ai"><b>AI records</b>The result and any new problems</div></div>
+</figure>
+<p>AI checks the completion criteria in the issue one by one and writes the result in the issue. If something isn't working, it reopens the issue and queues it for the next night. If it finds a different bug along the way, it creates a new issue. If I press the button myself, none of this follows right away. The next night AI does find what was missed and checks it, but I learn about problems that much later.</p>
+
+<h3 id="rule-amount">There is a limit on how much AI does in one night</h3>
+<p>AI works on one task at a time, up to 8 on weekdays and 15 on days off. If a task takes more than 60 minutes, AI stops and leaves the reason. In a project with a PR I haven't checked yet, AI doesn't start new work. I set this rule so that AI doesn't pile up more work while my checking is behind.</p>
+</section>
+
+<section>
+<h2 id="expand">I didn't hand it all over at once</h2>
+<p>My first goal was for AI to open 3 PRs in 2 weeks, and I was going to merge and deploy myself. Six days later I changed my mind. If another AI started the app and checked every PR, I thought, I could hand over merging too. For deploying, I first settled the conditions for rolling back when an app breaks, and then handed it over.</p>
+<figure class="fig">
+<div class="share" id="share"></div>
+<figcaption><i class="key me"></i>What I used to do <i class="key ai gap"></i>What AI does <i class="key sc gap"></i>What the script does. Running the app to check it, merging, and deploying are handed over only for the apps I have chosen.</figcaption>
+</figure>
+<p>I also practiced before handing things over. I deliberately put bugs into PRs I had already merged and watched whether the checker AI found them. After seeing that it did, I turned on automatic merging for just one app, and two days later for the other six. Choosing what to do and deciding how to do it are still my job.</p>
+</section>
+
+<section>
+<h2 id="trouble">Problems that came up</h2>
+<h3 id="t-spec">AI got stuck on its very first task</h3>
+<p class="fix">The issue I handed over mixed parts that were already fixed with parts that weren't, so AI couldn't decide how far to go. Once I <b>wrote the scope</b> in the issue, AI opened a PR a few minutes later. Since then I haven't handed over an issue that doesn't say what counts as done.</p>
+<h3 id="t-stuck">AI sat frozen for 7 hours early on Christmas Eve</h3>
+<p class="fix">AI had put up a prompt asking "May I run this command?", but I, the one who had to answer, was asleep. AI stopped at 4:41 a.m., and I didn't find out until after noon. Now, when AI tries to use a command like that, <b>the guardrail refuses it without asking</b>, and AI finds another way. If AI doesn't move for more than 20 minutes, the morning briefing tells me it seems to have stopped.</p>
+</section>
+
+<section>
+<h2 id="backlog">Work keeps piling up</h2>
+<p>When there is a lot to hand over, some issues are bound to pile up. With AI helping even to write the issues, I was handing over work faster than AI could finish it. The number of issues waiting for AI went from 17 to 76 in four days. Here is what I have changed along the way.</p>
+<table class="wide">
+<thead><tr><th>What I changed</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>Raised the number of tasks AI does per night</td><td>At first it was 1 a night. I raised it to 5, then 8, and up to 15 on days off, when I have more time to look at the results</td></tr>
+<tr><td>Had AI do large, multi-step work first</td><td>When AI worked in the order I handed things over, only the small tasks got done first. In large work, the early steps were delayed and the later ones kept waiting. Now small tasks are mostly done on days off</td></tr>
+<tr><td>Made it possible to move urgent work up</td><td>Issues I marked "Do first" or that are due within a week jump the line</td></tr>
+<tr><td>Moved up the time AI starts working</td><td>With the added time for AI to start the app and check it, the night was too short. I moved the start from 4:30 a.m. to 2:40 a.m.</td></tr>
+</tbody>
+</table>
+<p>Even so, more work still comes in than goes out. In the three days from December 27 to 29, AI opened 22 PRs, but 69 issues registered in those same three days are still waiting. Doing more won't solve it by itself either. More PRs also mean more for me to check. So these days I care less about getting everything done and more about deciding what to do first.</p>
+<h3 id="t-stale">Issues that wait too long go out of date</h3>
+<p class="fix">There is one more problem with piled-up issues. An issue describes the code as it was on the day it was written. But every night AI finishes earlier tasks and changes the code. So the issues left behind may describe problems that are already fixed or screens that look different now. If AI takes that at face value, it builds the wrong thing.</p>
+<p class="fix">This is also why Dokkaebi's first task got stuck. Work finished earlier had already fixed part of the problem, but the issue still had the old description. AI does stop when something looks off, but there is still nothing in place that picks out old issues ahead of time. So I shouldn't let too many issues pile up, and for the ones that have waited a long time, I <b>need to reread them against the current code.</b></p>
+</section>
+
+<section>
+<h2 id="limits">The downside: it is built around my system</h2>
+<p>My skills have a clear weakness. I made them for my own use from the start, so they aren't general enough for someone else to use as they are. The list of projects AI works on overnight is a setting. But the parts that do the actual work, like starting and deploying the apps, have the names of my projects and tools written right in. The longest one, <code style="white-space:nowrap">/k:dokkaebi-run</code>, is about 500 lines, and 40 of them contain such names.</p>
+<figure class="fig">
+<div class="boxes work" style="--n:2"><div class="sc"><b>What can be used elsewhere</b><ul><li>An issue format that says what counts as done</li><li>Separating the builder AI from the checker AI</li><li>A guardrail that blocks dangerous commands</li><li>Rules for how much to do per night and in what order</li></ul></div><div class="st box"><b>What is tied to my system</b><ul><li>How to start the apps. Written separately for each of the seven</li><li>How to deploy and roll back. Fitted to my servers</li><li>Where work is gathered. It reads my Notion and notes folder</li><li>Scheduled runs. Built on the assumption of Orca</li></ul></div></div>
+</figure>
+<p>So I don't recommend taking these skills as they are. I think it's better to borrow only the structure and rules, and build new skills that fit your own system together with AI.</p>
+</section>
+
+<section>
+<h2 id="start">How to start small</h2>
+<p>You don't need to build this whole structure from the start. If I were starting over, I would go in this order.</p>
+<ol>
+<li>Write up one small, non-urgent task including what counts as done, give it to AI before bed, and walk away</li>
+<li>Decide what AI must not do, and have a guardrail block it</li>
+<li>If a few days go by without problems, have Orca or cron wake AI at a set time</li>
+<li>Add a second AI that checks the results</li>
+<li>Hand merging and deploying to a script last of all, starting with one app</li>
+</ol>
+</section>
+
+<section>
+<h2 id="time">So, did I end up with time to spare?</h2>
+<p>I didn't. On days off I still talked to AI more than 100 times a day. Building and fixing Dokkaebi alone took more than 50 PRs.</p>
+<p>Still, where my time goes has changed. Before, my existing projects alone took more time than I had, so I couldn't start the new ones I wanted to do. Once I handed the non-urgent work to the night, I could start what I had been putting off. In the three days from December 27 to 29, I started three new sites: one for playing janggi (Korean chess) on the web, one with the family trees of famous people, and one that shows in 3D what is in space right now. In those same three days, AI opened 22 PRs in my existing projects.</p>
+<p>I don't hand the new projects over to the night yet. There is a lot of direction to settle, so I build them by day, going back and forth with AI. I can work on new projects during the day because the overnight AI takes care of the existing ones.</p>
+</section>
+
+<section>
+<h2 id="delegate">Working with AI means delegating</h2>
+<p>This is what I most want to say in this post. If I sit next to AI and give it one instruction at a time, then no matter how fast it is, the work moves only as fast as I can look and answer. Running several AIs only gave me more places to go and check. I don't need to wait while AI works. But for that, I first had to change the way I work.</p>
+<table class="three">
+<thead><tr><th></th><th>When I watch over it</th><th>When I delegate</th></tr></thead>
+<tbody>
+<tr><td>Before starting</td><td>I say something short and start right away</td><td>I write down what counts as done and what must not be done</td></tr>
+<tr><td>While AI works</td><td>I wait, watching the screen</td><td>I sleep or do something else</td></tr>
+<tr><td>When AI gets stuck</td><td>I answer right away</td><td>AI leaves the reason and moves on to the next task</td></tr>
+<tr><td>When it is done</td><td>I check everything from the beginning</td><td>Another AI checks first, and I look at its result and decide</td></tr>
+</tbody>
+</table>
+<p>Delegation takes preparation. Work with a vague scope got stuck on the very first day, and a single prompt once left AI frozen for 7 hours. So I wrote down what counts as done, decided what must not be done, and gave the checking to someone other than the one who built it. When AI did well, I handed over more. These are the same things you need when you delegate work to people.</p>
+</section>
+
+<section>
+<h2 id="next">What should I spend my time on now?</h2>
+<p>What's left is to figure out where to spend the daytime hours I gained by handing work to the night. Starting new projects is good, but in the end that is development too. Maybe because it's what I'm used to, whenever I have time I end up developing again. But to choose well what to build, I need to know things, and AI can't do the studying for me.</p>
+<p>I'm going to meet people I haven't been meeting, read books I haven't been reading, and try things in fields I know nothing about. I don't know what will turn out to be right, but I think it's better to just try.</p>
+</section>
+
+<section class="refs">
+<h2 id="refs">References</h2>
+<p>Claude Code docs: <a href="https://code.claude.com/docs/en/skills">Skills</a> · <a href="https://code.claude.com/docs/en/hooks">Hooks</a> · <a href="https://code.claude.com/docs/en/headless">Running non-interactively</a></p>
+<p>The app I used for scheduled runs: <a href="https://github.com/stablyai/orca">Orca</a></p>
+<p>The automatic jobs that run when a PR is opened: <a href="https://docs.github.com/ko/actions">GitHub Actions docs</a></p>
+</section>
+
+<script>
+{
+const N=12,R=[['Fix code, open PR',1,'from 19th'],['Check after merge',2,'from 20th'],['Pre-research topics',3,'from 21st'],['Run app to check',8,'from 26th'],['Merge',9,'from 27th',1],['Deploy',9,'from 27th',1],['Choose what to do',N],['Decide how',N]];
+document.getElementById('share').innerHTML='<div class="axis"><span></span><p><span style="padding:0">Dec 18</span><span style="padding:0">Dec 29</span></p></div>'+R.map(([n,d,t,s])=>`<div>${n}<p><span class="me" style="width:${d/N*100}%">${d>1?'Me':''}</span>${t?`<span class="${s?'sc':'ai'}" style="width:${(N-d)/N*100}%">${s?'Script':'AI'}<em>, ${t}</em></span>`:''}</p></div>`).join('');
+}
+</script>
+
+</body>
+</html>
