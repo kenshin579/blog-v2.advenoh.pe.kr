@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>git worktree 가이드</title>
+<style>
+/* blog-v2 Bento 테마용 blog.html 뼈대. embed-blog-html 스킬이 복사해서 쓴다.
+   - 블로그 글 본문 칼럼(약 720px)에 iframe 으로 들어간다. 제목·날짜·태그는 블로그 히어로 카드가 보여준다
+   - 블로그 넓게 읽기(목차 접기)에서는 iframe 이 900px 까지 넓어진다. 그림·격자는 고정 px 폭 대신 유동 폭으로 만든다
+   - id 가 붙은 h2/h3 만 블로그 목차에 오른다. 자체 목차 nav 는 두지 않는다
+   - 임베드되면 html[data-framed] 가 붙는다. 배경을 투명하게 둬서 글 배경이 비치게 한다
+   - html/body 에 height:100% 나 vh 단위를 쓰지 않는다 (높이 자동 맞춤이 <html> 박스 높이를 읽는다)
+   - 글꼴은 블로그가 --font-sans / --font-mono 로 넘겨준다. :root 에서 이 두 변수를 직접 정의하지 않는다 */
+
+/* ---------- 테마 토큰 (app/globals.css 의 --bento-* 값과 같다) ---------- */
+:root{
+  color-scheme:light;
+  --bg:#F2EFEA;--card:#FFFFFF;--ink:#0F0F0F;--dim:#6B6B6B;
+  --line:rgb(15 15 15/.10);--line-soft:rgb(15 15 15/.06);
+  --accent:#16A968;--accent-ink:#0B7A48;--accent-soft:#CDEFDD;
+  --butter:#F5E6A8;--rose:#F5D5CB;--sage:#D9E4D4;--lavender:#E0D5F0;
+  --code-bg:#0F0F0F;--code-ink:#E8E6E1;--inline-code:rgb(15 15 15/.06);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme=light]){
+    color-scheme:dark;
+    --bg:#161512;--card:#1F1D1A;--ink:#F4F1EA;--dim:#8C857A;
+    --line:rgb(244 241 234/.12);--line-soft:rgb(244 241 234/.07);
+    --accent:#16A968;--accent-ink:#5BD39A;--accent-soft:#164C31;
+    --butter:#4A4220;--rose:#4A2F2F;--sage:#3A4A3A;--lavender:#3A3050;
+    --code-bg:#0B0B0B;--code-ink:#E8E6E1;--inline-code:rgb(255 255 255/.10);
+  }
+}
+:root[data-theme=dark]{
+  color-scheme:dark;
+  --bg:#161512;--card:#1F1D1A;--ink:#F4F1EA;--dim:#8C857A;
+  --line:rgb(244 241 234/.12);--line-soft:rgb(244 241 234/.07);
+  --accent:#16A968;--accent-ink:#5BD39A;--accent-soft:#164C31;
+  --butter:#4A4220;--rose:#4A2F2F;--sage:#3A4A3A;--lavender:#3A3050;
+  --code-bg:#0B0B0B;--code-ink:#E8E6E1;--inline-code:rgb(255 255 255/.10);
+}
+
+/* ---------- 기본 (블로그 .prose-bento 와 같은 타이포그래피) ---------- */
+*{box-sizing:border-box;min-width:0}
+html{background:var(--bg)}
+html[data-framed]{background:transparent}
+body{
+  margin:0 auto;max-width:760px;padding:32px 16px 48px;
+  color:var(--ink);
+  font:17px/1.75 var(--font-sans,"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif);
+  -webkit-font-smoothing:antialiased;overflow-x:clip;
+}
+[data-framed] body{max-width:none;padding:0}
+
+h2,h3{margin:0;color:var(--ink)}
+h2{font-size:1.875rem;font-weight:900;letter-spacing:-.035em;line-height:1.25;margin:0 0 .75rem;text-wrap:balance}
+h3{font-size:1.125rem;font-weight:800;letter-spacing:-.02em;line-height:1.35;margin-bottom:6px}
+p{margin:0 0 1.25rem}
+b,strong{font-weight:700}
+a{color:var(--accent-ink);text-underline-offset:2px;text-decoration-thickness:1px}
+a:hover{text-decoration-thickness:2px}
+ul,ol{padding-left:1.5rem;margin:0 0 1.25rem}
+li{margin-bottom:.5rem}
+li::marker{color:var(--dim)}
+code{font-family:var(--font-mono,"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace);font-size:.875em;padding:.125em .375em;border-radius:4px;background:var(--inline-code);overflow-wrap:anywhere}
+pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 var(--font-mono,"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace)}
+pre code{padding:0;background:none;font-size:inherit}
+code,pre,.mono,.br,.nm,.fn{font-variant-ligatures:none}
+
+section+section{margin-top:3rem}
+.intro{color:var(--dim)}
+
+/* ---------- 자주 쓰는 블록 ---------- */
+/* 흰 카드 (블로그 bento-card) */
+.card{background:var(--card);border-radius:20px;padding:20px}
+/* 요점 상자 */
+.note{padding:14px 16px;background:var(--accent-soft);border-radius:14px;font-size:15px;line-height:1.65}
+/* 주의 상자 */
+.warn{padding:20px 22px;border-radius:20px;background:var(--rose)}
+/* 강조 상자 (블로그 인용구 색) */
+.hi{padding:20px 22px;border-radius:20px;background:var(--butter)}
+/* 코드·명령 블록 (블로그 코드블록과 같은 어두운 카드) */
+.code{padding:16px 18px;border-radius:20px;background:var(--code-bg);color:var(--code-ink)}
+/* 2칸 격자 */
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+/* 알약 버튼 (선택형 토글) */
+.pill{font:inherit;font-size:14px;font-weight:600;min-height:40px;padding:6px 16px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.pill:hover{border-color:var(--ink)}
+.pill[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--card)}
+.pill:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+
+/* 표 (블로그 GFM 표) */
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;margin-top:16px;font-size:15px;line-height:1.6}
+thead{border-bottom:2px solid var(--line)}
+th,td{text-align:left;vertical-align:top;padding:10px 10px 10px 0}
+th{font-weight:700;font-size:13px;color:var(--dim)}
+tbody tr{border-bottom:1px solid var(--line-soft)}
+
+.refs{font-size:14px;color:var(--dim)}
+.refs h2{font-size:1.25rem}
+
+/* ---------- 이 글 전용 ---------- */
+.small{font-size:15px;color:var(--dim);line-height:1.65}
+.card p:last-child,.note p:last-child,.hi p:last-child{margin-bottom:0}
+.card ul{margin:8px 0 0;font-size:16px}
+.term{margin:12px 0;padding:16px 18px;border-radius:20px;background:var(--code-bg);color:var(--code-ink);font-size:13.5px}
+.term .cmd{font-weight:700}
+.term .cmd::before{content:"$ ";color:var(--accent)}
+.term .cm{color:color-mix(in srgb,var(--code-ink) 55%,transparent)}
+.term .err{color:#F5D5CB} /* 터미널 바탕은 두 테마 모두 어두워서 라이트 --rose 값을 고정으로 쓴다 */
+.mono{font-family:var(--font-mono,"JetBrains Mono",ui-monospace,Menlo,monospace)}
+.br{display:inline-block;font-family:var(--font-mono,"JetBrains Mono",ui-monospace,Menlo,monospace);font-size:13px;font-weight:700;background:var(--card);color:var(--ink);border-radius:999px;padding:1px 10px;line-height:1.6}
+.badge{display:inline-block;font-size:12px;font-weight:800;border-radius:999px;padding:0 8px;margin-left:6px;background:var(--ink);color:var(--card);white-space:nowrap;vertical-align:1px}
+
+/* 구조도: .git 본체 하나 + 작업 폴더 셋 */
+.core{background:var(--card);border-radius:20px;padding:18px;max-width:560px;margin:8px auto 0}
+.core-h{font-weight:800;font-size:18px;letter-spacing:-.02em;text-align:center;margin-bottom:12px}
+.core-h span{font-weight:500;font-size:14px;color:var(--dim);margin-left:6px}
+.chips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.chip{background:var(--bg);border-radius:12px;padding:10px 6px;text-align:center;line-height:1.35}
+.chip b{display:block;font-size:15px}
+.chip code{background:none;padding:0;font-size:12.5px;color:var(--dim)}
+.bus{position:relative;height:30px}
+.bus::before{content:"";position:absolute;left:50%;top:0;height:100%;border-left:2px solid var(--dim)}
+.bus::after{content:"";position:absolute;left:16.6%;right:16.6%;bottom:0;border-top:2px solid var(--dim)}
+.trees{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:16px}
+.wt{position:relative;border-radius:20px;padding:16px;background:var(--c)}
+.wt::before{content:"";position:absolute;left:50%;top:-18px;height:16px;border-left:2px solid var(--dim)}
+.w1{--c:var(--accent-soft)}.w2{--c:var(--rose)}.w3{--c:var(--lavender)}
+.nm{font-family:var(--font-mono,"JetBrains Mono",ui-monospace,Menlo,monospace);font-weight:700;font-size:14px;overflow-wrap:anywhere}
+.kind{display:block;font-size:13px;color:var(--dim);margin:2px 0 8px}
+.wt p{font-size:14px;line-height:1.5;margin:8px 0 0}
+.wt p.small{font-size:13px}
+.maptip{display:none;text-align:center;color:var(--dim);font-size:14px;margin:10px 0 0}
+
+/* 단계 그림 (공통 엔진) */
+.sn-list{display:flex;flex-wrap:wrap;gap:6px;margin:16px 0 14px}
+.sn-bar{display:flex;align-items:center;gap:10px;margin-top:14px;padding:6px;border-radius:999px;background:var(--card)}
+.sn-now{flex:1;text-align:center;font-weight:700;font-size:15px;line-height:1.4}
+.sn-now b{color:var(--accent-ink);margin-right:10px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sn-bar .pill{flex:none}
+.sn-bar .pill:disabled{opacity:.35;cursor:default}
+.sn-desc{margin:14px 0 0}
+.folders{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.folder{border-radius:16px;padding:12px 14px;background:var(--c);transition:opacity .2s}
+.folder .fn{font-family:var(--font-mono,"JetBrains Mono",ui-monospace,Menlo,monospace);font-weight:700;overflow-wrap:anywhere}
+.folder .fx{font-size:14px;color:var(--dim);margin-top:6px;line-height:1.5}
+.folder.gone{opacity:.45}
+.folder.gone .fn{text-decoration:line-through}
+
+/* 공유 그림: 커밋 창고 + 이름표 + 폴더 */
+.sh-store{background:var(--card);border-radius:20px;padding:16px}
+.sh-h{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-weight:800;font-size:17px;letter-spacing:-.02em;margin-bottom:10px}
+.sh-h .dim{font-weight:500;font-size:14px;color:var(--dim)}
+.sh-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.sh-lab{font-size:13px;font-weight:700;color:var(--dim);margin-bottom:6px}
+.sh-c,.sh-tag{font-size:14px;line-height:1.45;padding:7px 10px;border-radius:12px;background:var(--bg);margin-bottom:6px}
+.sh-c.new{box-shadow:inset 0 0 0 2px var(--accent)}
+.sh-new{font-size:13px;font-weight:700;color:var(--accent-ink);margin-left:6px}
+.sh-tag{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px}
+.sh-tag s{color:var(--dim)}
+.sh-tag.moved{background:var(--butter)}
+.sh-who{flex-basis:100%;font-size:13px;color:var(--dim)}
+.sh-mk{flex:none;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;border:1.5px solid var(--accent-ink);color:var(--accent-ink);font-size:12px;font-weight:800;line-height:1}
+.sh-mk.on{background:var(--accent);border-color:var(--accent);color:var(--card)}
+.sh-hl{box-shadow:0 0 0 2px var(--accent)}
+.sh-link{width:0;height:18px;margin:0 auto;border-left:2px dashed var(--dim)}
+.sh-folders{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.sh-f{border-radius:16px;padding:12px 14px;font-size:14px;line-height:1.5;background:var(--c)}
+.sh-f.warn{box-shadow:inset 0 0 0 2px var(--ink)}
+.sh-f.warn .sh-files{color:var(--ink);font-weight:700}
+.sh-f .fn{font-family:var(--font-mono,"JetBrains Mono",ui-monospace,Menlo,monospace);font-weight:700;overflow-wrap:anywhere}
+.sh-head{margin-top:6px}
+.sh-files{display:flex;gap:6px;align-items:flex-start;margin-top:8px;color:var(--dim);border-radius:8px}
+.sh-note{margin-top:2rem}
+.sh-cap{margin:0 0 6px;font-weight:700;font-size:15px}
+.tag{display:inline-block;font-size:13px;font-weight:800;border-radius:999px;padding:1px 10px;margin-right:6px}
+.tag-yes{background:var(--accent-soft)}
+.tag-no{background:var(--rose)}
+.sh-sum{margin-top:2rem}
+.sh-sum .note{margin-top:16px}
+
+/* main 반영: pull 흐름 */
+.pl-flow{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr);margin:16px 0 8px}
+.pl-node{background:var(--card);border-radius:20px;padding:14px 16px;display:flex;flex-direction:column;gap:4px}
+.pl-node b{font-size:16px;font-weight:800;letter-spacing:-.01em}
+.pl-node span{font-size:14px;line-height:1.5;color:var(--dim)}
+.pl-node em{font-style:normal;font-weight:700;color:var(--ink)}
+.pl-shared{background:var(--accent-soft)}
+.pl-local{background:var(--rose)}
+.pl-arrow{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 8px;font-size:13px;font-weight:700;color:var(--dim);white-space:nowrap}
+.pl-arrow::after{content:"→";font-size:22px;line-height:1}
+
+/* 폴더 위치 */
+.opt{background:var(--card);border-radius:20px;padding:18px;display:flex;flex-direction:column;gap:8px}
+.opt.best{background:var(--accent-soft)}
+.opt h3{margin:0}
+.opt pre{background:var(--bg);border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.5;white-space:pre;overflow-x:auto;overflow-wrap:normal}
+.opt.best pre{background:var(--card)}
+.opt ul{margin:0;padding-left:1.2rem;font-size:15px;line-height:1.6}
+.opt li{margin-bottom:.35rem}
+.verdict{align-self:flex-start;font-size:13px;font-weight:800;border-radius:999px;padding:2px 12px}
+.v-no{background:var(--rose)}.v-mid{background:var(--lavender)}.v-best{background:var(--accent);color:var(--card)}.v-many{background:var(--sage)}
+.recs li{margin-bottom:.75rem}
+
+.cmdt td:first-child code{white-space:nowrap}
+tr.hl td{background:var(--accent-soft)}
+.uses{columns:2 300px;column-gap:32px}
+.uses li{break-inside:avoid}
+
+@media (max-width:600px){
+  h2{font-size:1.5rem}
+  .grid2{grid-template-columns:minmax(0,1fr)}
+  .trees,.sh-cols,.pl-flow{grid-template-columns:minmax(0,1fr)}
+  .chips{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .bus,.wt::before{display:none}
+  .maptip{display:block}
+  .trees{margin-top:10px}
+  .pl-arrow{padding:6px 0}
+  .pl-arrow::after{content:"↓"}
+  .cmdt td:first-child code{white-space:normal}
+  table{font-size:14px}
+  .stack thead{display:none}
+  .stack tr{display:grid;padding:10px 0}
+  .stack td{display:flex;flex-direction:column;padding:3px 0}
+  .stack td::before{content:attr(data-l);font-size:13px;color:var(--dim);font-weight:700}
+  .sn-bar{border-radius:20px}
+}
+@media (prefers-reduced-motion:reduce){.folder{transition:none}}
+</style>
+</head>
+<body>
+
+<section>
+<p>git worktree는 저장소 하나(<code>.git</code>)에 작업 폴더를 여러 개 붙이는 기능이다. 폴더마다 다른 브랜치를 체크아웃해 두고, 브랜치를 바꾸는 대신 <code>cd</code>로 폴더를 옮긴다. 폴더는 저장소 바깥 형제 위치에 만드는 것이 기본이다.</p>
+</section>
+
+<section>
+<h2 id="structure">본체는 하나, 작업 폴더는 여러 개다</h2>
+<div class="core" role="img" aria-label=".git 저장소 본체 하나를 세 작업 폴더가 함께 쓰는 구조">
+  <div class="core-h">.git<span>저장소 본체 · 하나만 있다</span></div>
+  <div class="chips">
+    <div class="chip"><b>커밋</b><code>objects/</code></div>
+    <div class="chip"><b>브랜치·태그</b><code>refs/</code></div>
+    <div class="chip"><b>stash</b><code>refs/stash</code></div>
+    <div class="chip"><b>설정</b><code>config</code></div>
+  </div>
+</div>
+<div class="bus" aria-hidden="true"></div>
+<p class="maptip">아래 세 폴더가 모두 위의 본체 하나를 같이 쓴다</p>
+<div class="trees">
+  <div class="wt w1"><div class="nm">~/src/myapp/</div><span class="kind">메인 worktree (처음 clone한 폴더)</span><span class="br">feat/login</span><p>HEAD · index · 작업 파일</p><p class="small">.git = 진짜 폴더(본체)</p></div>
+  <div class="wt w2"><div class="nm">~/src/myapp-hotfix-worktree/</div><span class="kind">linked worktree</span><span class="br">hotfix/crash</span><p>HEAD · index · 작업 파일</p><p class="small">.git = 본체를 가리키는 한 줄 파일</p></div>
+  <div class="wt w3"><div class="nm">~/src/myapp-review-worktree/</div><span class="kind">linked worktree</span><span class="br">pr-42</span><p>HEAD · index · 작업 파일</p><p class="small">.git = 본체를 가리키는 한 줄 파일</p></div>
+</div>
+<p style="margin-top:1.25rem">처음 <code>git clone</code>한 폴더가 메인 worktree이고, <code>git worktree add</code>로 늘린 폴더가 linked worktree다. linked worktree의 <code>.git</code> 파일 내용은 <code>gitdir: ~/src/myapp/.git/worktrees/myapp-hotfix-worktree</code> 한 줄이다. 본체의 <code>.git/worktrees/&lt;이름&gt;/</code>에는 HEAD·index 같은 관리 기록만 있다(예제에서 24KB). 작업 파일은 <code>add</code>에 준 경로에 생긴다.</p>
+</section>
+
+<section>
+<h2 id="shared">커밋과 브랜치는 공유하고, 작업 상태는 폴더마다 따로 둔다</h2>
+<div class="grid2">
+  <div class="card">
+    <h3>모든 폴더가 공유</h3>
+    <ul>
+      <li>커밋과 파일 이력 (objects)</li>
+      <li>브랜치·태그·원격 브랜치 (<code>refs/</code> 아래 전부)</li>
+      <li>stash 목록</li>
+      <li>저장소 설정 (<code>.git/config</code>)</li>
+    </ul>
+    <p class="small">한 폴더에서 커밋하면 다른 폴더에서 push·fetch 없이 바로 보인다.</p>
+  </div>
+  <div class="card">
+    <h3>폴더마다 따로</h3>
+    <ul>
+      <li>작업 파일 (체크아웃된 내용)</li>
+      <li>HEAD (지금 체크아웃한 브랜치)</li>
+      <li>index (스테이징 영역, <code>git add</code>한 것)</li>
+      <li>진행 중인 bisect 상태 등</li>
+    </ul>
+    <p class="small">그래서 한 폴더에서 수정 중이어도 다른 폴더는 영향을 받지 않는다.</p>
+  </div>
+</div>
+</section>
+
+<section>
+<h2 id="share-meaning">공유된다는 것은 같은 이름표를 본다는 뜻이다</h2>
+<p>브랜치는 "이 커밋을 가리킨다"라고 적어 둔 이름표다. 커밋과 이름표는 <code>.git</code> 본체에 한 벌만 있고, worktree 폴더는 그중 하나를 "지금 쓰는 중"(HEAD)으로 잡고 있을 뿐이다. 그림의 번호 원은 단계마다 보는 자리다.</p>
+<div class="sn" id="sn-share">
+  <div class="sn-list"></div>
+  <div class="sn-fig"></div>
+  <div class="sn-bar"><button class="pill sn-prev">← 이전</button><div class="sn-now" aria-live="polite"></div><button class="pill sn-next">다음 →</button></div>
+  <p class="sn-desc"></p>
+  <pre class="term sn-term"></pre>
+</div>
+
+<div class="sh-note">
+  <h3>4단계의 커밋은 myapp-hotfix에서도 보이는가</h3>
+  <p><b>커밋 내용은 <code>git log</code>·<code>git show</code>로 바로 볼 수 있다. 하지만 그 변경이 hotfix의 작업 파일이나 브랜치(<code>hotfix/crash</code>)에 들어오지는 않는다.</b> 커밋은 본체에 있어서 어느 폴더에서든 꺼내 볼 수 있다. 폴더의 파일은 그 폴더가 체크아웃한 브랜치만 따른다. "볼 수 있다"와 "내 폴더에 들어온다"는 다르다.</p>
+  <div class="grid2">
+    <div>
+      <p class="sh-cap"><span class="tag tag-yes">보인다</span>커밋 기록, 파일 내용, 바뀐 부분</p>
+<pre class="term"><span class="cm"># myapp-hotfix 폴더에서</span>
+<span class="cmd">git log --oneline -1 feat/login</span>
+4710274 로그인 버튼
+<span class="cmd">git show feat/login:login.js</span>
+login
+more
+<span class="cmd">git show --format="%h %s" 4710274</span>
+4710274 로그인 버튼
+
+diff --git a/login.js b/login.js
+index a46884d..28e6572 100644
+--- a/login.js
++++ b/login.js
+@@ -1 +1,2 @@
+ login
++more</pre>
+    </div>
+    <div>
+      <p class="sh-cap"><span class="tag tag-no">안 들어온다</span>작업 파일과 지금 브랜치 이력</p>
+<pre class="term"><span class="cm"># myapp-hotfix 폴더에서</span>
+<span class="cmd">ls</span>
+app.js
+<span class="cmd">git log --oneline</span>
+beb4562 크래시 수정
+afbf897 앱 기본 구조
+<span class="cmd">git branch --contains 4710274</span>
++ feat/login</pre>
+      <p class="small"><code>login.js</code> 파일은 폴더에 없고, 지금 브랜치 이력에도 <code>4710274</code>가 없다. 이 커밋을 담은 브랜치는 <code>feat/login</code>뿐이다.</p>
+    </div>
+  </div>
+  <p class="small">볼 때는 <code>git commit</code>이 아니라 <code>git log</code>·<code>git show</code>를 쓴다. <code>git commit</code>은 커밋을 새로 만드는 명령이다. hotfix 쪽으로 가져오려면 hotfix 폴더에서 직접 합친다: <code>git merge feat/login</code>, <code>git rebase feat/login</code>, 커밋 하나만이면 <code>git cherry-pick 4710274</code>.</p>
+</div>
+
+<div class="sh-sum">
+  <div>
+    <h3>백엔드 식으로 보면 DB 하나에 붙은 세션 여러 개다</h3>
+    <div class="scroll">
+    <table class="stack">
+      <thead><tr><th>git worktree</th><th>DB 비유</th></tr></thead>
+      <tbody>
+        <tr><td data-l="git worktree"><code>.git</code> 본체</td><td data-l="DB 비유">DB 하나</td></tr>
+        <tr><td data-l="git worktree">worktree 폴더</td><td data-l="DB 비유">세션. 각자 커서(HEAD)를 갖는다</td></tr>
+        <tr><td data-l="git worktree">커밋 안 한 변경</td><td data-l="DB 비유">커밋 전 트랜잭션. 다른 세션은 못 본다</td></tr>
+        <tr><td data-l="git worktree"><code>git commit</code></td><td data-l="DB 비유">INSERT하고 이름표를 UPDATE한 뒤 커밋. 다른 세션이 바로 본다</td></tr>
+        <tr><td data-l="git worktree">clone 한 번 더</td><td data-l="DB 비유">DB를 복제한 서버 한 대 더. 맞추려면 push·fetch(복제)가 필요하다</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </div>
+  <div class="note">
+    <h3>한 줄로 정리하면</h3>
+    <p><b>커밋한 것은 모두의 것, 커밋 안 한 것은 그 폴더 것이다.</b></p>
+    <p>여기서 "공유"는 내 컴퓨터 안의 폴더끼리 이야기다. GitHub 같은 원격에 올리거나 다른 사람과 나누려면 여전히 <code>git push</code>를 해야 한다.</p>
+  </div>
+</div>
+</section>
+
+<section>
+<h2 id="hotfix">작업 중 핫픽스: stash 없이 옆 폴더에서 고친다</h2>
+<p>로그인 기능을 만드는 중에 운영에서 급한 버그가 터진 상황이다. 단계를 넘기면 폴더 상태와 실제 터미널 출력이 바뀐다.</p>
+<div class="sn" id="sn-hot">
+  <div class="sn-list"></div>
+  <div class="folders sn-fig"></div>
+  <div class="sn-bar"><button class="pill sn-prev">← 이전</button><div class="sn-now" aria-live="polite"></div><button class="pill sn-next">다음 →</button></div>
+  <p class="sn-desc"></p>
+  <pre class="term sn-term"></pre>
+</div>
+</section>
+
+<section>
+<h2 id="pull">main의 새 커밋은 그 브랜치가 열린 폴더에서 받는다</h2>
+<p><code>git pull</code>은 두 단계다. ① fetch로 받은 커밋은 모든 폴더가 같이 보지만, ② merge는 pull을 실행한 폴더의 지금 브랜치에만 합친다. 그래서 main이 아닌 브랜치가 열린 폴더에서 pull하면 로컬 main은 그대로다.</p>
+<div class="pl-flow" role="img" aria-label="git pull은 모든 폴더가 보는 fetch와, 실행한 폴더의 브랜치에만 닿는 merge로 나뉜다">
+  <div class="pl-node"><b>원격 origin</b><span>main에 새 커밋</span></div>
+  <div class="pl-arrow">① fetch</div>
+  <div class="pl-node pl-shared"><b>origin/main</b><span>본체에 있어 <em>모든 폴더</em>가 같이 본다</span></div>
+  <div class="pl-arrow">② merge</div>
+  <div class="pl-node pl-local"><b>지금 체크아웃된 브랜치</b><span><em>pull을 실행한 폴더</em>의 브랜치만 바뀐다</span></div>
+</div>
+<div class="scroll">
+<table class="stack">
+  <thead><tr><th>하려는 일</th><th>어디서</th><th>명령</th></tr></thead>
+  <tbody>
+    <tr><td data-l="하려는 일">hotfix 작업에 main의 새 커밋 반영</td><td data-l="어디서">hotfix 폴더</td><td data-l="명령"><code>git fetch origin</code><br><code>git rebase origin/main</code></td></tr>
+    <tr><td data-l="하려는 일">로컬 main 최신화</td><td data-l="어디서">main이 열린 폴더 <span class="small">(다른 폴더에서 당기면 거부된다)</span></td><td data-l="명령"><code>git pull</code></td></tr>
+    <tr><td data-l="하려는 일">로컬 main 최신화 (main이 어디에도 안 열림)</td><td data-l="어디서">아무 폴더</td><td data-l="명령"><code>git fetch origin main:main</code></td></tr>
+  </tbody>
+</table>
+</div>
+<p class="note" style="margin-top:16px">추천: 메인 폴더(<code>~/src/myapp</code>)를 main 전용으로 두면 "main 갱신은 myapp에서 <code>git pull</code>" 하나만 기억하면 된다.</p>
+</section>
+
+<section>
+<h2 id="placement">worktree는 저장소 바깥 형제 폴더에 만든다</h2>
+<p>git은 아래 네 위치를 모두 막지 않는다. 앞의 세 위치에 직접 만들어 보면 모두 생성과 커밋이 정상으로 된다. 차이는 IDE와 도구 쪽에서 생긴다.</p>
+<div class="grid2">
+  <div class="opt">
+    <span class="verdict v-no">쓰지 않는다</span>
+    <h3><code>.git</code> 안</h3>
+<pre>myapp/
+├── .git/
+│   ├── worktrees/  관리 기록
+│   └── wt-y/       작업 폴더
+└── src/</pre>
+    <ul>
+      <li>VS Code 탐색기는 기본으로 <code>.git</code>을 숨겨 원본 창에서 안 보인다</li>
+      <li><code>.git</code>을 옮기거나 지울 때 같이 사라진다</li>
+      <li>쓰는 관례가 아니라 남이 보면 헷갈린다</li>
+    </ul>
+  </div>
+  <div class="opt">
+    <span class="verdict v-mid">ignore + IDE 제외 필요</span>
+    <h3>저장소 안</h3>
+<pre>myapp/
+├── .git/
+├── .gitignore  .worktrees/
+├── .worktrees/
+│   └── x/      작업 폴더
+└── src/</pre>
+    <ul>
+      <li>ignore 전에는 원본 <code>git status</code>에 <code>?? .worktrees/</code>로 잡힌다</li>
+      <li>원본을 연 IDE가 사본까지 트리·인덱싱·검색에 넣을 수 있다</li>
+      <li>루트에서 <code>**/*</code>로 도는 lint·test도 사본을 잡을 수 있다</li>
+      <li>VS Code <code>files.exclude</code>, JetBrains "Mark Directory as Excluded"로 뺀다</li>
+    </ul>
+  </div>
+  <div class="opt best">
+    <span class="verdict v-best">기본 권장</span>
+    <h3>바깥 형제 폴더</h3>
+<pre>~/src/
+├── myapp/
+└── myapp-login-worktree/</pre>
+    <ul>
+      <li>원본과 완전히 분리된다</li>
+      <li>폴더 하나를 IDE 창 하나로 열면 끝이다</li>
+      <li>상위 폴더가 어수선해지는 것이 단점이다. <code>&lt;repo&gt;-&lt;작업&gt;-worktree</code>처럼 이름 규칙으로 정리한다</li>
+    </ul>
+  </div>
+  <div class="opt">
+    <span class="verdict v-many">늘 여러 개 쓸 때</span>
+    <h3>bare 저장소 구성</h3>
+<pre>proj/
+├── .bare/  본체
+├── .git    → .bare
+├── main/
+└── feat-login/</pre>
+    <ul>
+      <li>프로젝트 폴더 하나에 본체와 worktree가 모두 들어간다</li>
+      <li>bare clone은 fetch refspec을 설정하지 않는다. 아래 한 줄을 넣어야 <code>origin/*</code>이 갱신된다</li>
+      <li>IDE에서는 <code>proj/main</code>처럼 하나씩 연다</li>
+    </ul>
+  </div>
+</div>
+<pre class="term"><span class="cm"># bare 구성 만들기 (직접 실행해 확인한 순서)</span>
+<span class="cmd">git clone --bare &lt;원격 URL&gt; proj/.bare</span>
+<span class="cmd">echo "gitdir: ./.bare" &gt; proj/.git</span>
+<span class="cmd">cd proj</span>
+<span class="cmd">git config remote.origin.fetch "+refs/heads/*:refs/remotes/origin/*"</span>
+<span class="cmd">git worktree add main main</span>
+<span class="cmd">git worktree add feat-login -b feat-login</span></pre>
+<ol class="recs">
+  <li><b>기본은 형제 폴더.</b> 이름만 봐도 무슨 폴더인지 알 수 있고 <code>ls ~/src</code>에서 원본 옆에 붙어 보인다</li>
+  <li><b>worktree마다 IDE 창을 따로 연다.</b> 원본 창에서 다른 worktree 파일을 열어 고치지 않는다. VS Code는 1.103부터 Source Control Repositories 뷰에서 worktree를 만들고 새 창으로 열 수 있다</li>
+  <li><b>IDE 설정은 따라오지 않는다.</b> <code>.idea</code>나 git에 안 올린 <code>.vscode</code>는 새 worktree에 없어서 첫 실행 때 인덱싱을 다시 한다</li>
+  <li><b>worktree를 늘 서너 개 띄운다면 bare 구성.</b> 하나씩 가끔 쓸 때는 형제 폴더로 충분하다</li>
+</ol>
+</section>
+
+<section>
+<h2 id="commands">명령어는 add · list · remove 세 개로 대부분 끝난다</h2>
+<div class="scroll">
+<table class="cmdt stack">
+  <thead><tr><th>명령</th><th>하는 일</th></tr></thead>
+  <tbody>
+    <tr><td data-l="명령"><code>git worktree add &lt;경로&gt; &lt;브랜치&gt;</code></td><td data-l="하는 일">이미 있는 브랜치를 새 폴더에 체크아웃한다.</td></tr>
+    <tr><td data-l="명령"><code>git worktree add -b &lt;새 브랜치&gt; &lt;경로&gt; [기준]</code></td><td data-l="하는 일">새 브랜치를 만들면서 폴더를 추가한다. 기준을 빼면 지금 HEAD에서 딴다.</td></tr>
+    <tr><td data-l="명령"><code>git worktree add &lt;경로&gt;</code></td><td data-l="하는 일">브랜치를 생략하면 폴더 이름(basename)과 같은 브랜치를 쓴다. 없으면 HEAD 기준으로 새로 만든다. 예: <code>../hotfix-123</code> → 브랜치 <code>hotfix-123</code></td></tr>
+    <tr><td data-l="명령"><code>git worktree add --detach &lt;경로&gt; [커밋]</code></td><td data-l="하는 일">브랜치 없이 특정 커밋만 꺼낸다. 옛 버전 빌드·재현용이다.</td></tr>
+    <tr><td data-l="명령"><code>git worktree list</code></td><td data-l="하는 일">붙어 있는 폴더, 커밋, 브랜치를 보여 준다. 스크립트용은 <code>--porcelain</code>이다.</td></tr>
+    <tr><td data-l="명령"><code>git worktree remove &lt;경로&gt;</code></td><td data-l="하는 일">폴더와 기록을 지운다. 수정·untracked 파일이 있으면 거부하고, 그래도 지우려면 <code>--force</code>를 쓴다. 브랜치는 남긴다.</td></tr>
+    <tr><td data-l="명령"><code>git worktree prune</code></td><td data-l="하는 일">폴더를 <code>rm -rf</code>로 직접 지웠을 때 본체에 남은 기록을 정리한다.</td></tr>
+    <tr><td data-l="명령"><code>git worktree move &lt;경로&gt; &lt;새 경로&gt;</code></td><td data-l="하는 일">폴더를 옮기면서 연결도 같이 고친다.</td></tr>
+    <tr><td data-l="명령"><code>git worktree lock / unlock</code></td><td data-l="하는 일">prune 대상에서 빼 둔다. 외장 디스크처럼 가끔 안 보이는 위치에 쓴다. <code>--reason</code>으로 이유를 남긴다.</td></tr>
+    <tr><td data-l="명령"><code>git worktree repair</code></td><td data-l="하는 일">폴더를 <code>mv</code>로 손수 옮겨 연결이 깨졌을 때 다시 잇는다.</td></tr>
+  </tbody>
+</table>
+</div>
+</section>
+
+<section>
+<h2 id="compare">stash, clone 한 번 더와의 비교</h2>
+<div class="scroll">
+<table class="stack">
+  <thead><tr><th></th><th>stash + 브랜치 전환</th><th>clone 한 번 더</th><th>worktree</th></tr></thead>
+  <tbody>
+    <tr><td><b>작업 폴더</b></td><td data-l="stash + 브랜치 전환">1개</td><td data-l="clone 한 번 더">2개</td><td data-l="worktree">여러 개</td></tr>
+    <tr><td><b>.git 본체</b></td><td data-l="stash + 브랜치 전환">1개</td><td data-l="clone 한 번 더">2개 (따로 받음)</td><td data-l="worktree">1개를 같이 씀</td></tr>
+    <tr><td><b>브랜치 오가기</b></td><td data-l="stash + 브랜치 전환">변경 치우기 → 전환 → 되돌리기. 빌드·dev 서버도 다시</td><td data-l="clone 한 번 더">폴더만 이동</td><td data-l="worktree">폴더만 이동</td></tr>
+    <tr><td><b>커밋·브랜치 공유</b></td><td data-l="stash + 브랜치 전환">-</td><td data-l="clone 한 번 더">push·fetch를 거쳐야 보임</td><td data-l="worktree">바로 보임</td></tr>
+    <tr><td><b>추가 디스크</b></td><td data-l="stash + 브랜치 전환">없음</td><td data-l="clone 한 번 더">원격에서 받으면 이력까지 한 벌 더</td><td data-l="worktree">체크아웃된 파일만</td></tr>
+    <tr class="hl"><td><b>제약</b></td><td data-l="stash + 브랜치 전환">한 번에 한 브랜치</td><td data-l="clone 한 번 더">remote·설정을 따로 관리</td><td data-l="worktree">같은 브랜치를 두 폴더에 동시에 못 연다</td></tr>
+  </tbody>
+</table>
+</div>
+</section>
+
+<section>
+<h2 id="caveats">알아 둘 점 네 가지</h2>
+<div class="grid2">
+  <div class="card">
+    <h3>같은 브랜치는 한 폴더에서만 연다</h3>
+    <p>한 브랜치를 두 곳에서 체크아웃하려 하면 거부한다.</p>
+<pre class="term"><span class="cmd">git worktree add ../myapp-main2 main</span>
+Preparing worktree (checking out 'main')
+<span class="err">fatal: 'main' is already used by worktree at '~/src/myapp'</span></pre>
+    <p class="small">새 브랜치(<code>-b</code>)를 만들거나 <code>--detach</code>로 연다. <code>git branch</code>에서 <code>+</code>가 붙은 브랜치는 다른 폴더에서 쓰는 중이다.</p>
+  </div>
+  <div class="card">
+    <h3>폴더를 <code>rm -rf</code>로 지우지 않는다</h3>
+    <p>본체에 기록이 남아 <code>prunable</code>로 표시되고, 그 브랜치도 계속 "사용 중"으로 묶인다.</p>
+<pre class="term"><span class="cmd">git worktree list</span>
+~/src/myapp         d3e4e11 [main]
+~/src/myapp-hotfix  d3e4e11 (detached HEAD) prunable
+<span class="cmd">git worktree prune -v</span>
+Removing worktrees/myapp-hotfix: gitdir file points to non-existent location</pre>
+    <p class="small">처음부터 <code>git worktree remove</code>로 지우면 이 정리가 필요 없다.</p>
+  </div>
+  <div class="card">
+    <h3>ignore된 파일은 따라오지 않는다</h3>
+    <p>새 폴더에는 git이 추적하는 파일만 체크아웃된다. <code>node_modules</code>, <code>.env</code>, 빌드 결과물은 다시 설치하거나 복사한다.</p>
+    <p class="small">macOS(APFS)에서는 <code>cp -cR</code>로 복제하면 빠르고 디스크도 거의 더 쓰지 않는다.</p>
+  </div>
+  <div class="card">
+    <h3>설정은 모든 폴더에 적용된다</h3>
+    <p><code>git config</code>로 바꾼 저장소 설정은 모든 worktree가 같이 쓴다. 폴더별로 다르게 하려면 extension을 켜고 <code>--worktree</code>로 넣는다.</p>
+<pre class="term"><span class="cmd">git config extensions.worktreeConfig true</span>
+<span class="cmd">git config --worktree core.sparseCheckout true</span></pre>
+    <p class="small">이 extension을 켜면 오래된 git 버전은 이 저장소를 열지 못한다.</p>
+  </div>
+</div>
+</section>
+
+<section>
+<h2 id="uses">이럴 때 쓴다</h2>
+<ul class="uses">
+  <li><b>작업 중 급한 핫픽스.</b> 지금 변경을 stash하지 않고 옆 폴더에서 고친다</li>
+  <li><b>PR 리뷰.</b> 내 작업 폴더를 건드리지 않고 리뷰할 브랜치를 따로 열어 실행해 본다</li>
+  <li><b>오래 걸리는 빌드·테스트.</b> 한 폴더에서 돌려 두고 다른 폴더에서 계속 작업한다</li>
+  <li><b>두 버전 나란히 비교.</b> 폴더 두 개를 diff 도구나 IDE 창 두 개로 연다</li>
+  <li><b>AI 코딩 에이전트 병렬 실행.</b> 에이전트마다 폴더와 브랜치를 따로 줘서 서로 파일을 덮어쓰지 않게 한다</li>
+</ul>
+</section>
+
+<section class="refs">
+<h2 id="refs">참고</h2>
+<p>터미널 출력은 git 2.50.1에서 예제 저장소를 만들어 직접 실행한 결과이며, 경로만 <code>~/src</code>로 줄였다.</p>
+<p><a href="https://git-scm.com/docs/git-worktree">git-worktree 공식 문서</a></p>
+<p><a href="https://code.visualstudio.com/updates/v1_103">VS Code 1.103 릴리스 노트 (Git worktree 지원)</a></p>
+</section>
+
+<script>
+{
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const fillTerm = (pre, text) => {
+    pre.textContent = '';
+    text.split('\n').forEach((line, j) => {
+      if (j) pre.appendChild(document.createTextNode('\n'));
+      if (line.startsWith('$ ')) pre.appendChild(el('span', 'cmd', line.slice(2)));
+      else if (line.startsWith('# ')) pre.appendChild(el('span', 'cm', line));
+      else pre.appendChild(document.createTextNode(line));
+    });
+  };
+
+  // 핫픽스 단계: git 2.50.1 예제 저장소에서 실행한 출력
+  const MAIN = {name:'myapp/', branch:'feat/login', c:'--accent-soft', note:'수정 중: login.js · 새 파일: form.js'};
+  const HOT = {name:'myapp-hotfix-worktree/', branch:'hotfix/crash', c:'--rose', note:'커밋 3989785 "크래시 수정"'};
+  const hotSteps = [
+    {t:'로그인 기능 작업 중', d:'myapp/에서 feat/login 브랜치로 작업하고 있고, 아직 커밋하지 않은 변경이 있다. 이때 운영 크래시 신고가 들어온다.',
+     f:[MAIN], term:'$ git status --short\n M login.js\n?? form.js'},
+    {t:'핫픽스용 폴더를 하나 더 연다', d:'stash하지 않는다. main 기준으로 hotfix/crash 브랜치를 만들면서 옆 폴더에 체크아웃한다. myapp/의 변경은 그대로다.',
+     f:[MAIN, {...HOT, note:'main 기준 깨끗한 상태', badge:'새로 생김'}],
+     term:"$ git worktree add -b hotfix/crash ../myapp-hotfix-worktree main\nPreparing worktree (new branch 'hotfix/crash')\nHEAD is now at 94376c9 앱 기본 구조"},
+    {t:'새 폴더로 옮겨서 고치고 커밋', d:'cd로 옮겨 가서 평소처럼 작업한다. git branch에서 feat/login 앞의 +는 다른 worktree에서 체크아웃 중이라는 뜻이다. push·PR도 여기서 한다.',
+     f:[MAIN, HOT], term:'$ cd ../myapp-hotfix-worktree\n$ git branch\n+ feat/login\n* hotfix/crash\n  main\n# app.js 수정\n$ git commit -q -am "크래시 수정"\n$ git log --oneline -1\n3989785 크래시 수정'},
+    {t:'커밋은 원래 폴더에서도 바로 보인다', d:'두 폴더가 .git 본체 하나를 같이 쓰므로 push·fetch 없이 보인다. 저장소를 한 번 더 clone한 경우와 가장 다른 점이다.',
+     f:[MAIN, HOT], term:'$ cd ../myapp\n$ git log --oneline -1 hotfix/crash\n3989785 크래시 수정'},
+    {t:'붙어 있는 폴더 확인', d:'어느 폴더가 어느 브랜치를 쓰는지 한 번에 보인다.',
+     f:[MAIN, HOT], term:'$ git worktree list\n~/src/myapp                  dded793 [feat/login]\n~/src/myapp-hotfix-worktree  3989785 [hotfix/crash]'},
+    {t:'끝나면 폴더를 지운다', d:'remove는 폴더와 본체의 기록만 지우고 브랜치는 남긴다. 브랜치는 머지된 뒤 git branch -d로 따로 지운다. myapp/의 변경은 처음 그대로다.',
+     f:[MAIN, {...HOT, note:'폴더 삭제됨 · 브랜치 hotfix/crash는 남음', gone:true, badge:'삭제'}],
+     term:'$ git worktree remove ../myapp-hotfix-worktree\n$ git status --short\n M login.js\n?? form.js\n$ git worktree list\n~/src/myapp  dded793 [feat/login]'}
+  ];
+  const drawHot = s => {
+    const box = document.querySelector('#sn-hot .sn-fig');
+    box.textContent = '';
+    s.f.forEach(f => {
+      const d = el('div', 'folder' + (f.gone ? ' gone' : ''));
+      d.style.setProperty('--c', 'var(' + f.c + ')');
+      const n = el('div', 'fn', f.name);
+      if (f.badge) n.appendChild(el('span', 'badge', f.badge));
+      const w = el('div'); w.style.marginTop = '6px'; w.appendChild(el('span', 'br', f.branch));
+      d.append(n, w, el('div', 'fx', f.note));
+      box.appendChild(d);
+    });
+  };
+
+  // 공유 단계: 해시는 예제 저장소에서 실제로 나온 값
+  const A = ['afbf897', '앱 기본 구조'], L = ['988e9b7', '로그인 화면'], X = ['beb4562', '크래시 수정'], B = ['4710274', '로그인 버튼'];
+  const F_MAIN = {n:'myapp/', head:'feat/login', c:'--accent-soft', files:'login.js 수정 중 (커밋 안 함)', mk:3};
+  const F_HOT = {n:'myapp-hotfix/', head:'hotfix/crash', c:'--rose', files:'깨끗'};
+  const shareSteps = [
+    {t:'폴더는 본체를 같이 쓴다', mark:1,
+     d:'hotfix 폴더에서 저장소 위치를 물으면 git은 두 곳을 답한다. 이 폴더 전용 칸(HEAD·index)과 공유 본체다. 커밋과 이름표는 공유 본체에 있다.',
+     commits:[A, L],
+     tags:[{n:'main', to:'afbf897'}, {n:'feat/login', to:'988e9b7', who:'myapp/이 쓰는 중', mk:4}, {n:'hotfix/crash', to:'afbf897', who:'myapp-hotfix/가 쓰는 중', mk:2}],
+     folders:[F_MAIN, F_HOT],
+     term:'# hotfix 폴더에서\n$ git rev-parse --git-dir\n~/src/myapp/.git/worktrees/myapp-hotfix\n$ git rev-parse --git-common-dir\n~/src/myapp/.git'},
+    {t:'커밋하면 공유 이름표가 움직인다', mark:2, fresh:'beb4562',
+     d:'브랜치의 실체는 해시 한 줄이 적힌 파일이다. hotfix 폴더에서 커밋하면 새 커밋이 창고에 들어가고 hotfix/crash 이름표의 해시가 바뀐다. myapp 폴더도 같은 파일을 읽으므로 push·fetch 없이 바로 보인다.',
+     commits:[A, L, X],
+     tags:[{n:'main', to:'afbf897'}, {n:'feat/login', to:'988e9b7', who:'myapp/이 쓰는 중', mk:4}, {n:'hotfix/crash', from:'afbf897', to:'beb4562', who:'myapp-hotfix/가 쓰는 중', mk:2}],
+     folders:[F_MAIN, {...F_HOT, files:'깨끗 · 방금 beb4562 커밋'}],
+     term:'# myapp 폴더에서\n$ git rev-parse --short hotfix/crash\nafbf897\n# hotfix 폴더에서 "크래시 수정" 커밋한 뒤, 다시 myapp 폴더에서\n$ git rev-parse --short hotfix/crash\nbeb4562\n$ cat .git/refs/heads/hotfix/crash\nbeb45629de8a9eb9cb76c98736d5a4c70ab72df4'},
+    {t:'커밋 안 한 변경은 그 폴더에만 있다', mark:3,
+     d:'myapp에서 고치던 login.js 변경은 hotfix 폴더에 없다. 커밋하기 전까지는 그 폴더의 작업 파일과 index에만 있다.',
+     commits:[A, L, X],
+     tags:[{n:'main', to:'afbf897'}, {n:'feat/login', to:'988e9b7', who:'myapp/이 쓰는 중', mk:4}, {n:'hotfix/crash', to:'beb4562', who:'myapp-hotfix/가 쓰는 중', mk:2}],
+     folders:[F_MAIN, F_HOT],
+     term:'# myapp 폴더에서\n$ git status --short\n M login.js\n# hotfix 폴더에서\n$ git status --short\n# 출력 없음: 깨끗하다'},
+    {t:'같은 브랜치를 두 폴더에서 열면 어긋난다', mark:4, fresh:'4710274',
+     d:'막힘을 --force로 풀고 feat/login을 두 폴더에서 열었다(myapp의 수정은 stash로 치워 둠). myapp-login2에서 커밋하자 이름표가 움직였고, 같은 이름표를 쓰는 myapp의 HEAD도 따라갔다. 그런데 myapp의 파일·index는 그대로라 방금 커밋을 되돌리는 변경이 staged된 것처럼 보인다. git이 기본으로 막는 이유다.',
+     commits:[A, L, X, B],
+     tags:[{n:'main', to:'afbf897'}, {n:'feat/login', from:'988e9b7', to:'4710274', who:'myapp/ · myapp-login2/가 함께 쓰는 중', mk:4}, {n:'hotfix/crash', to:'beb4562', who:'myapp-hotfix/가 쓰는 중', mk:2}],
+     folders:[{...F_MAIN, files:'파일·index는 988e9b7 그대로 → M  login.js', warn:true}, F_HOT, {n:'myapp-login2/', head:'feat/login', c:'--lavender', files:'방금 4710274 커밋', badge:'--force'}],
+     term:'# myapp의 수정은 stash로 치워 둔 상태\n$ git worktree add -q --force ../myapp-login2 feat/login\n# myapp-login2에서 "로그인 버튼" 커밋한 뒤, myapp 폴더에서\n$ git log --oneline -1\n4710274 로그인 버튼\n$ git status --short\nM  login.js'}
+  ];
+  const drawShare = s => {
+    const fig = document.querySelector('#sn-share .sn-fig');
+    const on = s.mark;
+    const mk = n => n ? `<span class="sh-mk${n === on ? ' on' : ''}">${n}</span>` : '';
+    const hl = n => n && n === on ? ' sh-hl' : '';
+    fig.innerHTML = `<div class="sh-store${hl(on === 1 ? 1 : 0)}">
+        <div class="sh-h">${mk(1)}<span>.git 본체</span><span class="dim">모든 폴더가 같이 쓴다</span></div>
+        <div class="sh-cols">
+          <div><div class="sh-lab">커밋 창고</div>${s.commits.map(([h, m]) => `<div class="sh-c${h === s.fresh ? ' new' : ''}"><code>${h}</code> ${m}${h === s.fresh ? '<span class="sh-new">새 커밋</span>' : ''}</div>`).join('')}</div>
+          <div><div class="sh-lab">이름표 (브랜치)</div>${s.tags.map(t => `<div class="sh-tag${hl(t.mk)}${t.from ? ' moved' : ''}">${mk(t.mk)}<code>${t.n}</code><span>→</span>${t.from ? `<s>${t.from}</s><span>→</span>` : ''}<code>${t.to}</code>${t.who ? `<span class="sh-who">${t.who}</span>` : ''}</div>`).join('')}</div>
+        </div>
+      </div>
+      <div class="sh-link" aria-hidden="true"></div>
+      <div class="sh-folders">${s.folders.map(f => `<div class="sh-f${f.warn ? ' warn' : ''}" style="--c:var(${f.c})"><div class="fn">${f.n}${f.badge ? `<span class="badge">${f.badge}</span>` : ''}</div><div class="sh-head">HEAD → <span class="br">${f.head}</span></div><div class="sh-files${hl(f.mk)}">${mk(f.mk)}<span>${f.files}</span></div></div>`).join('')}</div>`;
+  };
+
+  // 단계 엔진: 단계 바로 가기, 그림 아래 ← 이전 · n / N · 단계 이름 · 다음 →
+  const steppers = [];
+  function stepper(root, steps, draw) {
+    const q = sel => root.querySelector(sel);
+    const list = q('.sn-list'), now = q('.sn-now'), prev = q('.sn-prev'), next = q('.sn-next'), desc = q('.sn-desc'), term = q('.sn-term');
+    let cur = 0;
+    steps.forEach((s, i) => {
+      const b = el('button', 'pill', (i + 1) + '단계');
+      b.addEventListener('click', () => go(i));
+      list.appendChild(b);
+    });
+    function go(i) {
+      cur = Math.max(0, Math.min(steps.length - 1, i));
+      const s = steps[cur];
+      draw(s);
+      desc.textContent = s.d;
+      fillTerm(term, s.term);
+      now.textContent = '';
+      now.append(el('b', null, (cur + 1) + ' / ' + steps.length), document.createTextNode(s.t));
+      [...list.children].forEach((b, j) => b.setAttribute('aria-pressed', j === cur ? 'true' : 'false'));
+      prev.disabled = cur === 0;
+      next.disabled = cur === steps.length - 1;
+    }
+    prev.addEventListener('click', () => go(cur - 1));
+    next.addEventListener('click', () => go(cur + 1));
+    go(0);
+    steppers.push({root, step: d => go(cur + d)});
+  }
+  // ←·→ 키는 단계 그림을 넘긴다. 스크롤하지 않는다
+  // 방금 누른 버튼이 든 그림이 화면에 보이면 그 그림을, 아니면 화면에 더 많이 보이는 그림을 넘긴다
+  // 블로그에 끼워 넣으면 iframe 높이가 글 전체 길이라서, 보이는 범위는 바깥 창 기준으로 잰다
+  const viewport = () => {
+    try {
+      const fr = window.frameElement;
+      if (fr) { const t = fr.getBoundingClientRect().top; return [-t, window.parent.innerHeight - t]; }
+    } catch (_) {}
+    return [0, innerHeight];
+  };
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    if (e.target.closest && e.target.closest('input,textarea,select')) return;
+    const [top, bottom] = viewport();
+    const shown = st => { const r = st.root.getBoundingClientRect(); return Math.min(r.bottom, bottom) - Math.max(r.top, top); };
+    const act = document.activeElement;
+    let best = steppers.find(st => act && st.root.contains(act) && shown(st) > 0) || null;
+    if (!best) {
+      let area = 0;
+      for (const st of steppers) { const v = shown(st); if (v > area) { area = v; best = st; } }
+    }
+    if (!best) return;
+    e.preventDefault();
+    best.step(e.key === 'ArrowRight' ? 1 : -1);
+  });
+  stepper(document.getElementById('sn-share'), shareSteps, drawShare);
+  stepper(document.getElementById('sn-hot'), hotSteps, drawHot);
+}
+</script>
+</body>
+</html>
