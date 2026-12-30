@@ -329,11 +329,13 @@ def cmd_body(args) -> None:
             print(f"[{number}] 이미 받아 두었다 {path}")
             continue
         text, source = "", ""
-        status, body = http(f"{SUMMORA}/api/feed-items/{number}", token=os.environ.get("SUMMORA_API_KEY"))
-        if status == 200:
-            text, source = json.loads(body).get("content", ""), "Summora"
-        host = urllib.parse.urlsplit(it["url"]).hostname or ""
-        if len(text) < MIN_BODY and host not in CLAUDE_ONLY_HOSTS and os.environ.get("APPTOOLKIT_API_KEY"):
+        # GeekNews 는 구독으로 오는 글이 300자쯤에서 잘려 있다. 그것을 읽은 것으로 치지 않고 WebFetch 로 읽게 한다
+        by_claude = urllib.parse.urlsplit(it["url"]).hostname in CLAUDE_ONLY_HOSTS
+        if not by_claude:
+            status, body = http(f"{SUMMORA}/api/feed-items/{number}", token=os.environ.get("SUMMORA_API_KEY"))
+            if status == 200:
+                text, source = json.loads(body).get("content", ""), "Summora"
+        if len(text) < MIN_BODY and not by_claude and os.environ.get("APPTOOLKIT_API_KEY"):
             status, body = http(f"{APPTOOLKIT}/v1/article", token=os.environ["APPTOOLKIT_API_KEY"], data={"url": it["url"]}, timeout=90)
             if status == 200:
                 got = json.loads(body)
@@ -342,7 +344,7 @@ def cmd_body(args) -> None:
                     text, source = longer, "apptoolkit"
         path.write_text(text, encoding="utf-8")
         if len(text) < MIN_READ:
-            print(f"[{number}] 못 읽었다({len(text)}자). WebFetch 로 {it['url']} 을 읽어 {path} 에 적는다. 그래도 안 되면 싣지 않는다")
+            print(f"[{number}] {'여기서 읽지 않는 곳이다' if by_claude else f'못 읽었다({len(text)}자)'}. WebFetch 로 {it['url']} 을 읽어 {path} 에 적는다. 그래도 안 되면 싣지 않는다")
         else:
             print(f"[{number}] {source} {len(text)}자{' (짧다)' if len(text) < MIN_BODY else ''} {path}")
 
