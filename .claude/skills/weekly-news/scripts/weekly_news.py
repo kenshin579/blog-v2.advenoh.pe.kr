@@ -66,6 +66,7 @@ CATEGORY_COUNT = 6
 # 맨 위 세 글은 칸을 나눠 쓰고 나머지는 summary 하나만 쓴다. (picks.json 의 이름, 보이는 이름, 글자 수, 꼭 있어야 하는지)
 TOP_PARTS = (("what", "무슨 일", (30, 150), True), ("matters", "왜 중요한가", (20, 150), True), ("todo", "할 일", (10, 100), False))
 LINE_PARTS = (("summary", "요약", (15, 110), True),)
+HEADLINE = 0  # 확인할 목록에서 글 전체의 제목이 쓰는 번호
 MIN_BODY = 800  # 이보다 짧으면 본문이 아니라 소개만 받은 것으로 보고 원문을 한 번 더 읽어 본다
 MIN_READ = 200  # 이보다 짧으면 요약할 만큼 읽지 못한 것이다
 
@@ -165,14 +166,16 @@ def published(root: Path, slug: str) -> bool:
     return bool(run("git", "ls-tree", "origin/main", f"contents/weekly/{slug}/", cwd=root))
 
 
-def published_urls(root: Path) -> set[str]:
-    out = run("git", "grep", "-h", "-o", "-E", r"\]\(https?://[^)]+\)", "origin/main", "--", "contents/weekly", cwd=root, check=False)
+def published_urls(root: Path, slug: str) -> set[str]:
+    """다른 호에 실은 글. 만들고 있는 호의 글은 뺀다. 나온 호를 고칠 때 그 글이 후보에 남아 있어야 한다."""
+    out = run("git", "grep", "-h", "-o", "-E", r"\]\(https?://[^)]+\)", "origin/main", "--", "contents/weekly", f":(exclude)contents/weekly/{slug}", cwd=root, check=False)
     return {url_key(line[2:-1]) for line in out.splitlines()}
 
 
 def open_pr(slug: str | None = None) -> list[dict]:
-    prs = json.loads(gh("pr", "list", "--state", "open", "--label", LABEL, "--json", "number,title,url,headRefName") or "[]")
-    return [p for p in prs if slug is None or p["headRefName"] == f"news/{slug}"]
+    # --label 로 거르면 gh 가 검색 색인을 읽어, 방금 만든 PR 이 한동안 나오지 않는다
+    prs = json.loads(gh("pr", "list", "--state", "open", "--limit", "100", "--json", "number,title,url,headRefName,labels") or "[]")
+    return [p for p in prs if LABEL in {n["name"] for n in p["labels"]} and (slug is None or p["headRefName"] == f"news/{slug}")]
 
 
 # ---- 글과 주소 다듬기 ----
@@ -420,7 +423,7 @@ def cmd_due(args) -> None:
 def cmd_collect(args) -> None:
     root, folder = repo_root(), work(args.week)
     run("git", "fetch", "-q", "origin", "main", cwd=root)
-    seen = published_urls(root)
+    seen = published_urls(root, slug_of(args.week))
     subs = summora("/api/subscriptions")
     ids = {f["name"]: f["id"] for f in subs["folders"]}
     if missing := [n for n in FOLDERS if n not in ids]:
@@ -501,7 +504,7 @@ def cmd_body(args) -> None:
             continue
         text, source = "", ""
         # GeekNews 는 구독으로 오는 글이 300자쯤에서 잘려 있다. 그것을 읽은 것으로 치지 않고 WebFetch 로 읽게 한다
-        by_claude = urllib.parse.urlsplit(it["url"]).hostname in CLAUDE_ONLY_HOSTS
+        by_claude = read_by_claude(it)
         if not by_claude:
             status, body = http(f"{SUMMORA}/api/feed-items/{number}", token=os.environ.get("SUMMORA_API_KEY"))
             if status == 200:
@@ -539,7 +542,7 @@ def check_image(p: dict, it: dict, folder: Path) -> list[str]:
     alt = image.get("alt") or ""
     if not 10 <= len(alt) <= 150 or re.search(r"[<>`\n]", alt):
         out.append(f"alt 는 태그 없이 10~150자다: {len(alt)}자")
-    by, other = image.get("from") or "", urllib.parse.urlsplit(it["url"]).hostname in CLAUDE_ONLY_HOSTS
+    by, other = image.get("from") or "", read_by_claude(it)
     if other and not by:
         out.append("from 에 원문이 어디인지 적는다")
     if len(by) > 40 or re.search(r"[<>`\n]", by):
@@ -660,11 +663,19 @@ def render(week: dt.date, picks: dict, items: dict[int, dict], updated: dt.date 
     return "\n".join(out)
 
 
+def read_by_claude(it: dict) -> bool:
+    """본문이 받은 원문이 아니라 Claude 가 웹에서 읽고 적은 것인지."""
+    return urllib.parse.urlsplit(it["url"]).hostname in CLAUDE_ONLY_HOSTS
+
+
 def verify_rows(picks: dict, items: dict[int, dict], folder: Path) -> list[dict]:
     rows = [{"id": p["id"], "title": p.get("title") or items[p["id"]]["title"],
              "summary": "\n".join(f"{name}: {text}" for name, text in parts_of(p)) if p.get("top") else p["summary"],
-             **({"image": str(image_file(folder, p)), "alt": p["image"]["alt"], "from": p["image"].get("from") or ""} if p.get("image") else {})} for p in picks["items"]]
-    return [{**r, "hash": item_hash(r)} for r in rows]
+             **({"image": str(image_file(folder, p)), "alt": p["image"]["alt"], "from": p["image"].get("from") or ""} if p.get("image") else {}),
+             **({"web": items[p["id"]]["url"]} if read_by_claude(items[p["id"]]) else {})} for p in picks["items"]]
+    # 실은 글이 바뀌면 제목도 다시 확인받게 번호를 함께 둔다
+    headline = {"id": HEADLINE, "title": picks["headline"], "summary": f"글 전체의 제목이다. 실은 글: {', '.join(str(r['id']) for r in rows)}"}
+    return [{**r, "hash": item_hash(r)} for r in (headline, *rows)]
 
 
 def cmd_write(args) -> None:
@@ -676,7 +687,7 @@ def cmd_write(args) -> None:
     if errors:
         die("고칠 것\n" + "\n".join("- " + e for e in errors), 1)
     (folder / "index.md").write_text(render(args.week, picks, items), encoding="utf-8")
-    save(folder / "to_verify.json", [{**r, "body": str(folder / "bodies" / f"{r['id']}.txt")} for r in verify_rows(picks, items, folder)])
+    save(folder / "to_verify.json", [{**r, "body": str(folder / "bodies" / f"{r['id']}.txt")} if r["id"] != HEADLINE else r for r in verify_rows(picks, items, folder)])
     print(f"글 {folder / 'index.md'}\n확인할 목록 {folder / 'to_verify.json'}")
 
 
@@ -685,11 +696,13 @@ def not_verified(folder: Path, picks: dict, items: dict[int, dict]) -> list[str]
     answers = {(a.get("id"), a.get("hash")): a for a in load(folder / "verify.json")}
     out = []
     for it in verify_rows(picks, items, folder):
-        a = answers.get((it["id"], it["hash"]))
+        a, name = answers.get((it["id"], it["hash"])), "[제목]" if it["id"] == HEADLINE else f"[{it['id']}]"
         if not a:
-            out.append(f"[{it['id']}] 확인하지 않았거나 확인한 뒤에 바뀌었다")
+            out.append(f"{name} 확인하지 않았거나 확인한 뒤에 바뀌었다")
         elif a.get("ok") is not True:
-            out.append(f"[{it['id']}] {a.get('note') or '틀렸다고 나왔다'}")
+            out.append(f"{name} {a.get('note') or '틀렸다고 나왔다'}")
+        elif it.get("web") and a.get("web") is not True:
+            out.append(f"{name} 확인하는 쪽이 {it['web']} 을 직접 열어 보지 않았다")
     return out
 
 
@@ -773,9 +786,10 @@ def wait(what: str, minutes: float, probe):
 def cmd_merge(args) -> None:
     folder, slug = work(args.week), slug_of(args.week)
     picks = load(folder / "picks.json")
-    texts = [picks["headline"], *(it["title"] for it in load(folder / "to_verify.json"))]
+    texts = [it["title"] for it in load(folder / "to_verify.json")]
     names = [image_name(p) for p in picks["items"] if p.get("image")]
-    prs = open_pr(slug) or die(f"{slug} 의 열린 PR 이 없다", 1)
+    if isinstance(prs := wait(f"{slug} 의 PR", 1, lambda: open_pr(slug) or None), str):
+        die(f"{slug} 의 열린 PR 이 없다", 1)
     number = str(prs[0]["number"])
 
     def stop(reason: str):

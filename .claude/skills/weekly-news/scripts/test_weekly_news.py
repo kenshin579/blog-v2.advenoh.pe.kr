@@ -145,14 +145,19 @@ class PicksTest(unittest.TestCase):
             (self.folder / "verify.json").write_text(json.dumps(answers))
             return wn.not_verified(self.folder, picks, self.items)
 
-        good = [{"id": r["id"], "hash": r["hash"], "ok": True} for r in wn.verify_rows(self.picks, self.items, self.folder)]
+        self.items[10]["url"] = "https://news.hada.io/topic?id=1"
+        good = [{"id": r["id"], "hash": r["hash"], "ok": True, "web": True} for r in wn.verify_rows(self.picks, self.items, self.folder)]
         self.assertEqual(left(good), [])
+        self.assertIn("[10] 확인하는 쪽이 https://news.hada.io/topic?id=1 을", "".join(left([{**a, "web": None} for a in good])))
+        self.assertIn("[제목] 확인하지 않았거나", "".join(left(good, {**self.picks, "headline": "다른 큰 소식"})))
         for answer in ({**good[0], "ok": False}, {**good[0], "ok": "true"}, {**good[0], "hash": "옛것"}):
             self.assertEqual(len(left([answer, *good[1:]])), 1, answer)
         self.assertEqual(len(left(good[1:])), 1)
         first, *rest = self.picks["items"]
-        for changed in ({**first, "what": "다" * 40 + "."}, {**first, "matters": "다" * 40 + "."}, {**first, "todo": "이것을 한다고 한다."}, {**first, "title": "바꾼 제목"}, pick(4, top=True)):
+        for changed in ({**first, "what": "다" * 40 + "."}, {**first, "matters": "다" * 40 + "."}, {**first, "todo": "이것을 한다고 한다."}, {**first, "title": "바꾼 제목"}):
             self.assertEqual(len(left(good, {**self.picks, "items": [changed, *rest]})), 1, "확인한 뒤에 picks 를 바꿨다")
+        swapped = left(good, {**self.picks, "items": [pick(4, top=True), *rest]})
+        self.assertEqual([line.split()[0] for line in swapped], ["[제목]", "[4]"], "글을 바꾸면 제목도 다시 확인받는다")
 
 
     def image(self, number, data=b"\x89PNG", **extra):
@@ -183,7 +188,7 @@ class PicksTest(unittest.TestCase):
 
     def test_changed_image_needs_verify_again(self):
         def hashed(**extra):
-            return wn.verify_rows({"items": [pick(3, image=self.image(3, **extra))]}, self.items, self.folder)[0]["hash"]
+            return wn.verify_rows({"headline": "큰 소식", "items": [pick(3, image=self.image(3, **extra))]}, self.items, self.folder)[1]["hash"]
 
         self.assertEqual(hashed(), hashed())
         self.assertEqual(len({hashed(), hashed(data=b"\x89PNG2"), hashed(alt="다른 설명을 적은 그림이다"), hashed(**{"from": "다른 곳"})}), 4)
@@ -237,6 +242,29 @@ class ImageTest(unittest.TestCase):
         self.assertRegex(out.getvalue(), r"\[3\] .*\n  다른 글을 소개하는 곳")
 
 
+class PublishedTest(unittest.TestCase):
+    def test_published_urls(self):
+        with tempfile.TemporaryDirectory() as name:
+            for slug, number in (("news-2027-01-04", 1), ("news-2027-01-11", 2)):
+                post = Path(name, "contents", "weekly", slug, "index.md")
+                post.parent.mkdir(parents=True)
+                post.write_text(f"**[제목](https://a.example/{number})**\n")
+            for args in (("init", "-q"), ("add", "."), ("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "x"), ("update-ref", "refs/remotes/origin/main", "HEAD")):
+                wn.run("git", *args, cwd=Path(name))
+            self.assertEqual(wn.published_urls(Path(name), "news-2027-01-18"), {wn.url_key("https://a.example/1"), wn.url_key("https://a.example/2")})
+            self.assertEqual(wn.published_urls(Path(name), "news-2027-01-11"), {wn.url_key("https://a.example/1")}, "고치는 호의 글은 후보에 남긴다")
+
+    def test_open_pr(self):
+        def pr(number, branch, *labels):
+            return {"number": number, "headRefName": branch, "labels": [{"name": n} for n in labels]}
+
+        rows = [pr(1, "news/news-2027-01-04", wn.LABEL), pr(2, "news/news-2027-01-11", wn.LABEL), pr(3, "feat/x"), pr(4, "news/news-2027-01-04", "bug")]
+        with mock.patch.object(wn, "gh", return_value=json.dumps(rows)) as gh:
+            self.assertEqual([p["number"] for p in wn.open_pr()], [1, 2])
+            self.assertEqual([p["number"] for p in wn.open_pr("news-2027-01-04")], [1])
+        self.assertNotIn("--label", gh.call_args.args, "라벨로 물으면 방금 만든 PR 이 늦게 나온다")
+
+
 class CollectTest(unittest.TestCase):
     def test_broken_url_drops_only_that_item(self):
         def item(number, url):
@@ -249,7 +277,7 @@ class CollectTest(unittest.TestCase):
         }
         with tempfile.TemporaryDirectory() as name, \
                 mock.patch.multiple(wn, CACHE=Path(name), run=mock.Mock(return_value=""), repo_root=lambda: Path(name),
-                                    published_urls=lambda root: {"a.example/3"}, summora=lambda path: answers[path.split("?")[0]]), \
+                                    published_urls=lambda root, slug: {"a.example/3"}, summora=lambda path: answers[path.split("?")[0]]), \
                 contextlib.redirect_stdout(io.StringIO()) as out:
             wn.cmd_collect(argparse.Namespace(week=WEEK))
             got = json.loads((Path(name) / str(WEEK) / "candidates.json").read_text())["items"]
@@ -276,9 +304,9 @@ class BodyTest(unittest.TestCase):
 
 
 class MergeTest(unittest.TestCase):
-    def merge(self, views, pages, image=b"\x89PNG"):
+    def merge(self, views, pages, image=b"\x89PNG", prs=()):
         """gh 와 페이지가 차례로 이렇게 답할 때 merge 가 부른 gh 명령."""
-        calls, views, pages = [], iter(views), iter(pages)
+        calls, views, pages, prs = [], iter(views), iter(pages), iter(prs)
 
         def gh(*args, check=True):
             calls.append(args[:2])
@@ -286,11 +314,11 @@ class MergeTest(unittest.TestCase):
 
         clock = mock.Mock(monotonic=mock.Mock(side_effect=range(0, 100000, 15)))
         with tempfile.TemporaryDirectory() as name, \
-                mock.patch.multiple(wn, CACHE=Path(name), gh=gh, time=clock, open_pr=lambda slug: [{"number": 9, "url": "https://pr.example/9"}],
+                mock.patch.multiple(wn, CACHE=Path(name), gh=gh, time=clock, open_pr=lambda slug: next(prs, [{"number": 9, "url": "https://pr.example/9"}]),
                                     page_ok=lambda url, texts: next(pages, False), http=lambda url, **kwargs: (200, image)), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             folder = wn.work(WEEK)
             wn.save(folder / "picks.json", {"headline": "큰 소식", "items": [{"id": 1, "image": {"file": "1.png"}}]})
-            wn.save(folder / "to_verify.json", [{"title": "제목"}])
+            wn.save(folder / "to_verify.json", [{"title": "큰 소식"}, {"title": "제목"}])
             with contextlib.suppress(SystemExit):
                 wn.cmd_merge(argparse.Namespace(week=WEEK))
         return [c[1] for c in calls if c[1] != "view"]
@@ -300,6 +328,8 @@ class MergeTest(unittest.TestCase):
             return json.dumps({"statusCheckRollup": [{"name": "preview", "conclusion": conclusion}]})
 
         self.assertEqual(self.merge(["", view(""), view("SUCCESS")], [False, True, True]), ["merge"], "한두 번 끊겨도 머지한다")
+        self.assertEqual(self.merge([view("SUCCESS")], [True, True], prs=[[], []]), ["merge"], "방금 만든 PR 이 늦게 나와도 머지한다")
+        self.assertEqual(self.merge([view("SUCCESS")], [True, True], prs=[[]] * 99), [], "PR 이 끝내 없으면 그만둔다")
         self.assertEqual(self.merge([view("FAILURE")], []), ["comment"])
         self.assertEqual(self.merge([view("SUCCESS")], [True] * 99, b"<html>"), ["comment"], "그림이 안 열리면 멈춘다")
         self.assertEqual(self.merge([view("SUCCESS")], []), ["comment"], "글이 끝내 안 열리면 멈추고 까닭을 남긴다")
