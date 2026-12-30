@@ -519,7 +519,7 @@ def wait(what: str, minutes: float, probe):
     deadline = time.monotonic() + minutes * 60
     while (got := probe()) is None:
         if time.monotonic() > deadline:
-            return f"{what}을 {minutes:g}분 넘게 기다렸다"
+            return f"{what}를 {minutes:g}분 넘게 기다렸다"
         time.sleep(15)
     return got
 
@@ -535,14 +535,17 @@ def cmd_merge(args) -> None:
         die(f"머지하지 않았다. {reason}\n{prs[0]['url']}", 1)
 
     def preview():
-        rows = json.loads(gh("pr", "view", number, "--json", "statusCheckRollup"))["statusCheckRollup"]
+        # 한 번 끊겼다고 그 호를 거르지 않는다. 못 읽었으면 다음 차례에 다시 묻는다
+        got = gh("pr", "view", number, "--json", "statusCheckRollup", check=False)
+        rows = json.loads(got)["statusCheckRollup"] if got.startswith("{") else []
         row = next((r for r in rows if r.get("name") == "preview"), None)
         return (row.get("conclusion") or None) if row else None
 
     if (got := wait("미리보기", 15, preview)) != "SUCCESS":
         stop(f"미리보기가 되지 않았다({got})")
-    if not page_ok(f"https://pr-{number}-blog-v2.kenshin579.workers.dev/{slug}/", texts):
-        stop("미리보기에서 글이 제대로 열리지 않는다")
+    page = f"https://pr-{number}-blog-v2.kenshin579.workers.dev/{slug}/"
+    if (got := wait("글이 제대로 열리기", 3, lambda: True if page_ok(page, texts) else None)) is not True:
+        stop(f"미리보기에서 {got}")
     gh("pr", "merge", number, "--squash", "--delete-branch")
     print(f"머지했다 {prs[0]['url']}")
     url = f"{BLOG}/{slug}/"

@@ -144,5 +144,35 @@ class CollectTest(unittest.TestCase):
         self.assertIn("주소가 이상해서 뺀 글\n[1] 블로그 | 제목 1", out.getvalue())
 
 
+class MergeTest(unittest.TestCase):
+    def merge(self, views, pages):
+        """gh 와 페이지가 차례로 이렇게 답할 때 merge 가 부른 gh 명령."""
+        calls, views, pages = [], iter(views), iter(pages)
+
+        def gh(*args, check=True):
+            calls.append(args[:2])
+            return next(views) if args[1] == "view" else ""
+
+        clock = mock.Mock(monotonic=mock.Mock(side_effect=range(0, 100000, 15)))
+        with tempfile.TemporaryDirectory() as name, \
+                mock.patch.multiple(wn, CACHE=Path(name), gh=gh, time=clock, open_pr=lambda slug: [{"number": 9, "url": "https://pr.example/9"}],
+                                    page_ok=lambda url, texts: next(pages, False)), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            folder = wn.work(WEEK)
+            wn.save(folder / "picks.json", {"headline": "큰 소식"})
+            wn.save(folder / "to_verify.json", [{"title": "제목"}])
+            with contextlib.suppress(SystemExit):
+                wn.cmd_merge(argparse.Namespace(week=WEEK))
+        return [c[1] for c in calls if c[1] != "view"]
+
+    def test_merge(self):
+        def view(conclusion):
+            return json.dumps({"statusCheckRollup": [{"name": "preview", "conclusion": conclusion}]})
+
+        self.assertEqual(self.merge(["", view(""), view("SUCCESS")], [False, True, True]), ["merge"], "한두 번 끊겨도 머지한다")
+        self.assertEqual(self.merge([view("FAILURE")], []), ["comment"])
+        self.assertEqual(self.merge([view("SUCCESS")], []), ["comment"], "글이 끝내 안 열리면 멈추고 까닭을 남긴다")
+        self.assertEqual(self.merge(iter(lambda: "", 1), []), ["comment"], "끝내 못 읽으면 멈추고 까닭을 남긴다")
+
+
 if __name__ == "__main__":
     unittest.main()
