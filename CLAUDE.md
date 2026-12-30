@@ -217,7 +217,7 @@ node scripts/translate/check.mjs contents/{카테고리}/{영어-slug}   # 번�
 
 ### 주간 IT 뉴스
 
-**`weekly-news` skill 이 만든다.** Orca 가 월요일 06:00 에 부르면 Summora 구독(IT·개발 폴더)의 지난 한 주 글에서 최대 15개를 골라 요약하고, 확인을 거쳐 PR 을 올려 머지까지 한다. 글은 `contents/weekly/news-{날짜}/` 에 있고 라벨은 `auto:news` 다. 나온 글을 고칠 때도 이 skill 을 쓴다. `contents/biweekly/` 는 2026년 7월까지 나온 격주 뉴스다.
+**`weekly-news` skill 이 만든다.** Orca 가 월요일 06:00 에 부르면 Summora 구독(IT·개발 폴더)의 지난 한 주 글에서 최대 15개를 골라 요약하고, 확인을 거쳐 PR 을 올려 머지까지 한다. 글은 `contents/weekly/news-{날짜}/` 에 있고 라벨은 `auto:news` 다. 나온 글을 고칠 때도 이 skill 을 쓴다. 맨 위 세 글의 카드(`news-top`)와 분류별 목록(`news-group`) 모양은 `globals.css` 의 "주간 뉴스" 절에 있다. `contents/biweekly/` 는 2026년 7월까지 나온 격주 뉴스다.
 
 ### 퀴즈 (선택)
 

@@ -19,8 +19,8 @@ def candidate(number, group="rare", site=None, **extra):
 
 
 def pick(number, **extra):
-    top = extra.get("top")
-    return {"id": number, "category": "Development", "summary": ("가" * 90 if top else "가" * 20) + ".", "why": "까닭", **extra}
+    text = {"what": "가" * 40 + ".", "matters": "나" * 30 + "."} if extra.get("top") else {"summary": "가" * 20 + "."}
+    return {"id": number, "category": "Development", **text, "why": "까닭", **extra}
 
 
 class DateTest(unittest.TestCase):
@@ -78,8 +78,9 @@ class PicksTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
         self.items = {n: candidate(n) for n in range(1, 9)} | {n: candidate(n, "many", "GeekNews") for n in range(10, 17)}
+        (self.folder / "bodies").mkdir()
         for n in self.items:
-            (self.folder / f"{n}.txt").write_text("가" * 300)
+            (self.folder / "bodies" / f"{n}.txt").write_text("가" * 300)
         self.picks = {"headline": "큰 소식 하나", "items": [pick(1, top=True), pick(2, top=True), pick(10, top=True), pick(3)]}
 
     def errors(self, *items):
@@ -92,21 +93,51 @@ class PicksTest(unittest.TestCase):
         self.assertIn("후보에 없는", self.errors(pick(999)))
         self.assertIn("두 번 고른", self.errors(pick(3)))
         self.assertIn("top 은 3개", self.errors(pick(4, top=True)))
-        self.assertIn("category", self.errors(pick(4, category="기타")))
-        self.assertIn("요약은 15~110자", self.errors(pick(4, summary="짧다.")))
+        self.assertIn("요약(summary)은 15~110자", self.errors(pick(4, summary="짧다.")))
         self.assertIn("마침표", self.errors(pick(4, summary="가" * 20)))
         self.assertIn("주소나 태그", self.errors(pick(4, summary="https://b.example 에서 볼 수 있다고 한다.")))
         self.assertIn("5개까지", self.errors(*(pick(n) for n in range(11, 16))))
-        (self.folder / "4.txt").write_text("짧다")
+        (self.folder / "bodies" / "4.txt").write_text("짧다")
         self.assertIn("본문을 읽지 못한", self.errors(pick(4)))
+
+    def test_category(self):
+        for name in ("Security", "Career", "Data", "Open Source", "데이터"):
+            self.assertEqual(self.errors(pick(4, category=name)), "", name)
+        for name in (None, "", "A", "가" * 21, "<b>Data</b>", "Data\n", "Data [1]", "# Data"):
+            self.assertIn("2~20자", self.errors(pick(4, category=name)), name)
+        self.assertIn("AI / ML 로 적는다", self.errors(pick(4, category="AI/ML")))
+        self.assertIn("Security 로 적는다", self.errors(pick(4, category="security")))
+        kinds = [pick(n, category=f"새 분류 {n}") for n in (4, 5, 6, 11, 12)]
+        self.assertEqual(self.errors(*kinds), "")
+        self.assertIn("6개까지다: 7개", self.errors(*kinds, pick(13, category="새 분류 13")))
+
+        rows = [pick(1, top=True, category="Cloud & Infra"), *(pick(n, category=c) for n, c in enumerate(("Misc", "Data", "Security", "Career", "Data", "AI / ML"), 3))]
+        text = wn.render(WEEK, {**self.picks, "items": rows}, self.items)
+        self.assertEqual([line for line in text.splitlines() if line.startswith("## ")][1:], ["## AI / ML", "## Security", "## Data", "## Career", "## Misc"])
+        self.assertLess(text.index("제목 4"), text.index("제목 7"))
+        self.assertLess(text.index("제목 7"), text.index("## Career"))
+
+    def test_bad_top(self):
+        def errors(**extra):
+            return " / ".join(wn.check_picks({**self.picks, "items": [pick(1, top=True, **extra), *self.picks["items"][1:]]}, self.items, self.folder)[0])
+
+        self.assertEqual(errors(todo="glibc 를 업데이트한다."), "")
+        self.assertEqual(errors(todo=""), "", "할 일은 없어도 된다")
+        self.assertIn("왜 중요한가(matters)은 20~150자", errors(matters=""))
+        self.assertIn("할 일(todo)이 마침표로", errors(todo="glibc 를 업데이트한다"))
+        self.assertIn("무슨 일(what)에 주소나 태그", errors(what="<b>" + "가" * 40 + "."))
+        self.assertIn("summary 대신", errors(summary="가" * 90 + "."))
 
     def test_render(self):
         text = wn.render(WEEK, self.picks, self.items)
         self.assertIn('title: "12월 5주 IT 뉴스: 큰 소식 하나"', text)
         self.assertIn("date: 2027-01-04\nupdate: 2027-01-04", text)
-        self.assertIn("## 📰 이번 주 세 가지\n\n**[제목 1](https://a.example/1)** · 블로그1", text)
-        self.assertEqual(text.count("## 💻 Development"), 1)
-        self.assertIn("* **[제목 3](https://a.example/3)** · 블로그3\\\n  가", text)
+        self.assertIn("## 이번 주 세 가지\n\n<div class=\"news-top\">\n\n**[제목 1](https://a.example/1)**\\\n<small>블로그1</small>\n\n* **무슨 일** 가", text)
+        self.assertNotIn("할 일", text)
+        self.assertIn("* **할 일** `su` 를 막는다.\n\n</div>", wn.render(WEEK, {**self.picks, "items": [pick(1, top=True, todo="`su` 를 막는다.")]}, self.items))
+        self.assertEqual(text.count("## Development"), 1)
+        self.assertIn("* **[제목 3](https://a.example/3)**\\\n  " + "가" * 20 + ".\\\n  <small>블로그3</small>\n\n</div>", text)
+        self.assertEqual(text.count("<div"), text.count("</div>"))
         self.assertIn("update: 2027-01-05", wn.render(WEEK, self.picks, self.items, dt.date(2027, 1, 5)))
 
     def test_not_verified(self):
@@ -114,14 +145,96 @@ class PicksTest(unittest.TestCase):
             (self.folder / "verify.json").write_text(json.dumps(answers))
             return wn.not_verified(self.folder, picks, self.items)
 
-        good = [{"id": r["id"], "hash": r["hash"], "ok": True} for r in wn.verify_rows(self.picks, self.items)]
+        good = [{"id": r["id"], "hash": r["hash"], "ok": True} for r in wn.verify_rows(self.picks, self.items, self.folder)]
         self.assertEqual(left(good), [])
         for answer in ({**good[0], "ok": False}, {**good[0], "ok": "true"}, {**good[0], "hash": "옛것"}):
             self.assertEqual(len(left([answer, *good[1:]])), 1, answer)
         self.assertEqual(len(left(good[1:])), 1)
         first, *rest = self.picks["items"]
-        for changed in ({**first, "summary": "나" * 90 + "."}, {**first, "title": "바꾼 제목"}, pick(4, top=True)):
+        for changed in ({**first, "what": "다" * 40 + "."}, {**first, "matters": "다" * 40 + "."}, {**first, "todo": "이것을 한다고 한다."}, {**first, "title": "바꾼 제목"}, pick(4, top=True)):
             self.assertEqual(len(left(good, {**self.picks, "items": [changed, *rest]})), 1, "확인한 뒤에 picks 를 바꿨다")
+
+
+    def image(self, number, data=b"\x89PNG", **extra):
+        path = self.folder / "images" / str(number) / "1.png"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        return {"file": "1.png", "alt": "처리 시간이 9시간에서 1시간으로 준 막대", **extra}
+
+    def test_image(self):
+        geek = candidate(10, "many", "GeekNews", url="https://news.hada.io/topic?id=1", image="https://a.example/feed.png")
+        self.items[10] = geek
+        self.assertEqual(self.errors(pick(4, image=self.image(4))), "")
+        self.assertIn("받아 둔 파일", self.errors(pick(4, image={**self.image(4), "file": "../../secret.png"})))
+        self.assertIn("받아 둔 파일", self.errors(pick(4, image={**self.image(4), "file": "2.png"})))
+        self.assertIn("alt 는", self.errors(pick(4, image=self.image(4, alt="표"))))
+        self.items[11] = {**geek, "id": 11}
+        self.assertIn("원문이 어디인지", self.errors(pick(11, image=self.image(11))))
+        (self.folder / "bodies" / "4.txt").write_text("가" * 300 + " 무단 전재와 복사, 배포 등을 금합니다.")
+        self.assertIn("막는다고", self.errors(pick(4, image=self.image(4))))
+
+        items = [pick(1, top=True, image=self.image(1)), pick(3, image=self.image(3)), pick(10, image=self.image(10, **{"from": "원문 GitHub"})), pick(5)]
+        text = wn.render(WEEK, {**self.picks, "items": items}, self.items)
+        self.assertIn("<small>블로그1</small>\n\n![처리 시간이 9시간에서 1시간으로 준 막대](1.png)\\\n<small>그림: 원문</small>\n\n* **무슨 일**", text)
+        self.assertIn(".\\\n  ![처리 시간이 9시간에서 1시간으로 준 막대](3.png)\\\n  <small>글과 그림: 블로그3</small>", text)
+        self.assertIn("<small>GeekNews, 그림: 원문 GitHub</small>", text)
+        self.assertEqual(text.count("!["), 3)
+        self.assertNotIn("feed.png", wn.render(WEEK, {**self.picks, "items": [pick(10)]}, self.items), "고르지 않은 그림은 싣지 않는다")
+
+    def test_changed_image_needs_verify_again(self):
+        def hashed(**extra):
+            return wn.verify_rows({"items": [pick(3, image=self.image(3, **extra))]}, self.items, self.folder)[0]["hash"]
+
+        self.assertEqual(hashed(), hashed())
+        self.assertEqual(len({hashed(), hashed(data=b"\x89PNG2"), hashed(alt="다른 설명을 적은 그림이다"), hashed(**{"from": "다른 곳"})}), 4)
+
+
+class ImageTest(unittest.TestCase):
+    def test_no_copy(self):
+        for text in ("요즘IT의 모든 콘텐츠는 무단 전재와 복사, 배포 등을 금합니다.", "재배포를 금지합니다", "This may not be reproduced without permission."):
+            self.assertTrue(wn.NO_COPY.search(text), text)
+        for text in ("© LY Corporation", "Licensed under AGPL-3.0", "배포를 자동으로 멈춘다"):
+            self.assertFalse(wn.NO_COPY.search(text), text)
+
+    def test_is_public(self):
+        for url in ("http://127.0.0.1/a.png", "http://192.168.0.1/", "http://[::1]/", "file:///etc/passwd", "https://", "https://[x"):
+            self.assertFalse(wn.is_public(url), url)
+
+    def test_page(self):
+        page = wn.Page('<p>글</p><script>"무단 전재"</script><img src="a.png" alt="표"><img data-src="b.png" src="data:x"><img alt="빈">')
+        self.assertEqual(page.images, [("a.png", "표"), ("b.png", "")])
+        self.assertEqual(page.texts, ["글"])
+        page = wn.Page('<picture><source media="(prefers-color-scheme: dark)" srcset="d.svg"><source media="(prefers-color-scheme: light)" srcset="l.svg 1x"><img src="d.svg"></picture><img src="c.png">')
+        self.assertEqual([src for src, _ in page.images], ["l.svg", "c.png"])
+
+    def test_images(self):
+        def picture(width, height):
+            with tempfile.TemporaryDirectory() as name:
+                wn.subprocess.run([ffmpeg, "-v", "error", "-f", "lavfi", "-i", f"color=red:s={width}x{height}:d=0.04", "-frames:v", "1", f"{name}/a.png"], check=True)
+                return Path(name, "a.png").read_bytes()
+
+        ffmpeg = wn.shutil.which("ffmpeg")
+        if not ffmpeg:
+            self.skipTest("ffmpeg 이 없다")
+        web = {"https://a.example/1": b'<img src="/icon.png"><img src="/big.png" alt="x"><img src="/big.png"><img src="/list.png">', "https://a.example/icon.png": picture(64, 64),
+               "https://a.example/big.png": picture(1600, 800), "https://a.example/list.png": b"#EXTM3U\nfile:///etc/passwd", "https://a.example/feed.png": picture(800, 400),
+               "https://a.example/2": "<p>무단 전재를 금합니다</p><img src='/big.png'>".encode(), "https://cdn-images-1.medium.com/a.png": picture(500, 300),
+               "https://a.example/4": "<p>무단전재 및 재배포 금지</p><img src='/big.png'>".encode("cp949")}
+        items = {1: candidate(1, image="https://a.example/feed.png"), 2: candidate(2), 3: candidate(3, url="https://news.hada.io/topic?id=1"), 4: candidate(4),
+                 5: candidate(5, image="https://a.example/feed.png"), 6: candidate(6, image="https://cdn-images-1.medium.com/a.png"), 7: candidate(7, image="https://cdn-images-1.medium.com/a.png")}
+        with tempfile.TemporaryDirectory() as name, mock.patch.multiple(wn, CACHE=Path(name), candidate_map=lambda folder: items, download=lambda url: web.get(url, b"")), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            (wn.work(WEEK) / "bodies" / "6.txt").write_text("가" * 300)
+            wn.cmd_images(argparse.Namespace(week=WEEK, ids=list(items)))
+            files = sorted(p.relative_to(Path(name) / str(WEEK)).as_posix() for p in Path(name).rglob("*.png"))
+        self.assertEqual(files, ["images/1/1.png", "images/1/2.png", "images/6/1.png"], "아이콘, 같은 그림, 그림이 아닌 파일은 뺀다")
+        self.assertIn("1.png 800x400", out.getvalue())
+        self.assertIn("2.png 1200x600 x", out.getvalue())
+        for n in (2, 4):
+            self.assertRegex(out.getvalue(), rf"\[{n}\] .*\n  옮겨 싣기를 막는다")
+        for n in (5, 7):
+            self.assertRegex(out.getvalue(), rf"\[{n}\] .*\n  페이지를 열지 못해", "금지 문구를 볼 수 없으면 쓰지 않는다")
+        self.assertRegex(out.getvalue(), r"\[3\] .*\n  다른 글을 소개하는 곳")
 
 
 class CollectTest(unittest.TestCase):
@@ -163,7 +276,7 @@ class BodyTest(unittest.TestCase):
 
 
 class MergeTest(unittest.TestCase):
-    def merge(self, views, pages):
+    def merge(self, views, pages, image=b"\x89PNG"):
         """gh 와 페이지가 차례로 이렇게 답할 때 merge 가 부른 gh 명령."""
         calls, views, pages = [], iter(views), iter(pages)
 
@@ -174,9 +287,9 @@ class MergeTest(unittest.TestCase):
         clock = mock.Mock(monotonic=mock.Mock(side_effect=range(0, 100000, 15)))
         with tempfile.TemporaryDirectory() as name, \
                 mock.patch.multiple(wn, CACHE=Path(name), gh=gh, time=clock, open_pr=lambda slug: [{"number": 9, "url": "https://pr.example/9"}],
-                                    page_ok=lambda url, texts: next(pages, False)), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                                    page_ok=lambda url, texts: next(pages, False), http=lambda url, **kwargs: (200, image)), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             folder = wn.work(WEEK)
-            wn.save(folder / "picks.json", {"headline": "큰 소식"})
+            wn.save(folder / "picks.json", {"headline": "큰 소식", "items": [{"id": 1, "image": {"file": "1.png"}}]})
             wn.save(folder / "to_verify.json", [{"title": "제목"}])
             with contextlib.suppress(SystemExit):
                 wn.cmd_merge(argparse.Namespace(week=WEEK))
@@ -188,6 +301,7 @@ class MergeTest(unittest.TestCase):
 
         self.assertEqual(self.merge(["", view(""), view("SUCCESS")], [False, True, True]), ["merge"], "한두 번 끊겨도 머지한다")
         self.assertEqual(self.merge([view("FAILURE")], []), ["comment"])
+        self.assertEqual(self.merge([view("SUCCESS")], [True] * 99, b"<html>"), ["comment"], "그림이 안 열리면 멈춘다")
         self.assertEqual(self.merge([view("SUCCESS")], []), ["comment"], "글이 끝내 안 열리면 멈추고 까닭을 남긴다")
         self.assertEqual(self.merge(iter(lambda: "", 1), []), ["comment"], "끝내 못 읽으면 멈추고 까닭을 남긴다")
 
