@@ -6,6 +6,7 @@
   due      만들 호가 있는지 본다 (없으면 종료 코드 1)
   collect  Summora 에서 한 주 글을 받아 자리를 나누고 후보를 보여 준다
   body     고른 글의 본문을 받아 둔다
+  images   고른 글의 원문에 있는 그림을 받아 둔다
   write    picks.json 을 검사하고 글(index.md)과 확인할 목록(to_verify.json)을 만든다
   pr       확인이 끝난 글을 PR 로 올린다
   merge    미리보기를 보고 머지한 뒤 블로그에 나왔는지 본다
@@ -21,16 +22,23 @@ import argparse
 import datetime as dt
 import hashlib
 import html
+import ipaddress
 import json
 import os
 import re
+import shutil
+import socket
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from html.parser import HTMLParser
+from http.client import HTTPException
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -62,6 +70,13 @@ MIN_READ = 200  # 이보다 짧으면 요약할 만큼 읽지 못한 것이다
 
 # GeekNews 는 스크립트로 여는 것을 막고 Claude 의 웹 읽기는 허용한다. 여기서는 열지 않는다.
 CLAUDE_ONLY_HOSTS = ("news.hada.io",)
+# 그림은 블로그에 옮겨 싣는 것이라, 막는다고 적어 둔 곳의 것은 쓰지 않는다
+NO_COPY = re.compile(r"무단\s*(?:전재|복제|배포|도용)|(?:전재|복제|재배포)[^.]{0,20}금(?:지|합)|(?:may|can)(?:\s*not|not) be (?:reproduced|copied|republished)|reproduction[^.]{0,40}prohibited", re.I)
+IMAGE_WIDTH = 1200
+IMAGE_MIN = (400, 120)  # 이보다 작으면 아이콘이나 프로필 사진이다
+IMAGE_LIMIT = 8_000_000
+IMAGE_HEAVY = 400_000  # PNG 가 이보다 크면 사진이나 화면이니 JPEG 로 줄인다
+IMAGE_COUNT = 20
 # 인기 순위 밖에서 꼭 알 소식을 찾을 때 훑을 제목
 ALERT = re.compile(r"유출|취약점|CVE|침해|해킹|탈취|랜섬|악성|백도어|제로데이|공급망|장애|중단|breach|vulnerab|exploit|outage|malware|backdoor|0-?day", re.I)
 
@@ -189,6 +204,142 @@ def markdown_text(text: str) -> str:
     return "".join(parts)
 
 
+# ---- 그림 ----
+
+def is_public(url: str) -> bool:
+    """남의 글에 적힌 주소가 집 안의 기계를 가리키면 열지 않는다."""
+    try:
+        parts = urllib.parse.urlsplit(url)
+        if parts.scheme not in ("http", "https") or not parts.hostname:
+            return False
+        found = socket.getaddrinfo(parts.hostname, None)
+    except (ValueError, OSError):
+        return False
+    return all(ipaddress.ip_address(row[4][0].split("%")[0]).is_global for row in found)
+
+
+class PublicRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not is_public(newurl):
+            raise urllib.error.URLError("집 안 주소로 넘어간다")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def download(url: str) -> bytes:
+    """못 받았거나 너무 크면 빈 값."""
+    if not is_public(url):
+        return b""
+    try:
+        with urllib.request.build_opener(PublicRedirects).open(urllib.request.Request(url, headers={"User-Agent": "weekly-news/1.0"}), timeout=30) as res:
+            data = res.read(IMAGE_LIMIT + 1)
+    except (OSError, ValueError, HTTPException):
+        return b""
+    return data if len(data) <= IMAGE_LIMIT else b""
+
+
+class Page(HTMLParser):
+    """글에 있는 그림(주소, 설명)과 글자."""
+
+    def __init__(self, text: str):
+        super().__init__()
+        self.images, self.texts, self.skip, self.light = [], [], 0, None
+        self.feed(text)
+
+    def handle_starttag(self, tag, attrs):
+        self.skip += tag in ("script", "style")
+        got = dict(attrs)
+        if tag == "picture":
+            self.light = None
+        elif tag == "source" and "light" in (got.get("media") or ""):  # 밝은 화면용 그림이 따로 있으면 그것을 쓴다
+            self.light = (got.get("srcset") or "").split(" ")[0].rstrip(",")
+        elif tag == "img" and (src := self.light or got.get("data-src") or got.get("src")):
+            self.images.append((src, got.get("alt") or ""))
+            self.light = None
+
+    def handle_endtag(self, tag):
+        self.skip -= tag in ("script", "style") and self.skip > 0
+
+    def handle_data(self, data):
+        if not self.skip:
+            self.texts.append(data)
+
+
+def redraw(data: bytes, path: Path) -> tuple[Path, int, int] | None:
+    """받은 파일을 그대로 싣지 않고 다시 그린다. 움직이는 그림은 마지막 장면만 남는다. 그림이 아니거나 작으면 None."""
+    svg = b"<svg" in data[:2000]
+    # 그림으로 확인된 것만 ffmpeg 에 준다. ffmpeg 는 재생 목록 같은 글도 받아 그 안의 주소를 열어 본다
+    if not (svg or data.startswith((b"\x89PNG", b"\xff\xd8\xff", b"GIF8")) or data[8:12] == b"WEBP"):
+        return None
+    ffmpeg = shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg"
+    with tempfile.TemporaryDirectory() as name:
+        raw, out = Path(name) / ("raw.svg" if svg else "raw"), path.with_suffix(".png")
+        raw.write_bytes(data)
+        try:
+            if svg:
+                subprocess.run(["sips", "-s", "format", "png", str(raw), "--out", f"{name}/raw.png"], capture_output=True, check=True, timeout=60)
+                raw = Path(name) / "raw.png"
+            subprocess.run([ffmpeg, "-v", "error", "-y", "-i", str(raw), "-update", "1", "-vf", f"scale='min({IMAGE_WIDTH},iw)':-1", str(out)], capture_output=True, check=True, timeout=120)
+            width, height = (int.from_bytes(out.read_bytes()[i:i + 4]) for i in (16, 20))
+            if width >= IMAGE_MIN[0] and height >= IMAGE_MIN[1]:
+                if out.stat().st_size > IMAGE_HEAVY:
+                    subprocess.run([ffmpeg, "-v", "error", "-y", "-i", str(out), "-q:v", "4", str(path.with_suffix(".jpg"))], capture_output=True, check=True, timeout=60)
+                    out.unlink()
+                    out = path.with_suffix(".jpg")
+                return out, width, height
+        except (OSError, subprocess.SubprocessError):
+            pass
+        out.unlink(missing_ok=True)
+    return None
+
+
+def fetch_images(folder: Path, it: dict, page_url: str | None) -> list[str]:
+    """글 하나의 그림을 받아 두고, 보여 줄 줄을 돌려준다."""
+    number, url = it["id"], page_url or it["url"]
+    shots = folder / "images" / str(number)
+    shutil.rmtree(shots, ignore_errors=True)
+    if urllib.parse.urlsplit(url).hostname in CLAUDE_ONLY_HOSTS:
+        return [f"다른 글을 소개하는 곳이다. 원문 주소를 {folder / 'pages.json'} 에 {{\"{number}\": \"https://…\"}} 로 적고 다시 부른다"]
+    page = Page(download(url).decode("utf-8", "replace"))
+    body = folder / "bodies" / f"{number}.txt"
+    if NO_COPY.search(" ".join(page.texts) + " " + (body.read_text(encoding="utf-8") if body.exists() else "")):
+        return ["옮겨 싣기를 막는다고 적혀 있다. 그림을 쓰지 않는다"]
+    shots.mkdir(parents=True)
+    # 스크립트로 열리지 않는 곳(미디엄)은 구독으로 받은 첫 그림만 있다
+    found = ([(it["image"], "")] if it.get("image") and not page_url else []) + page.images
+    seen, lines = set(), []
+    for src, alt in found:
+        try:
+            src = clean_url(urllib.parse.urljoin(url, src))
+        except ValueError:
+            continue
+        if src in seen or len(lines) == IMAGE_COUNT:
+            continue
+        seen.add(src)
+        if got := redraw(download(src), shots / str(len(lines) + 1)):
+            lines.append(f"{got[0].name} {got[1]}x{got[2]} {' '.join(alt.split())[:100]}")
+    return lines or ["쓸 그림이 없다"]
+
+
+def cmd_images(args) -> None:
+    folder = work(args.week)
+    items = candidate_map(folder)
+    pages = load(folder / "pages.json") if (folder / "pages.json").exists() else {}
+    if missing := [n for n in args.ids if n not in items]:
+        die(f"후보에 없는 번호다: {missing}")
+    with ThreadPoolExecutor(4) as pool:
+        done = pool.map(lambda n: fetch_images(folder, items[n], pages.get(str(n))), args.ids)
+        for number, lines in zip(args.ids, done):
+            print(f"[{number}] {folder / 'images' / str(number)}\n  " + "\n  ".join(lines))
+
+
+def image_file(folder: Path, p: dict) -> Path:
+    return folder / "images" / str(p["id"]) / p["image"]["file"]
+
+
+def image_name(p: dict) -> str:
+    return f"{p['id']}{Path(p['image']['file']).suffix}"
+
+
 # ---- 자리 나누기 ----
 
 def weekly_rate(dates: list[dt.datetime], now: dt.datetime) -> float:
@@ -296,7 +447,7 @@ def cmd_collect(args) -> None:
         if known:
             continue
         candidates.append({"id": it["id"], "site": site["name"], "site_id": it["subscription_id"], "group": site["group"], "date": at.strftime("%m-%d %H:%M"),
-                           "carried": carried, "title": it["title"], "url": url, "intro": it["intro"]})
+                           "carried": carried, "title": it["title"], "url": url, "intro": it["intro"], "image": it.get("image_url")})
     save(folder / "candidates.json", {"week": str(args.week), "sites": sites, "items": candidates})
 
     print(f"{week_label(args.week)} ({args.week} ~ {args.week + dt.timedelta(days=6)}) · 작업 폴더 {folder}")
@@ -356,10 +507,31 @@ def parts_of(p: dict) -> list[tuple[str, str]]:
 
 
 def item_hash(it: dict) -> str:
-    return hashlib.sha256(json.dumps([it["id"], it["title"], it["summary"]], ensure_ascii=False).encode()).hexdigest()[:12]
+    facts = [it["id"], it["title"], it["summary"]]
+    if it.get("image"):
+        facts += [it["alt"], hashlib.sha256(Path(it["image"]).read_bytes()).hexdigest()]
+    return hashlib.sha256(json.dumps(facts, ensure_ascii=False).encode()).hexdigest()[:12]
 
 
-def check_picks(picks: dict, items: dict[int, dict], bodies: Path) -> tuple[list[str], list[str]]:
+def check_image(p: dict, it: dict, folder: Path) -> list[str]:
+    image, out = p["image"], []
+    if not re.fullmatch(r"\d+\.(?:png|jpg)", str(image.get("file"))) or not image_file(folder, p).exists():
+        return ["images 가 받아 둔 파일 이름을 적는다"]
+    alt = image.get("alt") or ""
+    if not 10 <= len(alt) <= 150 or re.search(r"[<>`\n]", alt):
+        out.append(f"alt 는 태그 없이 10~150자다: {len(alt)}자")
+    by, other = image.get("from") or "", urllib.parse.urlsplit(it["url"]).hostname in CLAUDE_ONLY_HOSTS
+    if other and not by:
+        out.append("from 에 원문이 어디인지 적는다")
+    if len(by) > 40 or re.search(r"[<>`\n]", by):
+        out.append("from 은 태그 없이 40자까지다")
+    body = folder / "bodies" / f"{p['id']}.txt"
+    if body.exists() and NO_COPY.search(body.read_text(encoding="utf-8")):
+        out.append("옮겨 싣기를 막는다고 적힌 글이다")
+    return out
+
+
+def check_picks(picks: dict, items: dict[int, dict], folder: Path) -> tuple[list[str], list[str]]:
     """고칠 것(errors)과 봐 둘 것(notes)."""
     errors, notes = [], []
     chosen = picks.get("items", [])
@@ -399,7 +571,9 @@ def check_picks(picks: dict, items: dict[int, dict], bodies: Path) -> tuple[list
             errors.append(f"{name} top 은 summary 대신 what, matters, todo 로 나눠 쓴다")
         if not p.get("why"):
             errors.append(f"{name} why 가 비어 있다")
-        body = bodies / f"{p['id']}.txt"
+        if p.get("image"):
+            errors += [f"{name} 그림: {e}" for e in check_image(p, it, folder)]
+        body = folder / "bodies" / f"{p['id']}.txt"
         if not body.exists() or len(body.read_text(encoding="utf-8")) < MIN_READ:
             errors.append(f"{name} 본문을 읽지 못한 글은 싣지 않는다")
     for key, name, _, slots in GROUPS:
@@ -415,14 +589,23 @@ def render(week: dt.date, picks: dict, items: dict[int, dict], updated: dt.date 
     """블로그 글. 카드와 줄 모양은 app/globals.css 의 news-top, news-group 이 그린다. 그것이 없는 곳(RSS)에서도 목록으로 읽힌다."""
     day, label = issue_date(week), week_label(week)
     last = week + dt.timedelta(days=6)
-    rows = [{**items[p["id"]], **{k: v for k, v in p.items() if v}} for p in picks["items"]]
+    # 후보의 image 는 구독으로 받은 그림 주소이고, 싣는 것은 picks 에 고른 image 뿐이다
+    rows = [{**items[p["id"]], "image": None, **{k: v for k, v in p.items() if v}} for p in picks["items"]]
     span = f"{week.month}월 {week.day}일부터 {last.month}월 {last.day}일까지"
 
     def head(r: dict) -> str:
         return f"**[{markdown_text(r['title'])}]({r['url']})**\\"
 
-    def site(r: dict) -> str:
-        return f"<small>{markdown_text(r['site'])}</small>"
+    def small(text: str) -> str:
+        return f"<small>{markdown_text(text)}</small>"
+
+    def shot(r: dict) -> str:
+        return f"![{markdown_text(r['image']['alt'])}]({image_name(r)})\\"
+
+    def source(r: dict) -> str:
+        if not r.get("image"):
+            return r["site"]
+        return f"{r['site']}, 그림: {r['image']['from']}" if r["image"].get("from") else f"글과 그림: {r['site']}"
 
     out = ["---", f"title: {json.dumps(label + ' IT 뉴스: ' + picks['headline'], ensure_ascii=False)}",
            f"description: {json.dumps(f'{span} 나온 IT 소식에서 {len(rows)}개를 골라 짧게 요약했습니다.', ensure_ascii=False)}",
@@ -431,33 +614,35 @@ def render(week: dt.date, picks: dict, items: dict[int, dict], updated: dt.date 
            "## 이번 주 세 가지" if sum(bool(r.get("top")) for r in rows) == 3 else "## 이번 주 소식", ""]
     for r in rows:
         if r.get("top"):
-            out += ['<div class="news-top">', "", head(r), site(r), "", *(f"* **{name}** {markdown_text(text)}" for name, text in parts_of(r)), "", "</div>", ""]
+            image = [shot(r), small(f"그림: {r['image'].get('from') or '원문'}"), ""] if r.get("image") else []
+            out += ['<div class="news-top">', "", head(r), small(r["site"]), "", *image, *(f"* **{name}** {markdown_text(text)}" for name, text in parts_of(r)), "", "</div>", ""]
     for category in CATEGORIES:
         if group := [r for r in rows if not r.get("top") and r["category"] == category]:
             out += ['<div class="news-group">', "", f"## {category}", ""]
             for r in group:
-                out += [f"* {head(r)}", f"  {markdown_text(r['summary'])}\\", f"  {site(r)}"]
+                out += [f"* {head(r)}", f"  {markdown_text(r['summary'])}\\", *([f"  {shot(r)}"] if r.get("image") else []), f"  {small(source(r))}"]
             out += ["", "</div>", ""]
     out += ["***", "", "*글을 고르고 요약한 것은 AI(Claude)입니다. 정확한 내용은 원문에서 확인해 주세요.*", ""]
     return "\n".join(out)
 
 
-def verify_rows(picks: dict, items: dict[int, dict]) -> list[dict]:
+def verify_rows(picks: dict, items: dict[int, dict], folder: Path) -> list[dict]:
     rows = [{"id": p["id"], "title": p.get("title") or items[p["id"]]["title"],
-             "summary": "\n".join(f"{name}: {text}" for name, text in parts_of(p)) if p.get("top") else p["summary"]} for p in picks["items"]]
+             "summary": "\n".join(f"{name}: {text}" for name, text in parts_of(p)) if p.get("top") else p["summary"],
+             **({"image": str(image_file(folder, p)), "alt": p["image"]["alt"]} if p.get("image") else {})} for p in picks["items"]]
     return [{**r, "hash": item_hash(r)} for r in rows]
 
 
 def cmd_write(args) -> None:
     folder = work(args.week)
     picks, items = load(folder / "picks.json"), candidate_map(folder)
-    errors, notes = check_picks(picks, items, folder / "bodies")
+    errors, notes = check_picks(picks, items, folder)
     for n in notes:
         print("봐 둘 것: " + n)
     if errors:
         die("고칠 것\n" + "\n".join("- " + e for e in errors), 1)
     (folder / "index.md").write_text(render(args.week, picks, items), encoding="utf-8")
-    save(folder / "to_verify.json", [{**r, "body": str(folder / "bodies" / f"{r['id']}.txt")} for r in verify_rows(picks, items)])
+    save(folder / "to_verify.json", [{**r, "body": str(folder / "bodies" / f"{r['id']}.txt")} for r in verify_rows(picks, items, folder)])
     print(f"글 {folder / 'index.md'}\n확인할 목록 {folder / 'to_verify.json'}")
 
 
@@ -465,7 +650,7 @@ def not_verified(folder: Path, picks: dict, items: dict[int, dict]) -> list[str]
     """확인이 빠졌거나, 확인한 뒤에 글이 바뀌었거나, 틀렸다고 나온 것. 올릴 글은 picks 로 만드니 to_verify.json 이 아니라 picks 와 견준다."""
     answers = {(a.get("id"), a.get("hash")): a for a in load(folder / "verify.json")}
     out = []
-    for it in verify_rows(picks, items):
+    for it in verify_rows(picks, items, folder):
         a = answers.get((it["id"], it["hash"]))
         if not a:
             out.append(f"[{it['id']}] 확인하지 않았거나 확인한 뒤에 바뀌었다")
@@ -493,7 +678,7 @@ def pr_body(week: dt.date, picks: dict, items: dict[int, dict]) -> str:
 def cmd_pr(args) -> None:
     root, folder, slug = repo_root(), work(args.week), slug_of(args.week)
     picks, items = load(folder / "picks.json"), candidate_map(folder)
-    if errors := check_picks(picks, items, folder / "bodies")[0] or not_verified(folder, picks, items):
+    if errors := check_picks(picks, items, folder)[0] or not_verified(folder, picks, items):
         die("올리지 않는다\n" + "\n".join("- " + e for e in errors), 1)
     text = render(args.week, picks, items, dt.datetime.now(KST).date() if args.edit else None)
     run("git", "fetch", "-q", "origin", "main", cwd=root)
@@ -509,7 +694,12 @@ def cmd_pr(args) -> None:
         post = tree / "contents" / "weekly" / slug / "index.md"
         post.parent.mkdir(parents=True, exist_ok=True)
         post.write_text(text, encoding="utf-8")
-        run("git", "add", str(post.relative_to(tree)), cwd=tree)
+        for old in [*post.parent.glob("[0-9]*.png"), *post.parent.glob("[0-9]*.jpg")]:
+            old.unlink()
+        for p in picks["items"]:
+            if p.get("image"):
+                shutil.copyfile(image_file(folder, p), post.parent / image_name(p))
+        run("git", "add", "-A", str(post.parent.relative_to(tree)), cwd=tree)
         verb = "고친다" if args.edit else "추가"
         title = f"docs: {week_label(args.week)} IT 뉴스 {verb}"
         run("git", "commit", "-q", "-m", f"{title}\n\n* {picks['headline']}\n\nCo-Authored-By: Claude <noreply@anthropic.com>", cwd=tree)
@@ -532,6 +722,10 @@ def page_ok(url: str, texts: list[str]) -> bool:
     return status == 200 and all(" ".join(t.replace("`", "").split()) in page for t in texts)
 
 
+def images_ok(base: str, slug: str, names: list[str]) -> bool:
+    return all(http(f"{base}/images/weekly/{slug}/{name}", timeout=30)[1].startswith((b"\x89PNG", b"\xff\xd8\xff")) for name in names)
+
+
 def wait(what: str, minutes: float, probe):
     """probe 가 None 이 아닌 값을 줄 때까지 기다린다."""
     deadline = time.monotonic() + minutes * 60
@@ -544,7 +738,9 @@ def wait(what: str, minutes: float, probe):
 
 def cmd_merge(args) -> None:
     folder, slug = work(args.week), slug_of(args.week)
-    texts = [load(folder / "picks.json")["headline"], *(it["title"] for it in load(folder / "to_verify.json"))]
+    picks = load(folder / "picks.json")
+    texts = [picks["headline"], *(it["title"] for it in load(folder / "to_verify.json"))]
+    names = [image_name(p) for p in picks["items"] if p.get("image")]
     prs = open_pr(slug) or die(f"{slug} 의 열린 PR 이 없다", 1)
     number = str(prs[0]["number"])
 
@@ -561,8 +757,8 @@ def cmd_merge(args) -> None:
 
     if (got := wait("미리보기", 15, preview)) != "SUCCESS":
         stop(f"미리보기가 되지 않았다({got})")
-    page = f"https://pr-{number}-blog-v2.kenshin579.workers.dev/{slug}/"
-    if (got := wait("글이 제대로 열리기", 3, lambda: True if page_ok(page, texts) else None)) is not True:
+    base = f"https://pr-{number}-blog-v2.kenshin579.workers.dev"
+    if (got := wait("글과 그림이 제대로 열리기", 3, lambda: True if page_ok(f"{base}/{slug}/", texts) and images_ok(base, slug, names) else None)) is not True:
         stop(f"미리보기에서 {got}")
     gh("pr", "merge", number, "--squash", "--delete-branch")
     print(f"머지했다 {prs[0]['url']}")
@@ -603,12 +799,13 @@ def monday(value: str) -> dt.date:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("due", "collect", "body", "write", "pr", "merge", "brief"):
+    for name in ("due", "collect", "body", "images", "write", "pr", "merge", "brief"):
         p = sub.add_parser(name)
         if name != "brief":
             p.add_argument("--week", type=monday, default=last_week(dt.datetime.now(KST).date()), help="실을 글의 첫날(월요일). 기본은 마지막으로 끝난 주")
-        if name == "body":
+        if name in ("body", "images"):
             p.add_argument("ids", type=int, nargs="+", help="collect 가 보여 준 번호")
+        if name == "body":
             p.add_argument("--again", action="store_true", help="받아 둔 것이 있어도 다시 받는다")
         if name == "pr":
             p.add_argument("--edit", action="store_true", help="이미 나온 호를 고친다")
