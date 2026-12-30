@@ -144,6 +144,24 @@ class CollectTest(unittest.TestCase):
         self.assertIn("주소가 이상해서 뺀 글\n[1] 블로그 | 제목 1", out.getvalue())
 
 
+class BodyTest(unittest.TestCase):
+    def test_geeknews_is_left_to_claude(self):
+        asked = []
+
+        def http(url, **kwargs):
+            asked.append(url)
+            return 200, json.dumps({"content": "가" * 3000}).encode()
+
+        items = {1: candidate(1, url="https://news.hada.io/topic?id=1"), 2: candidate(2)}
+        with tempfile.TemporaryDirectory() as name, mock.patch.multiple(wn, CACHE=Path(name), http=http, candidate_map=lambda folder: items), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            wn.cmd_body(argparse.Namespace(week=WEEK, ids=[1, 2], again=False))
+            sizes = [len((Path(name) / str(WEEK) / "bodies" / f"{n}.txt").read_text()) for n in items]
+        self.assertEqual(sizes, [0, 3000], "잘린 글을 읽은 것으로 치지 않는다")
+        self.assertEqual(asked, [f"{wn.SUMMORA}/api/feed-items/2"])
+        self.assertIn("WebFetch 로 https://news.hada.io/topic?id=1", out.getvalue())
+
+
 class MergeTest(unittest.TestCase):
     def merge(self, views, pages):
         """gh 와 페이지가 차례로 이렇게 답할 때 merge 가 부른 gh 명령."""
