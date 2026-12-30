@@ -395,7 +395,7 @@ afbf897 앱 기본 구조
 
 <section>
 <h2 id="placement">worktree는 저장소 바깥 형제 폴더에 만든다</h2>
-<p>git은 아래 네 위치를 모두 막지 않는다. 직접 만들어 보면 셋 다 생성과 커밋이 정상으로 된다. 차이는 IDE와 도구 쪽에서 생긴다.</p>
+<p>git은 아래 네 위치를 모두 막지 않는다. 앞의 세 위치에 직접 만들어 보면 모두 생성과 커밋이 정상으로 된다. 차이는 IDE와 도구 쪽에서 생긴다.</p>
 <div class="grid2">
   <div class="opt">
     <span class="verdict v-no">쓰지 않는다</span>
@@ -681,15 +681,26 @@ Removing worktrees/myapp-hotfix: gitdir file points to non-existent location</pr
     go(0);
     steppers.push({root, step: d => go(cur + d)});
   }
-  // ←·→ 키는 화면에 더 많이 보이는 단계 그림을 넘긴다. 스크롤하지 않는다
+  // ←·→ 키는 단계 그림을 넘긴다. 스크롤하지 않는다
+  // 방금 누른 버튼이 든 그림이 화면에 보이면 그 그림을, 아니면 화면에 더 많이 보이는 그림을 넘긴다
+  // 블로그에 끼워 넣으면 iframe 높이가 글 전체 길이라서, 보이는 범위는 바깥 창 기준으로 잰다
+  const viewport = () => {
+    try {
+      const fr = window.frameElement;
+      if (fr) { const t = fr.getBoundingClientRect().top; return [-t, window.parent.innerHeight - t]; }
+    } catch (_) {}
+    return [0, innerHeight];
+  };
   document.addEventListener('keydown', e => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     if (e.target.closest && e.target.closest('input,textarea,select')) return;
-    let best = null, area = 0;
-    for (const st of steppers) {
-      const r = st.root.getBoundingClientRect();
-      const v = Math.min(r.bottom, innerHeight) - Math.max(r.top, 0);
-      if (v > area) { area = v; best = st; }
+    const [top, bottom] = viewport();
+    const shown = st => { const r = st.root.getBoundingClientRect(); return Math.min(r.bottom, bottom) - Math.max(r.top, top); };
+    const act = document.activeElement;
+    let best = steppers.find(st => act && st.root.contains(act) && shown(st) > 0) || null;
+    if (!best) {
+      let area = 0;
+      for (const st of steppers) { const v = shown(st); if (v > area) { area = v; best = st; } }
     }
     if (!best) return;
     e.preventDefault();
