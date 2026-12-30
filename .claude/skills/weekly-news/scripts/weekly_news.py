@@ -162,7 +162,7 @@ def clean_url(url: str) -> str:
     """구독으로 받은 주소에 붙은 꼬리표(utm_*, 미디엄의 source=rss-…)를 떼고 마크다운 링크에 넣을 수 있게 한다."""
     p = urllib.parse.urlsplit(url)
     if p.scheme not in ("http", "https") or not p.netloc:
-        die(f"http 주소가 아니다: {url[:200]}")
+        raise ValueError(f"http 주소가 아니다: {url[:200]!r}")
     query = [(k, v) for k, v in urllib.parse.parse_qsl(p.query, keep_blank_values=True)
              if not k.startswith("utm_") and not (k == "source" and v.startswith("rss"))]
     path = urllib.parse.quote(urllib.parse.unquote(p.path), safe="/@:+,;=&~!$'*")
@@ -272,7 +272,7 @@ def cmd_collect(args) -> None:
     dates = defaultdict(list)
     for it in items:
         dates[it["subscription_id"]].append(parse_time(it["date"]))
-    sites, candidates = {}, []
+    sites, candidates, broken = {}, [], []
     for s in subs["items"]:
         if s["folder_id"] not in {ids[n] for n in FOLDERS} or any(own in s["site_url"] for own in OWN_SITES):
             continue
@@ -285,10 +285,17 @@ def cmd_collect(args) -> None:
         at = parse_time(it["date"])
         # 많이 올라오는 곳의 일요일 글은 점수가 쌓일 시간이 없었다. 다음 주 후보에도 넣는다.
         carried = site["group"] == "many" and start - dt.timedelta(days=1) <= at < start
-        if not (start <= at < end or carried) or url_key(it["url"]) in seen:
+        if not (start <= at < end or carried):
+            continue
+        try:
+            url, known = clean_url(it["url"]), url_key(it["url"]) in seen
+        except ValueError:  # 상대 주소처럼 열 수 없는 글 하나 때문에 그 호를 거르지 않는다
+            broken.append(f"[{it['id']}] {site['name']} | {it['title']}")
+            continue
+        if known:
             continue
         candidates.append({"id": it["id"], "site": site["name"], "site_id": it["subscription_id"], "group": site["group"], "date": at.strftime("%m-%d %H:%M"),
-                           "carried": carried, "title": it["title"], "url": clean_url(it["url"]), "intro": it["intro"]})
+                           "carried": carried, "title": it["title"], "url": url, "intro": it["intro"]})
     save(folder / "candidates.json", {"week": str(args.week), "sites": sites, "items": candidates})
 
     print(f"{week_label(args.week)} ({args.week} ~ {args.week + dt.timedelta(days=6)}) · 작업 폴더 {folder}")
@@ -304,6 +311,8 @@ def cmd_collect(args) -> None:
             print(f"[{c['id']}] {c['date']} {c['site']} | {c['title']}\n      {c['intro'][:140]}")
     if failing := [s["name"] for s in sites.values() if s["failing"]]:
         print("\n새 글을 못 받고 있는 곳: " + ", ".join(failing))
+    if broken:
+        print("\n주소가 이상해서 뺀 글\n" + "\n".join(broken))
 
 
 def candidate_map(folder: Path) -> dict[int, dict]:
@@ -416,6 +425,11 @@ def render(week: dt.date, picks: dict, items: dict[int, dict], updated: dt.date 
     return "\n".join(out)
 
 
+def verify_rows(picks: dict, items: dict[int, dict]) -> list[dict]:
+    rows = [{"id": p["id"], "title": p.get("title") or items[p["id"]]["title"], "summary": p["summary"]} for p in picks["items"]]
+    return [{**r, "hash": item_hash(r)} for r in rows]
+
+
 def cmd_write(args) -> None:
     folder = work(args.week)
     picks, items = load(folder / "picks.json"), candidate_map(folder)
@@ -425,16 +439,15 @@ def cmd_write(args) -> None:
     if errors:
         die("고칠 것\n" + "\n".join("- " + e for e in errors), 1)
     (folder / "index.md").write_text(render(args.week, picks, items), encoding="utf-8")
-    rows = [{"id": p["id"], "title": p.get("title") or items[p["id"]]["title"], "summary": p["summary"]} for p in picks["items"]]
-    save(folder / "to_verify.json", [{**r, "hash": item_hash(r), "body": str(folder / "bodies" / f"{r['id']}.txt")} for r in rows])
+    save(folder / "to_verify.json", [{**r, "body": str(folder / "bodies" / f"{r['id']}.txt")} for r in verify_rows(picks, items)])
     print(f"글 {folder / 'index.md'}\n확인할 목록 {folder / 'to_verify.json'}")
 
 
-def not_verified(folder: Path) -> list[str]:
-    """확인이 빠졌거나, 확인한 뒤에 글이 바뀌었거나, 틀렸다고 나온 것."""
+def not_verified(folder: Path, picks: dict, items: dict[int, dict]) -> list[str]:
+    """확인이 빠졌거나, 확인한 뒤에 글이 바뀌었거나, 틀렸다고 나온 것. 올릴 글은 picks 로 만드니 to_verify.json 이 아니라 picks 와 견준다."""
     answers = {(a.get("id"), a.get("hash")): a for a in load(folder / "verify.json")}
     out = []
-    for it in load(folder / "to_verify.json"):
+    for it in verify_rows(picks, items):
         a = answers.get((it["id"], it["hash"]))
         if not a:
             out.append(f"[{it['id']}] 확인하지 않았거나 확인한 뒤에 바뀌었다")
@@ -462,7 +475,7 @@ def pr_body(week: dt.date, picks: dict, items: dict[int, dict]) -> str:
 def cmd_pr(args) -> None:
     root, folder, slug = repo_root(), work(args.week), slug_of(args.week)
     picks, items = load(folder / "picks.json"), candidate_map(folder)
-    if errors := check_picks(picks, items, folder / "bodies")[0] + not_verified(folder):
+    if errors := check_picks(picks, items, folder / "bodies")[0] or not_verified(folder, picks, items):
         die("올리지 않는다\n" + "\n".join("- " + e for e in errors), 1)
     text = render(args.week, picks, items, dt.datetime.now(KST).date() if args.edit else None)
     run("git", "fetch", "-q", "origin", "main", cwd=root)
@@ -482,7 +495,8 @@ def cmd_pr(args) -> None:
         verb = "고친다" if args.edit else "추가"
         title = f"docs: {week_label(args.week)} IT 뉴스 {verb}"
         run("git", "commit", "-q", "-m", f"{title}\n\n* {picks['headline']}\n\nCo-Authored-By: Claude <noreply@anthropic.com>", cwd=tree)
-        run("git", "push", "-q", "--force-with-lease", "-u", "origin", branch, cwd=tree)
+        # 열린 PR 이 없으니 남은 브랜치는 지난번 것이다. 머지하며 지운 브랜치의 기록이 로컬에 남아 --force-with-lease 는 거절된다
+        run("git", "push", "-q", "--force", "-u", "origin", branch, cwd=tree)
     finally:
         run("git", "worktree", "remove", "--force", str(tree), cwd=root, check=False)
         run("git", "branch", "-q", "-D", branch, cwd=root, check=False)

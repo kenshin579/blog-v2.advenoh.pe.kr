@@ -1,9 +1,13 @@
 """python3 -B .claude/skills/weekly-news/scripts/test_weekly_news.py"""
+import argparse
+import contextlib
 import datetime as dt
+import io
 import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import weekly_news as wn
 
@@ -38,8 +42,9 @@ class TextTest(unittest.TestCase):
             "https://a.example/x_(y)?source=home#top": "https://a.example/x_%28y%29?source=home",
         }.items():
             self.assertEqual(wn.clean_url(url), want)
-        with self.assertRaises(SystemExit):
-            wn.clean_url("javascript:alert(1)")
+        for url in ("javascript:alert(1)", "/posts/1", "", "https://[x"):
+            with self.assertRaises(ValueError):
+                wn.clean_url(url)
         self.assertEqual(wn.url_key("https://www.a.example/x/?utm_source=b"), wn.url_key("https://a.example/x"))
 
     def test_site_name(self):
@@ -105,12 +110,38 @@ class PicksTest(unittest.TestCase):
         self.assertIn("update: 2027-01-05", wn.render(WEEK, self.picks, self.items, dt.date(2027, 1, 5)))
 
     def test_not_verified(self):
-        row = {"id": 1, "title": "제목", "summary": "요약."}
-        good = {"id": 1, "hash": wn.item_hash(row), "ok": True}
-        (self.folder / "to_verify.json").write_text(json.dumps([{**row, "hash": good["hash"]}]))
-        for answer, passed in ((good, True), ({**good, "ok": False}, False), ({**good, "ok": "true"}, False), ({**good, "hash": "옛것"}, False)):
-            (self.folder / "verify.json").write_text(json.dumps([answer]))
-            self.assertEqual(wn.not_verified(self.folder) == [], passed, answer)
+        def left(answers, picks=self.picks):
+            (self.folder / "verify.json").write_text(json.dumps(answers))
+            return wn.not_verified(self.folder, picks, self.items)
+
+        good = [{"id": r["id"], "hash": r["hash"], "ok": True} for r in wn.verify_rows(self.picks, self.items)]
+        self.assertEqual(left(good), [])
+        for answer in ({**good[0], "ok": False}, {**good[0], "ok": "true"}, {**good[0], "hash": "옛것"}):
+            self.assertEqual(len(left([answer, *good[1:]])), 1, answer)
+        self.assertEqual(len(left(good[1:])), 1)
+        first, *rest = self.picks["items"]
+        for changed in ({**first, "summary": "나" * 90 + "."}, {**first, "title": "바꾼 제목"}, pick(4, top=True)):
+            self.assertEqual(len(left(good, {**self.picks, "items": [changed, *rest]})), 1, "확인한 뒤에 picks 를 바꿨다")
+
+
+class CollectTest(unittest.TestCase):
+    def test_broken_url_drops_only_that_item(self):
+        def item(number, url):
+            return {"id": number, "subscription_id": 7, "date": "2026-12-30T09:00:00+09:00", "title": f"제목 {number}", "url": url, "intro": ""}
+
+        answers = {
+            "/api/subscriptions": {"folders": [{"id": i, "name": n} for i, n in enumerate(wn.FOLDERS)],
+                                   "items": [{"id": 7, "folder_id": 0, "title": "블로그", "site_url": "https://a.example", "failing_since": None}]},
+            "/api/feed-items": {"items": [item(1, "/posts/1"), item(2, "https://a.example/2"), item(3, "https://a.example/3")], "next_cursor": ""},
+        }
+        with tempfile.TemporaryDirectory() as name, \
+                mock.patch.multiple(wn, CACHE=Path(name), run=mock.Mock(return_value=""), repo_root=lambda: Path(name),
+                                    published_urls=lambda root: {"a.example/3"}, summora=lambda path: answers[path.split("?")[0]]), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            wn.cmd_collect(argparse.Namespace(week=WEEK))
+            got = json.loads((Path(name) / str(WEEK) / "candidates.json").read_text())["items"]
+        self.assertEqual({c["id"] for c in got}, {2})
+        self.assertIn("주소가 이상해서 뺀 글\n[1] 블로그 | 제목 1", out.getvalue())
 
 
 if __name__ == "__main__":
