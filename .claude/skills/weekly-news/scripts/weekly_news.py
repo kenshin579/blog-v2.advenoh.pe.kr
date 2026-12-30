@@ -61,7 +61,8 @@ RATE_DAYS = 28
 MAX_ITEMS = sum(SLOTS.values())
 TOP_ITEMS = 3
 
-CATEGORIES = ("Cloud & Infra", "AI / ML", "Development", "Security", "Misc")
+CATEGORIES = ("Cloud & Infra", "AI / ML", "Development", "Security", "Misc")  # 더 잘 맞는 이름이 있으면 새로 만들어 쓴다
+CATEGORY_COUNT = 6
 # 맨 위 세 글은 칸을 나눠 쓰고 나머지는 summary 하나만 쓴다. (picks.json 의 이름, 보이는 이름, 글자 수, 꼭 있어야 하는지)
 TOP_PARTS = (("what", "무슨 일", (30, 150), True), ("matters", "왜 중요한가", (20, 150), True), ("todo", "할 일", (10, 100), False))
 LINE_PARTS = (("summary", "요약", (15, 110), True),)
@@ -531,6 +532,20 @@ def check_image(p: dict, it: dict, folder: Path) -> list[str]:
     return out
 
 
+def check_category(name: object) -> list[str]:
+    if not isinstance(name, str) or not re.fullmatch(r"\w[\w &/·+.-]{0,18}\w", name):
+        return ["는 2~20자 이름이다"]
+    same = [c for c in CATEGORIES if re.sub(r"\W", "", c).lower() == re.sub(r"\W", "", name).lower() and c != name]
+    return [f"는 {same[0]} 로 적는다"] if same else []
+
+
+def category_order(rows: list[dict]) -> list[str]:
+    """맨 위 카드를 뺀 글의 분류. 기본 분류, 새로 만든 분류, Misc 순서다."""
+    used = list(dict.fromkeys(r["category"] for r in rows if not r.get("top")))
+    first, last = CATEGORIES[:-1], CATEGORIES[-1]
+    return [c for c in first if c in used] + [c for c in used if c not in CATEGORIES] + [last] * (last in used)
+
+
 def check_picks(picks: dict, items: dict[int, dict], folder: Path) -> tuple[list[str], list[str]]:
     """고칠 것(errors)과 봐 둘 것(notes)."""
     errors, notes = [], []
@@ -555,8 +570,7 @@ def check_picks(picks: dict, items: dict[int, dict], folder: Path) -> tuple[list
             continue
         groups[it["group"]] += 1
         sites[it["site"]] += 1
-        if p.get("category") not in CATEGORIES:
-            errors.append(f"{name} category 는 {', '.join(CATEGORIES)} 가운데 하나다")
+        errors += [f"{name} category {e}" for e in check_category(p.get("category"))]
         for key, part, (low, high), needed in TOP_PARTS if p.get("top") else LINE_PARTS:
             text = (p.get(key) or "").strip()
             if not text and not needed:
@@ -579,6 +593,8 @@ def check_picks(picks: dict, items: dict[int, dict], folder: Path) -> tuple[list
     for key, name, _, slots in GROUPS:
         if groups[key] > slots:
             errors.append(f"{name}은 {slots}개까지다: {groups[key]}개")
+    if (kinds := len({p.get("category") for p in chosen if not p.get("top")})) > CATEGORY_COUNT:
+        errors.append(f"맨 위 셋을 뺀 나머지의 분류는 {CATEGORY_COUNT}개까지다: {kinds}개")
     waiting = {c["site"] for c in items.values() if c["group"] == "rare"} - set(sites)
     if waiting and any(sites[c["site"]] > 1 for c in items.values() if c["group"] == "rare"):
         notes.append(f"한 곳에서 둘을 골랐는데 하나도 안 고른 곳이 있다: {', '.join(sorted(waiting))}")
@@ -616,12 +632,12 @@ def render(week: dt.date, picks: dict, items: dict[int, dict], updated: dt.date 
         if r.get("top"):
             image = [shot(r), small(f"그림: {r['image'].get('from') or '원문'}"), ""] if r.get("image") else []
             out += ['<div class="news-top">', "", head(r), small(r["site"]), "", *image, *(f"* **{name}** {markdown_text(text)}" for name, text in parts_of(r)), "", "</div>", ""]
-    for category in CATEGORIES:
-        if group := [r for r in rows if not r.get("top") and r["category"] == category]:
-            out += ['<div class="news-group">', "", f"## {category}", ""]
-            for r in group:
+    for category in category_order(rows):
+        out += ['<div class="news-group">', "", f"## {category}", ""]
+        for r in rows:
+            if not r.get("top") and r["category"] == category:
                 out += [f"* {head(r)}", f"  {markdown_text(r['summary'])}\\", *([f"  {shot(r)}"] if r.get("image") else []), f"  {small(source(r))}"]
-            out += ["", "</div>", ""]
+        out += ["", "</div>", ""]
     out += ["***", "", "*글을 고르고 요약한 것은 AI(Claude)입니다. 정확한 내용은 원문에서 확인해 주세요.*", ""]
     return "\n".join(out)
 

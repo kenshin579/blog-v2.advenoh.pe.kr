@@ -93,13 +93,29 @@ class PicksTest(unittest.TestCase):
         self.assertIn("후보에 없는", self.errors(pick(999)))
         self.assertIn("두 번 고른", self.errors(pick(3)))
         self.assertIn("top 은 3개", self.errors(pick(4, top=True)))
-        self.assertIn("category", self.errors(pick(4, category="기타")))
         self.assertIn("요약(summary)은 15~110자", self.errors(pick(4, summary="짧다.")))
         self.assertIn("마침표", self.errors(pick(4, summary="가" * 20)))
         self.assertIn("주소나 태그", self.errors(pick(4, summary="https://b.example 에서 볼 수 있다고 한다.")))
         self.assertIn("5개까지", self.errors(*(pick(n) for n in range(11, 16))))
         (self.folder / "bodies" / "4.txt").write_text("짧다")
         self.assertIn("본문을 읽지 못한", self.errors(pick(4)))
+
+    def test_category(self):
+        for name in ("Security", "Career", "Data", "Open Source", "데이터"):
+            self.assertEqual(self.errors(pick(4, category=name)), "", name)
+        for name in (None, "", "A", "가" * 21, "<b>Data</b>", "Data\n", "Data [1]", "# Data"):
+            self.assertIn("2~20자", self.errors(pick(4, category=name)), name)
+        self.assertIn("AI / ML 로 적는다", self.errors(pick(4, category="AI/ML")))
+        self.assertIn("Security 로 적는다", self.errors(pick(4, category="security")))
+        kinds = [pick(n, category=f"새 분류 {n}") for n in (4, 5, 6, 11, 12)]
+        self.assertEqual(self.errors(*kinds), "")
+        self.assertIn("6개까지다: 7개", self.errors(*kinds, pick(13, category="새 분류 13")))
+
+        rows = [pick(1, top=True, category="Cloud & Infra"), *(pick(n, category=c) for n, c in enumerate(("Misc", "Data", "Security", "Career", "Data", "AI / ML"), 3))]
+        text = wn.render(WEEK, {**self.picks, "items": rows}, self.items)
+        self.assertEqual([line for line in text.splitlines() if line.startswith("## ")][1:], ["## AI / ML", "## Security", "## Data", "## Career", "## Misc"])
+        self.assertLess(text.index("제목 4"), text.index("제목 7"))
+        self.assertLess(text.index("제목 7"), text.index("## Career"))
 
     def test_bad_top(self):
         def errors(**extra):
