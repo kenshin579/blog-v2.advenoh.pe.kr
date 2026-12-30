@@ -32,10 +32,11 @@ interface Manifest {
 let manifestCache: Manifest | null = null;
 const articleCache = new Map<string, Article>();
 
-const BIWEEKLY_SERIES_PREFIX = "Frank's IT News";
+const NEWS_SERIES_PREFIX = "Frank's IT News";
 
-export function isBiweeklySeries(series?: string | null): boolean {
-  return !!series && series.startsWith(BIWEEKLY_SERIES_PREFIX);
+/** 주간 IT 뉴스(예전에는 격주 뉴스)인지 본다 */
+export function isNewsSeries(series?: string | null): boolean {
+  return !!series && series.startsWith(NEWS_SERIES_PREFIX);
 }
 
 /**

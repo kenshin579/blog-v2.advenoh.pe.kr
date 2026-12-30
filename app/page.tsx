@@ -1,4 +1,4 @@
-import { getAllArticles, getAllSeries, getArticlesBySeries, getArticleTitleFromSlug, isBiweeklySeries } from '@/lib/articles';
+import { getAllArticles, getAllSeries, getArticlesBySeries, getArticleTitleFromSlug, isNewsSeries } from '@/lib/articles';
 import { formatDate } from '@/lib/utils';
 import { seriesSlug } from '@/lib/url';
 import { Headline } from '@/components/home/headline';
@@ -88,13 +88,14 @@ export default async function HomePage() {
     .reduce((acc, y) => Math.min(acc, y), new Date().getFullYear());
   const yearsWriting = Math.max(1, new Date().getFullYear() - firstYear);
 
-  const featured = articles[0];
+  // 뉴스는 매주 나와서 그대로 두면 늘 맨 앞 자리를 차지한다. 뉴스 카드가 따로 있으니 뺀다
+  const featured = articles.find((a) => !isNewsSeries(a.series));
   const recent = articles.slice(5, 9);
   const wideLatest = articles.slice(9, 14);
 
-  const biweeklyItems = articles.filter((a) => isBiweeklySeries(a.series)).slice(0, 4);
+  const newsItems = articles.filter((a) => isNewsSeries(a.series)).slice(0, 4);
 
-  const featuredSeriesArticle = articles.find((a) => a.series && !isBiweeklySeries(a.series));
+  const featuredSeriesArticle = articles.find((a) => a.series && !isNewsSeries(a.series));
   let spotlightEpisodes: Array<{ num: number; title: string; slug: string }> = [];
   let spotlightName = '';
   if (featuredSeriesArticle?.series) {
@@ -154,9 +155,9 @@ export default async function HomePage() {
           />
         )}
 
-        {biweeklyItems.length > 0 && (
+        {newsItems.length > 0 && (
           <LatestCard
-            items={biweeklyItems.map((a) => ({
+            items={newsItems.map((a) => ({
               slug: getArticleTitleFromSlug(a.slug),
               title: a.title,
               date: formatDate(a.date),

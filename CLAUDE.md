@@ -100,7 +100,7 @@ npm run copy:assets         # 글 폴더의 이미지·슬라이드를 public/ �
 
 **Article Loading (`lib/articles.ts`):**
 - manifest와 개별 글을 모듈 수준에서 캐싱한다 (`manifestCache`, `articleCache`)
-- `Frank's IT News` 로 시작하는 시리즈는 격주 뉴스로 따로 취급한다 (`isBiweeklySeries`)
+- `Frank's IT News` 로 시작하는 시리즈는 뉴스로 따로 취급한다 (`isNewsSeries`). 홈의 뉴스 카드에 나오고 맨 앞 큰 자리에는 나오지 않는다
 
 **Markdown Processing (`lib/markdown.ts`):**
 - `gray-matter`로 frontmatter 파싱
@@ -211,9 +211,13 @@ Markdown content...
 **글을 영어로 옮길 때는 `translate-article-en` skill을 쓴다.** 원문마다 영문 파일을 하나씩 만든다(`index_en.md`, `blog_en.html`, `slides_en.html`). `blog.html` 글에서 `index_en.md`만 만들면 본문이 빈 영문 페이지가 나간다.
 
 ```bash
-node scripts/translate/find.mjs               # 영문 파일이 없는 글과 번역 PR 상태 (격주 뉴스는 뺀다)
+node scripts/translate/find.mjs               # 영문 파일이 없는 글과 번역 PR 상태 (주간·격주 뉴스는 뺀다)
 node scripts/translate/check.mjs contents/{카테고리}/{영어-slug}   # 번역이 원문과 짝이 맞는지 검사
 ```
+
+### 주간 IT 뉴스
+
+**`weekly-news` skill 이 만든다.** Orca 가 월요일 06:00 에 부르면 Summora 구독(IT·개발 폴더)의 지난 한 주 글에서 최대 15개를 골라 요약하고, 확인을 거쳐 PR 을 올려 머지까지 한다. 글은 `contents/weekly/news-{날짜}/` 에 있고 라벨은 `auto:news` 다. 나온 글을 고칠 때도 이 skill 을 쓴다. `contents/biweekly/` 는 2026년 7월까지 나온 격주 뉴스다.
 
 ### 퀴즈 (선택)
 
