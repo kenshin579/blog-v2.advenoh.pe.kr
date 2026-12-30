@@ -635,6 +635,124 @@ pre[class*="language-"] {
   @apply mt-2 inline-block text-sm font-medium no-underline;
 }
 
+/* ----- 주간 뉴스 (weekly-news 스킬이 만드는 글) -----
+   news-top 은 맨 위 세 글의 카드, news-group 은 분류 하나다. 안쪽은 마크다운 목록이라 이 스타일이 없는 RSS 에서도 읽힌다. */
+.prose :is(.news-top, .news-group) {
+  line-height: 1.6;
+}
+
+.prose .news-top {
+  margin: 0 0 0.75rem;
+  padding: 1.25rem;
+  border-radius: 1.25rem;
+  background: rgb(var(--bento-card));
+}
+
+.prose .news-group {
+  margin: 2rem 0 0;
+  padding-top: 0.875rem;
+  border-top: 2px solid rgb(var(--bento-ink));
+}
+
+.prose .news-group h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.6;
+}
+
+/* 제목마다 붙는 앵커 링크가 자기 굵기를 갖고 있다 */
+.prose .news-group h2 > a {
+  font-weight: inherit;
+}
+
+/* 제목 링크. 본문의 초록 밑줄 대신 굵은 글씨로 */
+.prose :is(.news-top, .news-group) strong > a {
+  color: rgb(var(--bento-ink));
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+
+.prose :is(.news-top, .news-group) strong > a:hover {
+  text-decoration: underline;
+}
+
+.prose .news-top p strong > a {
+  font-size: 1.3125rem;
+}
+
+.prose :is(.news-top, .news-group) small {
+  font-size: 0.875rem;
+  color: rgb(var(--bento-dim));
+}
+
+.prose .news-top p {
+  margin: 0;
+}
+
+.prose :is(.news-top, .news-group) ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.prose :is(.news-top, .news-group) li {
+  margin: 0;
+  padding: 0;
+  font-size: 1rem;
+}
+
+.prose .news-top li {
+  margin-top: 0.75rem;
+}
+
+.prose .news-top li > strong:first-child {
+  display: block;
+  font-size: 0.875rem;
+  color: #0b7a49; /* 흰 카드 위에서 bento-accent 는 작은 글씨로 읽기에 옅다 */
+}
+
+.dark .prose .news-top li > strong:first-child {
+  color: rgb(var(--bento-accent));
+}
+
+.prose .news-group li {
+  padding: 0.75rem 0;
+}
+
+.prose .news-group li:first-child {
+  padding-top: 0;
+}
+
+.prose .news-group li + li {
+  border-top: 1px solid rgb(var(--bento-ink) / 0.13);
+}
+
+@media (min-width: 768px) {
+  .prose .news-top {
+    padding: 1.5rem 1.75rem;
+  }
+
+  .prose .news-top li {
+    position: relative;
+    padding-left: 6.75rem;
+  }
+
+  .prose .news-top li > strong:first-child {
+    position: absolute;
+    left: 0;
+    top: 0.125rem;
+  }
+
+  .prose .news-group {
+    display: grid;
+    grid-template-columns: 8.25rem minmax(0, 1fr);
+    gap: 0 1.25rem;
+  }
+}
+
 /* ----- 넓게 읽기 (글 페이지 목차 접기) -----
    lib/reading-mode.ts 가 <html data-reading="wide"> 를 단다. 목차가 옆에 나오는 xl(1280px) 이상에서만
    목차를 접고 본문 칸(1200px)을 다 쓴다. 문단 계열은 --reading-prose-width 로 폭만 묶고

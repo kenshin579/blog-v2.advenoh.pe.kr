@@ -53,9 +53,10 @@ RATE_DAYS = 28
 MAX_ITEMS = sum(SLOTS.values())
 TOP_ITEMS = 3
 
-CATEGORIES = {"Cloud & Infra": "☁️", "AI / ML": "🤖", "Development": "💻", "Security": "🔒", "Misc": "📌"}
-TOP_LEN = (80, 260)
-LINE_LEN = (15, 110)
+CATEGORIES = ("Cloud & Infra", "AI / ML", "Development", "Security", "Misc")
+# 맨 위 세 글은 칸을 나눠 쓰고 나머지는 summary 하나만 쓴다. (picks.json 의 이름, 보이는 이름, 글자 수, 꼭 있어야 하는지)
+TOP_PARTS = (("what", "무슨 일", (30, 150), True), ("matters", "왜 중요한가", (20, 150), True), ("todo", "할 일", (10, 100), False))
+LINE_PARTS = (("summary", "요약", (15, 110), True),)
 MIN_BODY = 800  # 이보다 짧으면 본문이 아니라 소개만 받은 것으로 보고 원문을 한 번 더 읽어 본다
 MIN_READ = 200  # 이보다 짧으면 요약할 만큼 읽지 못한 것이다
 
@@ -349,6 +350,11 @@ def cmd_body(args) -> None:
             print(f"[{number}] {source} {len(text)}자{' (짧다)' if len(text) < MIN_BODY else ''} {path}")
 
 
+def parts_of(p: dict) -> list[tuple[str, str]]:
+    """글 하나에 쓴 것을 (보이는 이름, 글) 로."""
+    return [(name, text) for key, name, _, _ in (TOP_PARTS if p.get("top") else LINE_PARTS) if (text := (p.get(key) or "").strip())]
+
+
 def item_hash(it: dict) -> str:
     return hashlib.sha256(json.dumps([it["id"], it["title"], it["summary"]], ensure_ascii=False).encode()).hexdigest()[:12]
 
@@ -379,14 +385,18 @@ def check_picks(picks: dict, items: dict[int, dict], bodies: Path) -> tuple[list
         sites[it["site"]] += 1
         if p.get("category") not in CATEGORIES:
             errors.append(f"{name} category 는 {', '.join(CATEGORIES)} 가운데 하나다")
-        low, high = TOP_LEN if p.get("top") else LINE_LEN
-        summary = p.get("summary", "").strip()
-        if not low <= len(summary) <= high:
-            errors.append(f"{name} 요약은 {low}~{high}자다: {len(summary)}자")
-        if not summary.endswith("."):
-            errors.append(f"{name} 요약이 마침표로 끝나지 않는다")
-        if re.search(r"https?://|</?\w+", summary):
-            errors.append(f"{name} 요약에 주소나 태그를 넣지 않는다")
+        for key, part, (low, high), needed in TOP_PARTS if p.get("top") else LINE_PARTS:
+            text = (p.get(key) or "").strip()
+            if not text and not needed:
+                continue
+            if not low <= len(text) <= high:
+                errors.append(f"{name} {part}({key})은 {low}~{high}자다: {len(text)}자")
+            if not text.endswith("."):
+                errors.append(f"{name} {part}({key})이 마침표로 끝나지 않는다")
+            if re.search(r"https?://|</?\w+", text):
+                errors.append(f"{name} {part}({key})에 주소나 태그를 넣지 않는다")
+        if p.get("top") and p.get("summary"):
+            errors.append(f"{name} top 은 summary 대신 what, matters, todo 로 나눠 쓴다")
         if not p.get("why"):
             errors.append(f"{name} why 가 비어 있다")
         body = bodies / f"{p['id']}.txt"
@@ -402,33 +412,39 @@ def check_picks(picks: dict, items: dict[int, dict], bodies: Path) -> tuple[list
 
 
 def render(week: dt.date, picks: dict, items: dict[int, dict], updated: dt.date | None = None) -> str:
+    """블로그 글. 카드와 줄 모양은 app/globals.css 의 news-top, news-group 이 그린다. 그것이 없는 곳(RSS)에서도 목록으로 읽힌다."""
     day, label = issue_date(week), week_label(week)
     last = week + dt.timedelta(days=6)
     rows = [{**items[p["id"]], **{k: v for k, v in p.items() if v}} for p in picks["items"]]
     span = f"{week.month}월 {week.day}일부터 {last.month}월 {last.day}일까지"
 
     def head(r: dict) -> str:
-        return f"**[{markdown_text(r['title'])}]({r['url']})** · {markdown_text(r['site'])}"
+        return f"**[{markdown_text(r['title'])}]({r['url']})**\\"
+
+    def site(r: dict) -> str:
+        return f"<small>{markdown_text(r['site'])}</small>"
 
     out = ["---", f"title: {json.dumps(label + ' IT 뉴스: ' + picks['headline'], ensure_ascii=False)}",
            f"description: {json.dumps(f'{span} 나온 IT 소식에서 {len(rows)}개를 골라 짧게 요약했습니다.', ensure_ascii=False)}",
            f"date: {day}", f"update: {updated or day}", "tags:", "  - news", "  - weekly", "  - tech", f"series: {json.dumps(series_of(day), ensure_ascii=False)}", "---", "",
            f"{span} 나온 글에서 {len(rows)}개를 골랐습니다. 제목을 누르면 원문으로 갑니다.", "",
-           "## 📰 이번 주 세 가지" if sum(bool(r.get("top")) for r in rows) == 3 else "## 📰 이번 주 소식", ""]
+           "## 이번 주 세 가지" if sum(bool(r.get("top")) for r in rows) == 3 else "## 이번 주 소식", ""]
     for r in rows:
         if r.get("top"):
-            out += [head(r), "", markdown_text(r["summary"]), ""]
-    for category, emoji in CATEGORIES.items():
+            out += ['<div class="news-top">', "", head(r), site(r), "", *(f"* **{name}** {markdown_text(text)}" for name, text in parts_of(r)), "", "</div>", ""]
+    for category in CATEGORIES:
         if group := [r for r in rows if not r.get("top") and r["category"] == category]:
-            out += [f"## {emoji} {category}", ""]
+            out += ['<div class="news-group">', "", f"## {category}", ""]
             for r in group:
-                out += [f"* {head(r)}\\", f"  {markdown_text(r['summary'])}", ""]
+                out += [f"* {head(r)}", f"  {markdown_text(r['summary'])}\\", f"  {site(r)}"]
+            out += ["", "</div>", ""]
     out += ["***", "", "*글을 고르고 요약한 것은 AI(Claude)입니다. 정확한 내용은 원문에서 확인해 주세요.*", ""]
     return "\n".join(out)
 
 
 def verify_rows(picks: dict, items: dict[int, dict]) -> list[dict]:
-    rows = [{"id": p["id"], "title": p.get("title") or items[p["id"]]["title"], "summary": p["summary"]} for p in picks["items"]]
+    rows = [{"id": p["id"], "title": p.get("title") or items[p["id"]]["title"],
+             "summary": "\n".join(f"{name}: {text}" for name, text in parts_of(p)) if p.get("top") else p["summary"]} for p in picks["items"]]
     return [{**r, "hash": item_hash(r)} for r in rows]
 
 

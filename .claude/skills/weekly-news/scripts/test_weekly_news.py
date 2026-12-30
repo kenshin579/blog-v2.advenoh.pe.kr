@@ -19,8 +19,8 @@ def candidate(number, group="rare", site=None, **extra):
 
 
 def pick(number, **extra):
-    top = extra.get("top")
-    return {"id": number, "category": "Development", "summary": ("가" * 90 if top else "가" * 20) + ".", "why": "까닭", **extra}
+    text = {"what": "가" * 40 + ".", "matters": "나" * 30 + "."} if extra.get("top") else {"summary": "가" * 20 + "."}
+    return {"id": number, "category": "Development", **text, "why": "까닭", **extra}
 
 
 class DateTest(unittest.TestCase):
@@ -93,20 +93,34 @@ class PicksTest(unittest.TestCase):
         self.assertIn("두 번 고른", self.errors(pick(3)))
         self.assertIn("top 은 3개", self.errors(pick(4, top=True)))
         self.assertIn("category", self.errors(pick(4, category="기타")))
-        self.assertIn("요약은 15~110자", self.errors(pick(4, summary="짧다.")))
+        self.assertIn("요약(summary)은 15~110자", self.errors(pick(4, summary="짧다.")))
         self.assertIn("마침표", self.errors(pick(4, summary="가" * 20)))
         self.assertIn("주소나 태그", self.errors(pick(4, summary="https://b.example 에서 볼 수 있다고 한다.")))
         self.assertIn("5개까지", self.errors(*(pick(n) for n in range(11, 16))))
         (self.folder / "4.txt").write_text("짧다")
         self.assertIn("본문을 읽지 못한", self.errors(pick(4)))
 
+    def test_bad_top(self):
+        def errors(**extra):
+            return " / ".join(wn.check_picks({**self.picks, "items": [pick(1, top=True, **extra), *self.picks["items"][1:]]}, self.items, self.folder)[0])
+
+        self.assertEqual(errors(todo="glibc 를 업데이트한다."), "")
+        self.assertEqual(errors(todo=""), "", "할 일은 없어도 된다")
+        self.assertIn("왜 중요한가(matters)은 20~150자", errors(matters=""))
+        self.assertIn("할 일(todo)이 마침표로", errors(todo="glibc 를 업데이트한다"))
+        self.assertIn("무슨 일(what)에 주소나 태그", errors(what="<b>" + "가" * 40 + "."))
+        self.assertIn("summary 대신", errors(summary="가" * 90 + "."))
+
     def test_render(self):
         text = wn.render(WEEK, self.picks, self.items)
         self.assertIn('title: "12월 5주 IT 뉴스: 큰 소식 하나"', text)
         self.assertIn("date: 2027-01-04\nupdate: 2027-01-04", text)
-        self.assertIn("## 📰 이번 주 세 가지\n\n**[제목 1](https://a.example/1)** · 블로그1", text)
-        self.assertEqual(text.count("## 💻 Development"), 1)
-        self.assertIn("* **[제목 3](https://a.example/3)** · 블로그3\\\n  가", text)
+        self.assertIn("## 이번 주 세 가지\n\n<div class=\"news-top\">\n\n**[제목 1](https://a.example/1)**\\\n<small>블로그1</small>\n\n* **무슨 일** 가", text)
+        self.assertNotIn("할 일", text)
+        self.assertIn("* **할 일** `su` 를 막는다.\n\n</div>", wn.render(WEEK, {**self.picks, "items": [pick(1, top=True, todo="`su` 를 막는다.")]}, self.items))
+        self.assertEqual(text.count("## Development"), 1)
+        self.assertIn("* **[제목 3](https://a.example/3)**\\\n  " + "가" * 20 + ".\\\n  <small>블로그3</small>\n\n</div>", text)
+        self.assertEqual(text.count("<div"), text.count("</div>"))
         self.assertIn("update: 2027-01-05", wn.render(WEEK, self.picks, self.items, dt.date(2027, 1, 5)))
 
     def test_not_verified(self):
@@ -120,7 +134,7 @@ class PicksTest(unittest.TestCase):
             self.assertEqual(len(left([answer, *good[1:]])), 1, answer)
         self.assertEqual(len(left(good[1:])), 1)
         first, *rest = self.picks["items"]
-        for changed in ({**first, "summary": "나" * 90 + "."}, {**first, "title": "바꾼 제목"}, pick(4, top=True)):
+        for changed in ({**first, "what": "다" * 40 + "."}, {**first, "matters": "다" * 40 + "."}, {**first, "todo": "이것을 한다고 한다."}, {**first, "title": "바꾼 제목"}, pick(4, top=True)):
             self.assertEqual(len(left(good, {**self.picks, "items": [changed, *rest]})), 1, "확인한 뒤에 picks 를 바꿨다")
 
 
