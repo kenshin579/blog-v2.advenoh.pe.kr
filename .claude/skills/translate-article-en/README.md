@@ -38,7 +38,7 @@ translate-article-en 스킬로 contents/go/jq-json-processor 글을 영어로 �
 
 | 파일 | 하는 일 |
 |---|---|
-| `find.mjs` | 영문 파일이 없는 글을 `origin/main`에서 찾고, 번역 PR 상태를 보고 다음에 할 일을 정한다. 격주 뉴스는 뺀다 |
+| `find.mjs` | 영문 파일이 없는 글을 `origin/main`에서 찾고, 번역 PR 상태를 보고 다음에 할 일을 정한다. 주간·격주 뉴스는 뺀다 |
 | `html-lines.mjs` | HTML에서 한글 줄을 뽑고(`extract`), 번역을 제자리에 넣는다(`apply`). 원문과 번역을 나란히 보여 준다(`pairs`) |
 | `check.mjs` | 번역이 원문과 짝이 맞는지 검사한다. 그림 밖으로 넘친 글자는 Chrome으로 잰다 |
 

@@ -12,10 +12,10 @@ type Props = {
   subtitle?: string;
 };
 
-export function LatestCard({ items, basePath = '', subtitle = '격주에 한 편씩' }: Props) {
+export function LatestCard({ items, basePath = '', subtitle = '월요일마다 IT 뉴스' }: Props) {
   return (
     <div className="col-span-12 flex flex-col rounded-card-xl bg-bento-accent p-6 text-white md:col-span-4 md:p-7">
-      <div className="text-[11px] uppercase tracking-[0.1em] text-white/70">Biweekly</div>
+      <div className="text-[11px] uppercase tracking-[0.1em] text-white/70">Weekly</div>
       <h3 className="mt-2 text-xl font-bold tracking-tighter md:text-2xl">{subtitle}</h3>
       <ul className="mt-auto flex flex-col gap-2 pt-6">
         {items.map((it, i) => {
