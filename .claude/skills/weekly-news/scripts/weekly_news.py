@@ -78,6 +78,8 @@ IMAGE_MIN = (400, 120)  # 이보다 작으면 아이콘이나 프로필 사진�
 IMAGE_LIMIT = 8_000_000
 IMAGE_HEAVY = 400_000  # PNG 가 이보다 크면 사진이나 화면이니 JPEG 로 줄인다
 IMAGE_COUNT = 20
+IMAGE_TRIES = 60
+IMAGE_SECONDS = 90  # 글 하나에 쓰는 시간
 # 인기 순위 밖에서 꼭 알 소식을 찾을 때 훑을 제목
 ALERT = re.compile(r"유출|취약점|CVE|침해|해킹|탈취|랜섬|악성|백도어|제로데이|공급망|장애|중단|breach|vulnerab|exploit|outage|malware|backdoor|0-?day", re.I)
 
@@ -130,7 +132,7 @@ def http(url: str, *, token: str | None = None, data: dict | None = None, timeou
             return res.status, res.read()
     except urllib.error.HTTPError as e:
         return e.code, e.read()
-    except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+    except (OSError, HTTPException) as e:
         return 0, str(e).encode()
 
 
@@ -227,15 +229,24 @@ class PublicRedirects(urllib.request.HTTPRedirectHandler):
 
 
 def download(url: str) -> bytes:
-    """못 받았거나 너무 크면 빈 값."""
+    """못 받았거나, 너무 크거나, 30초를 넘기면 빈 값."""
     if not is_public(url):
         return b""
+    data, end = b"", time.monotonic() + 30
     try:
         with urllib.request.build_opener(PublicRedirects).open(urllib.request.Request(url, headers={"User-Agent": "weekly-news/1.0"}), timeout=30) as res:
-            data = res.read(IMAGE_LIMIT + 1)
+            while chunk := res.read1(1 << 16):
+                data += chunk
+                if len(data) > IMAGE_LIMIT or time.monotonic() > end:
+                    return b""
     except (OSError, ValueError, HTTPException):
         return b""
-    return data if len(data) <= IMAGE_LIMIT else b""
+    return data
+
+
+def page_text(data: bytes) -> str:
+    """UTF-8 이 아닌 한국어 페이지는 CP949 로 읽는다. 옮겨 싣기를 막는 문구를 놓치지 않으려고 덜 깨지는 쪽을 고른다."""
+    return min((data.decode(name, "replace") for name in ("utf-8", "cp949")), key=lambda text: text.count("\ufffd"))
 
 
 class Page(HTMLParser):
@@ -269,7 +280,7 @@ def redraw(data: bytes, path: Path) -> tuple[Path, int, int] | None:
     """받은 파일을 그대로 싣지 않고 다시 그린다. 움직이는 그림은 마지막 장면만 남는다. 그림이 아니거나 작으면 None."""
     svg = b"<svg" in data[:2000]
     # 그림으로 확인된 것만 ffmpeg 에 준다. ffmpeg 는 재생 목록 같은 글도 받아 그 안의 주소를 열어 본다
-    if not (svg or data.startswith((b"\x89PNG", b"\xff\xd8\xff", b"GIF8")) or data[8:12] == b"WEBP"):
+    if not (svg or data.startswith((b"\x89PNG", b"\xff\xd8\xff", b"GIF8")) or (data[:4] == b"RIFF" and data[8:12] == b"WEBP")):
         return None
     ffmpeg = shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg"
     with tempfile.TemporaryDirectory() as name:
@@ -283,7 +294,8 @@ def redraw(data: bytes, path: Path) -> tuple[Path, int, int] | None:
             width, height = (int.from_bytes(out.read_bytes()[i:i + 4]) for i in (16, 20))
             if width >= IMAGE_MIN[0] and height >= IMAGE_MIN[1]:
                 if out.stat().st_size > IMAGE_HEAVY:
-                    subprocess.run([ffmpeg, "-v", "error", "-y", "-i", str(out), "-q:v", "4", str(path.with_suffix(".jpg"))], capture_output=True, check=True, timeout=60)
+                    # ffmpeg 는 비치는 바탕을 검게 만든다. sips 는 희게 만든다
+                    subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "80", str(out), "--out", str(path.with_suffix(".jpg"))], capture_output=True, check=True, timeout=60)
                     out.unlink()
                     out = path.with_suffix(".jpg")
                 return out, width, height
@@ -300,20 +312,26 @@ def fetch_images(folder: Path, it: dict, page_url: str | None) -> list[str]:
     shutil.rmtree(shots, ignore_errors=True)
     if urllib.parse.urlsplit(url).hostname in CLAUDE_ONLY_HOSTS:
         return [f"다른 글을 소개하는 곳이다. 원문 주소를 {folder / 'pages.json'} 에 {{\"{number}\": \"https://…\"}} 로 적고 다시 부른다"]
-    page = Page(download(url).decode("utf-8", "replace"))
+    data, end = download(url), time.monotonic() + IMAGE_SECONDS
+    page = Page(page_text(data))
     body = folder / "bodies" / f"{number}.txt"
     if NO_COPY.search(" ".join(page.texts) + " " + (body.read_text(encoding="utf-8") if body.exists() else "")):
         return ["옮겨 싣기를 막는다고 적혀 있다. 그림을 쓰지 않는다"]
+    feed = it.get("image") if not page_url else None
+    # 미디엄은 스크립트로 열리지 않지만 본문을 구독으로 끝까지 받아 문구를 볼 수 있다. 다른 곳은 페이지를 봐야 안다
+    if not data and not (feed and f".{urllib.parse.urlsplit(feed).hostname}".endswith(".medium.com") and body.exists()):
+        return ["페이지를 열지 못해 옮겨 싣기를 막는지 알 수 없다. 그림을 쓰지 않는다"]
     shots.mkdir(parents=True)
-    # 스크립트로 열리지 않는 곳(미디엄)은 구독으로 받은 첫 그림만 있다
-    found = ([(it["image"], "")] if it.get("image") and not page_url else []) + page.images
+    found = ([(feed, "")] if feed else []) + page.images
     seen, lines = set(), []
     for src, alt in found:
         try:
             src = clean_url(urllib.parse.urljoin(url, src))
         except ValueError:
             continue
-        if src in seen or len(lines) == IMAGE_COUNT:
+        if len(lines) == IMAGE_COUNT or len(seen) == IMAGE_TRIES or time.monotonic() > end:
+            break
+        if src in seen:
             continue
         seen.add(src)
         if got := redraw(download(src), shots / str(len(lines) + 1)):
@@ -510,7 +528,7 @@ def parts_of(p: dict) -> list[tuple[str, str]]:
 def item_hash(it: dict) -> str:
     facts = [it["id"], it["title"], it["summary"]]
     if it.get("image"):
-        facts += [it["alt"], hashlib.sha256(Path(it["image"]).read_bytes()).hexdigest()]
+        facts += [it["alt"], it["from"], hashlib.sha256(Path(it["image"]).read_bytes()).hexdigest()]
     return hashlib.sha256(json.dumps(facts, ensure_ascii=False).encode()).hexdigest()[:12]
 
 
@@ -645,7 +663,7 @@ def render(week: dt.date, picks: dict, items: dict[int, dict], updated: dt.date 
 def verify_rows(picks: dict, items: dict[int, dict], folder: Path) -> list[dict]:
     rows = [{"id": p["id"], "title": p.get("title") or items[p["id"]]["title"],
              "summary": "\n".join(f"{name}: {text}" for name, text in parts_of(p)) if p.get("top") else p["summary"],
-             **({"image": str(image_file(folder, p)), "alt": p["image"]["alt"]} if p.get("image") else {})} for p in picks["items"]]
+             **({"image": str(image_file(folder, p)), "alt": p["image"]["alt"], "from": p["image"].get("from") or ""} if p.get("image") else {})} for p in picks["items"]]
     return [{**r, "hash": item_hash(r)} for r in rows]
 
 

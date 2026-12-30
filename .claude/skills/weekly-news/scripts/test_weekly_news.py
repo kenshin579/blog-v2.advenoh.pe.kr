@@ -186,7 +186,7 @@ class PicksTest(unittest.TestCase):
             return wn.verify_rows({"items": [pick(3, image=self.image(3, **extra))]}, self.items, self.folder)[0]["hash"]
 
         self.assertEqual(hashed(), hashed())
-        self.assertEqual(len({hashed(), hashed(data=b"\x89PNG2"), hashed(alt="다른 설명을 적은 그림이다")}), 3)
+        self.assertEqual(len({hashed(), hashed(data=b"\x89PNG2"), hashed(alt="다른 설명을 적은 그림이다"), hashed(**{"from": "다른 곳"})}), 4)
 
 
 class ImageTest(unittest.TestCase):
@@ -218,16 +218,22 @@ class ImageTest(unittest.TestCase):
             self.skipTest("ffmpeg 이 없다")
         web = {"https://a.example/1": b'<img src="/icon.png"><img src="/big.png" alt="x"><img src="/big.png"><img src="/list.png">', "https://a.example/icon.png": picture(64, 64),
                "https://a.example/big.png": picture(1600, 800), "https://a.example/list.png": b"#EXTM3U\nfile:///etc/passwd", "https://a.example/feed.png": picture(800, 400),
-               "https://a.example/2": "<p>무단 전재를 금합니다</p><img src='/big.png'>".encode()}
-        items = {1: candidate(1, image="https://a.example/feed.png"), 2: candidate(2), 3: candidate(3, url="https://news.hada.io/topic?id=1")}
+               "https://a.example/2": "<p>무단 전재를 금합니다</p><img src='/big.png'>".encode(), "https://cdn-images-1.medium.com/a.png": picture(500, 300),
+               "https://a.example/4": "<p>무단전재 및 재배포 금지</p><img src='/big.png'>".encode("cp949")}
+        items = {1: candidate(1, image="https://a.example/feed.png"), 2: candidate(2), 3: candidate(3, url="https://news.hada.io/topic?id=1"), 4: candidate(4),
+                 5: candidate(5, image="https://a.example/feed.png"), 6: candidate(6, image="https://cdn-images-1.medium.com/a.png"), 7: candidate(7, image="https://cdn-images-1.medium.com/a.png")}
         with tempfile.TemporaryDirectory() as name, mock.patch.multiple(wn, CACHE=Path(name), candidate_map=lambda folder: items, download=lambda url: web.get(url, b"")), \
                 contextlib.redirect_stdout(io.StringIO()) as out:
-            wn.cmd_images(argparse.Namespace(week=WEEK, ids=[1, 2, 3]))
+            (wn.work(WEEK) / "bodies" / "6.txt").write_text("가" * 300)
+            wn.cmd_images(argparse.Namespace(week=WEEK, ids=list(items)))
             files = sorted(p.relative_to(Path(name) / str(WEEK)).as_posix() for p in Path(name).rglob("*.png"))
-        self.assertEqual(files, ["images/1/1.png", "images/1/2.png"], "아이콘, 같은 그림, 그림이 아닌 파일은 뺀다")
+        self.assertEqual(files, ["images/1/1.png", "images/1/2.png", "images/6/1.png"], "아이콘, 같은 그림, 그림이 아닌 파일은 뺀다")
         self.assertIn("1.png 800x400", out.getvalue())
         self.assertIn("2.png 1200x600 x", out.getvalue())
-        self.assertRegex(out.getvalue(), r"\[2\] .*\n  옮겨 싣기를 막는다")
+        for n in (2, 4):
+            self.assertRegex(out.getvalue(), rf"\[{n}\] .*\n  옮겨 싣기를 막는다")
+        for n in (5, 7):
+            self.assertRegex(out.getvalue(), rf"\[{n}\] .*\n  페이지를 열지 못해", "금지 문구를 볼 수 없으면 쓰지 않는다")
         self.assertRegex(out.getvalue(), r"\[3\] .*\n  다른 글을 소개하는 곳")
 
 
