@@ -12,4 +12,4 @@
     npm ci --legacy-peer-deps
     npm run dev
 
-글은 `contents/`에 있습니다. 구조와 글 작성 방법은 [CLAUDE.md](CLAUDE.md)에 있습니다.
+글은 `contents/`에 있습니다. 구조와 글 작성 방법은 [AGENTS.md](AGENTS.md)에 있습니다.
