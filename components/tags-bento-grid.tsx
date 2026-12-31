@@ -195,6 +195,7 @@ function TagCard({
   return (
     <Link
       href={`${basePath}/tags/${encodeURIComponent(entry.tag)}`}
+      prefetch={false}
       className={[
         'group flex flex-col justify-between rounded-card no-underline transition hover:-translate-y-0.5 hover:shadow-md',
         color,

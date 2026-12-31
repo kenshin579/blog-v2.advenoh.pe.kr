@@ -34,7 +34,7 @@ jobs:
       # 빌드부터 설정 파일 복사까지는 deploy.yml 과 같아야 한다. 이유도 그쪽에 적혀 있다
       - run: npm ci --legacy-peer-deps
       - run: npm run build
-      - run: find out -type f -name '__next.*.txt' -delete
+      - run: find out/tags out/en/tags -mindepth 2 -type f -name '__next.*.txt' -delete
       - run: cp cloudflare/_headers cloudflare/_redirects out/
       - name: Create or update preview
         id: preview

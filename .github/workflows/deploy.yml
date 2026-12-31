@@ -23,10 +23,11 @@ jobs:
           cache: npm
       - run: npm ci --legacy-peer-deps
       - run: npm run build
-      # Workers 무료 플랜은 버전당 파일 20,000개까지다. Next.js가 글마다 만드는 미리 읽기 조각
-      # (__next.*.txt)을 지우면 크게 줄어든다. 지운 뒤에는 글 이동 때 미리 읽기 없이 페이지를 새로 받는다.
-      - name: Remove Next.js segment prefetch files
-        run: find out -type f -name '__next.*.txt' -delete
+      # Workers 무료 플랜은 버전당 파일 20,000개까지다. Next.js가 화면마다 만드는 미리 읽기 조각
+      # (__next.*.txt)을 다 올리면 넘는데, 그 82%가 태그 화면(tags/이름/) 것이라 그것만 지운다.
+      # 그래서 태그 화면으로 가는 링크에는 prefetch={false} 를 준다. 없으면 지운 파일을 찾아 404가 난다.
+      - name: Remove prefetch files of tag pages
+        run: find out/tags out/en/tags -mindepth 2 -type f -name '__next.*.txt' -delete
       # public/ 은 빌드 때 만들어지는 폴더라 Cloudflare 설정 파일은 cloudflare/ 에 두고 여기서 복사한다
       - name: Copy Cloudflare config files
         run: cp cloudflare/_headers cloudflare/_redirects out/

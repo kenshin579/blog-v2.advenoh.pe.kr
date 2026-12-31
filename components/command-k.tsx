@@ -455,6 +455,7 @@ function SearchResults({
               <RowLink
                 key={r.tag}
                 href={`/tags/${encodeURIComponent(r.tag)}`}
+                prefetch={false}
                 active={active}
                 num="#"
                 title={highlight(r.tag, query)}
@@ -508,6 +509,7 @@ function RowLink({
   trailing,
   onSelect,
   id,
+  prefetch,
 }: {
   href: string;
   active: boolean;
@@ -517,10 +519,12 @@ function RowLink({
   trailing: string;
   onSelect?: () => void;
   id?: string;
+  prefetch?: false;
 }) {
   return (
     <Link
       href={href}
+      prefetch={prefetch}
       onClick={onSelect}
       id={id}
       role="option"

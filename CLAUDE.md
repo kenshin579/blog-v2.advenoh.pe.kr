@@ -342,7 +342,7 @@ m = -\frac{n \ln p}{(\ln 2)^2}
 
 **Deployment (Cloudflare Workers):**
 - `main`에 push 되면 `.github/workflows/deploy.yml`이 빌드해서 Workers 정적 자산으로 올린다 (`wrangler-action`, 시크릿 `CLOUDFLARE_API_TOKEN`·`CLOUDFLARE_ACCOUNT_ID`)
-- Node 22, `npm ci --legacy-peer-deps` → `npm run build` → `out/`의 `__next.*.txt` 삭제(무료 플랜 파일 20,000개 한도) → `cloudflare/_headers`·`_redirects`를 `out/`에 복사 → `wrangler deploy`
+- Node 22, `npm ci --legacy-peer-deps` → `npm run build` → 태그 화면(`out/tags/*/`, `out/en/tags/*/`)의 미리 읽기 파일 `__next.*.txt` 삭제(무료 플랜 파일 20,000개 한도. 태그 화면으로 가는 링크와 언어 전환 링크에는 `prefetch={false}`를 준다) → `cloudflare/_headers`·`_redirects`를 `out/`에 복사 → `wrangler deploy`
 - 설정은 `wrangler.jsonc`: 운영 주소는 `routes`(`blog.advenoh.pe.kr/*`), 없는 주소는 `404.html`(`not_found_handling`)
 - 옛 주소(레거시 `-en` 접미사 글, 한글 폴더 이름 글)는 `cloudflare/_redirects`에서 새 주소로 301 리다이렉트
 - DNS 레코드는 charts 저장소 external-dns가 관리하며 proxied여야 Route로 들어온다

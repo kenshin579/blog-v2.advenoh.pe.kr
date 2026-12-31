@@ -87,6 +87,7 @@ export default async function TagsPage() {
                       <Link
                         key={e.tag}
                         href={`/en/tags/${encodeURIComponent(e.tag)}`}
+                        prefetch={false}
                         className={[
                           'no-underline tracking-tight transition hover:text-white',
                           size,
@@ -133,6 +134,7 @@ export default async function TagsPage() {
                   <li key={e.tag}>
                     <Link
                       href={`/en/tags/${encodeURIComponent(e.tag)}`}
+                      prefetch={false}
                       className={[
                         'flex items-center justify-between gap-3 rounded-card-sm px-2 py-1.5 no-underline transition hover:bg-bento-ink/5',
                         FOCUS_RING,
