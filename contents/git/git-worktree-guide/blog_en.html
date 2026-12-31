@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A Guide to git worktree</title>
+<style>
+/* blog-v2 Bento 테마용 blog.html 뼈대. embed-blog-html 스킬이 복사해서 쓴다.
+   - 블로그 글 본문 칼럼(약 720px)에 iframe 으로 들어간다. 제목·날짜·태그는 블로그 히어로 카드가 보여준다
+   - 블로그 넓게 읽기(목차 접기)에서는 iframe 이 900px 까지 넓어진다. 그림·격자는 고정 px 폭 대신 유동 폭으로 만든다
+   - id 가 붙은 h2/h3 만 블로그 목차에 오른다. 자체 목차 nav 는 두지 않는다
+   - 임베드되면 html[data-framed] 가 붙는다. 배경을 투명하게 둬서 글 배경이 비치게 한다
+   - html/body 에 height:100% 나 vh 단위를 쓰지 않는다 (높이 자동 맞춤이 <html> 박스 높이를 읽는다)
+   - 글꼴은 블로그가 --font-sans / --font-mono 로 넘겨준다. :root 에서 이 두 변수를 직접 정의하지 않는다 */
+
+/* ---------- 테마 토큰 (app/globals.css 의 --bento-* 값과 같다) ---------- */
+:root{
+  color-scheme:light;
+  --bg:#F2EFEA;--card:#FFFFFF;--ink:#0F0F0F;--dim:#6B6B6B;
+  --line:rgb(15 15 15/.10);--line-soft:rgb(15 15 15/.06);
+  --accent:#16A968;--accent-ink:#0B7A48;--accent-soft:#CDEFDD;
+  --butter:#F5E6A8;--rose:#F5D5CB;--sage:#D9E4D4;--lavender:#E0D5F0;
+  --code-bg:#0F0F0F;--code-ink:#E8E6E1;--inline-code:rgb(15 15 15/.06);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme=light]){
+    color-scheme:dark;
+    --bg:#161512;--card:#1F1D1A;--ink:#F4F1EA;--dim:#8C857A;
+    --line:rgb(244 241 234/.12);--line-soft:rgb(244 241 234/.07);
+    --accent:#16A968;--accent-ink:#5BD39A;--accent-soft:#164C31;
+    --butter:#4A4220;--rose:#4A2F2F;--sage:#3A4A3A;--lavender:#3A3050;
+    --code-bg:#0B0B0B;--code-ink:#E8E6E1;--inline-code:rgb(255 255 255/.10);
+  }
+}
+:root[data-theme=dark]{
+  color-scheme:dark;
+  --bg:#161512;--card:#1F1D1A;--ink:#F4F1EA;--dim:#8C857A;
+  --line:rgb(244 241 234/.12);--line-soft:rgb(244 241 234/.07);
+  --accent:#16A968;--accent-ink:#5BD39A;--accent-soft:#164C31;
+  --butter:#4A4220;--rose:#4A2F2F;--sage:#3A4A3A;--lavender:#3A3050;
+  --code-bg:#0B0B0B;--code-ink:#E8E6E1;--inline-code:rgb(255 255 255/.10);
+}
+
+/* ---------- 기본 (블로그 .prose-bento 와 같은 타이포그래피) ---------- */
+*{box-sizing:border-box;min-width:0}
+html{background:var(--bg)}
+html[data-framed]{background:transparent}
+body{
+  margin:0 auto;max-width:760px;padding:32px 16px 48px;
+  color:var(--ink);
+  font:17px/1.75 var(--font-sans,"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif);
+  -webkit-font-smoothing:antialiased;overflow-x:clip;
+}
+[data-framed] body{max-width:none;padding:0}
+
+h2,h3{margin:0;color:var(--ink)}
+h2{font-size:1.875rem;font-weight:900;letter-spacing:-.035em;line-height:1.25;margin:0 0 .75rem;text-wrap:balance}
+h3{font-size:1.125rem;font-weight:800;letter-spacing:-.02em;line-height:1.35;margin-bottom:6px}
+p{margin:0 0 1.25rem}
+b,strong{font-weight:700}
+a{color:var(--accent-ink);text-underline-offset:2px;text-decoration-thickness:1px}
+a:hover{text-decoration-thickness:2px}
+ul,ol{padding-left:1.5rem;margin:0 0 1.25rem}
+li{margin-bottom:.5rem}
+li::marker{color:var(--dim)}
+code{font-family:var(--font-mono,"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace);font-size:.875em;padding:.125em .375em;border-radius:4px;background:var(--inline-code);overflow-wrap:anywhere}
+pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 var(--font-mono,"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace)}
+pre code{padding:0;background:none;font-size:inherit}
+code,pre,.mono,.br,.nm,.fn{font-variant-ligatures:none}
+
+section+section{margin-top:3rem}
+.intro{color:var(--dim)}
+
+/* ---------- 자주 쓰는 블록 ---------- */
+/* 흰 카드 (블로그 bento-card) */
+.card{background:var(--card);border-radius:20px;padding:20px}
+/* 요점 상자 */
+.note{padding:14px 16px;background:var(--accent-soft);border-radius:14px;font-size:15px;line-height:1.65}
+/* 주의 상자 */
+.warn{padding:20px 22px;border-radius:20px;background:var(--rose)}
+/* 강조 상자 (블로그 인용구 색) */
+.hi{padding:20px 22px;border-radius:20px;background:var(--butter)}
+/* 코드·명령 블록 (블로그 코드블록과 같은 어두운 카드) */
+.code{padding:16px 18px;border-radius:20px;background:var(--code-bg);color:var(--code-ink)}
+/* 2칸 격자 */
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+/* 알약 버튼 (선택형 토글) */
+.pill{font:inherit;font-size:14px;font-weight:600;min-height:40px;padding:6px 16px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.pill:hover{border-color:var(--ink)}
+.pill[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--card)}
+.pill:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+
+/* 표 (블로그 GFM 표) */
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;margin-top:16px;font-size:15px;line-height:1.6}
+thead{border-bottom:2px solid var(--line)}
+th,td{text-align:left;vertical-align:top;padding:10px 10px 10px 0}
+th{font-weight:700;font-size:13px;color:var(--dim)}
+tbody tr{border-bottom:1px solid var(--line-soft)}
+
+.refs{font-size:14px;color:var(--dim)}
+.refs h2{font-size:1.25rem}
+
+/* ---------- 이 글 전용 ---------- */
+.small{font-size:15px;color:var(--dim);line-height:1.65}
+.card p:last-child,.note p:last-child,.hi p:last-child{margin-bottom:0}
+.card ul{margin:8px 0 0;font-size:16px}
+.term{margin:12px 0;padding:16px 18px;border-radius:20px;background:var(--code-bg);color:var(--code-ink);font-size:13.5px}
+.term .cmd{font-weight:700}
+.term .cmd::before{content:"$ ";color:var(--accent)}
+.term .cm{color:color-mix(in srgb,var(--code-ink) 55%,transparent)}
+.term .err{color:#F5D5CB} /* 터미널 바탕은 두 테마 모두 어두워서 라이트 --rose 값을 고정으로 쓴다 */
+.mono{font-family:var(--font-mono,"JetBrains Mono",ui-monospace,Menlo,monospace)}
+.br{display:inline-block;font-family:var(--font-mono,"JetBrains Mono",ui-monospace,Menlo,monospace);font-size:13px;font-weight:700;background:var(--card);color:var(--ink);border-radius:999px;padding:1px 10px;line-height:1.6}
+.badge{display:inline-block;font-size:12px;font-weight:800;border-radius:999px;padding:0 8px;margin-left:6px;background:var(--ink);color:var(--card);white-space:nowrap;vertical-align:1px}
+
+/* 구조도: .git 본체 하나 + 작업 폴더 셋 */
+.core{background:var(--card);border-radius:20px;padding:18px;max-width:560px;margin:8px auto 0}
+.core-h{font-weight:800;font-size:18px;letter-spacing:-.02em;text-align:center;margin-bottom:12px}
+.core-h span{font-weight:500;font-size:14px;color:var(--dim);margin-left:6px}
+.chips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.chip{background:var(--bg);border-radius:12px;padding:10px 6px;text-align:center;line-height:1.35}
+.chip b{display:block;font-size:15px}
+.chip code{background:none;padding:0;font-size:12.5px;color:var(--dim)}
+.bus{position:relative;height:30px}
+.bus::before{content:"";position:absolute;left:50%;top:0;height:100%;border-left:2px solid var(--dim)}
+.bus::after{content:"";position:absolute;left:16.6%;right:16.6%;bottom:0;border-top:2px solid var(--dim)}
+.trees{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:16px}
+.wt{position:relative;border-radius:20px;padding:16px;background:var(--c)}
+.wt::before{content:"";position:absolute;left:50%;top:-18px;height:16px;border-left:2px solid var(--dim)}
+.w1{--c:var(--accent-soft)}.w2{--c:var(--rose)}.w3{--c:var(--lavender)}
+.nm{font-family:var(--font-mono,"JetBrains Mono",ui-monospace,Menlo,monospace);font-weight:700;font-size:14px;overflow-wrap:anywhere}
+.kind{display:block;font-size:13px;color:var(--dim);margin:2px 0 8px}
+.wt p{font-size:14px;line-height:1.5;margin:8px 0 0}
+.wt p.small{font-size:13px}
+.maptip{display:none;text-align:center;color:var(--dim);font-size:14px;margin:10px 0 0}
+
+/* 단계 그림 (공통 엔진) */
+.sn-list{display:flex;flex-wrap:wrap;gap:6px;margin:16px 0 14px}
+.sn-bar{display:flex;align-items:center;gap:10px;margin-top:14px;padding:6px;border-radius:999px;background:var(--card)}
+.sn-now{flex:1;text-align:center;font-weight:700;font-size:15px;line-height:1.4}
+.sn-now b{color:var(--accent-ink);margin-right:10px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sn-bar .pill{flex:none}
+.sn-bar .pill:disabled{opacity:.35;cursor:default}
+.sn-desc{margin:14px 0 0}
+.folders{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.folder{border-radius:16px;padding:12px 14px;background:var(--c);transition:opacity .2s}
+.folder .fn{font-family:var(--font-mono,"JetBrains Mono",ui-monospace,Menlo,monospace);font-weight:700;overflow-wrap:anywhere}
+.folder .fx{font-size:14px;color:var(--dim);margin-top:6px;line-height:1.5}
+.folder.gone{opacity:.45}
+.folder.gone .fn{text-decoration:line-through}
+
+/* 공유 그림: 커밋 창고 + 이름표 + 폴더 */
+.sh-store{background:var(--card);border-radius:20px;padding:16px}
+.sh-h{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-weight:800;font-size:17px;letter-spacing:-.02em;margin-bottom:10px}
+.sh-h .dim{font-weight:500;font-size:14px;color:var(--dim)}
+.sh-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.sh-lab{font-size:13px;font-weight:700;color:var(--dim);margin-bottom:6px}
+.sh-c,.sh-tag{font-size:14px;line-height:1.45;padding:7px 10px;border-radius:12px;background:var(--bg);margin-bottom:6px}
+.sh-c.new{box-shadow:inset 0 0 0 2px var(--accent)}
+.sh-new{font-size:13px;font-weight:700;color:var(--accent-ink);margin-left:6px}
+.sh-tag{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px}
+.sh-tag s{color:var(--dim)}
+.sh-tag.moved{background:var(--butter)}
+.sh-who{flex-basis:100%;font-size:13px;color:var(--dim)}
+.sh-mk{flex:none;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;border:1.5px solid var(--accent-ink);color:var(--accent-ink);font-size:12px;font-weight:800;line-height:1}
+.sh-mk.on{background:var(--accent);border-color:var(--accent);color:var(--card)}
+.sh-hl{box-shadow:0 0 0 2px var(--accent)}
+.sh-link{width:0;height:18px;margin:0 auto;border-left:2px dashed var(--dim)}
+.sh-folders{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.sh-f{border-radius:16px;padding:12px 14px;font-size:14px;line-height:1.5;background:var(--c)}
+.sh-f.warn{box-shadow:inset 0 0 0 2px var(--ink)}
+.sh-f.warn .sh-files{color:var(--ink);font-weight:700}
+.sh-f .fn{font-family:var(--font-mono,"JetBrains Mono",ui-monospace,Menlo,monospace);font-weight:700;overflow-wrap:anywhere}
+.sh-head{margin-top:6px}
+.sh-files{display:flex;gap:6px;align-items:flex-start;margin-top:8px;color:var(--dim);border-radius:8px}
+.sh-note{margin-top:2rem}
+.sh-cap{margin:0 0 6px;font-weight:700;font-size:15px}
+.tag{display:inline-block;font-size:13px;font-weight:800;border-radius:999px;padding:1px 10px;margin-right:6px}
+.tag-yes{background:var(--accent-soft)}
+.tag-no{background:var(--rose)}
+.sh-sum{margin-top:2rem}
+.sh-sum .note{margin-top:16px}
+
+/* main 반영: pull 흐름 */
+.pl-flow{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr);margin:16px 0 8px}
+.pl-node{background:var(--card);border-radius:20px;padding:14px 16px;display:flex;flex-direction:column;gap:4px}
+.pl-node b{font-size:16px;font-weight:800;letter-spacing:-.01em}
+.pl-node span{font-size:14px;line-height:1.5;color:var(--dim)}
+.pl-node em{font-style:normal;font-weight:700;color:var(--ink)}
+.pl-shared{background:var(--accent-soft)}
+.pl-local{background:var(--rose)}
+.pl-arrow{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 8px;font-size:13px;font-weight:700;color:var(--dim);white-space:nowrap}
+.pl-arrow::after{content:"→";font-size:22px;line-height:1}
+
+/* 폴더 위치 */
+.opt{background:var(--card);border-radius:20px;padding:18px;display:flex;flex-direction:column;gap:8px}
+.opt.best{background:var(--accent-soft)}
+.opt h3{margin:0}
+.opt pre{background:var(--bg);border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.5;white-space:pre;overflow-x:auto;overflow-wrap:normal}
+.opt.best pre{background:var(--card)}
+.opt ul{margin:0;padding-left:1.2rem;font-size:15px;line-height:1.6}
+.opt li{margin-bottom:.35rem}
+.verdict{align-self:flex-start;font-size:13px;font-weight:800;border-radius:999px;padding:2px 12px}
+.v-no{background:var(--rose)}.v-mid{background:var(--lavender)}.v-best{background:var(--accent);color:var(--card)}.v-many{background:var(--sage)}
+.recs li{margin-bottom:.75rem}
+
+.cmdt td:first-child code{white-space:nowrap}
+tr.hl td{background:var(--accent-soft)}
+.uses{columns:2 300px;column-gap:32px}
+.uses li{break-inside:avoid}
+
+@media (max-width:600px){
+  h2{font-size:1.5rem}
+  .grid2{grid-template-columns:minmax(0,1fr)}
+  .trees,.sh-cols,.pl-flow{grid-template-columns:minmax(0,1fr)}
+  .chips{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .bus,.wt::before{display:none}
+  .maptip{display:block}
+  .trees{margin-top:10px}
+  .pl-arrow{padding:6px 0}
+  .pl-arrow::after{content:"↓"}
+  .cmdt td:first-child code{white-space:normal}
+  table{font-size:14px}
+  .stack thead{display:none}
+  .stack tr{display:grid;padding:10px 0}
+  .stack td{display:flex;flex-direction:column;padding:3px 0}
+  .stack td::before{content:attr(data-l);font-size:13px;color:var(--dim);font-weight:700}
+  .sn-bar{border-radius:20px}
+}
+@media (prefers-reduced-motion:reduce){.folder{transition:none}}
+</style>
+</head>
+<body>
+
+<section>
+<p>git worktree attaches multiple working folders to a single repository (<code>.git</code>). You keep a different branch checked out in each folder, and instead of switching branches you <code>cd</code> to another folder. By default, you create these folders outside the repository, right next to it.</p>
+</section>
+
+<section>
+<h2 id="structure">One repository, many working folders</h2>
+<div class="core" role="img" aria-label="Three working folders sharing a single .git repository">
+  <div class="core-h">.git<span>the repository itself · only one</span></div>
+  <div class="chips">
+    <div class="chip"><b>Commits</b><code>objects/</code></div>
+    <div class="chip"><b>Branches, tags</b><code>refs/</code></div>
+    <div class="chip"><b>stash</b><code>refs/stash</code></div>
+    <div class="chip"><b>Config</b><code>config</code></div>
+  </div>
+</div>
+<div class="bus" aria-hidden="true"></div>
+<p class="maptip">All three folders below share the one repository above</p>
+<div class="trees">
+  <div class="wt w1"><div class="nm">~/src/myapp/</div><span class="kind">main worktree (the folder you first cloned)</span><span class="br">feat/login</span><p>HEAD · index · working files</p><p class="small">.git = a real folder (the repository)</p></div>
+  <div class="wt w2"><div class="nm">~/src/myapp-hotfix-worktree/</div><span class="kind">linked worktree</span><span class="br">hotfix/crash</span><p>HEAD · index · working files</p><p class="small">.git = a one-line file pointing to the repository</p></div>
+  <div class="wt w3"><div class="nm">~/src/myapp-review-worktree/</div><span class="kind">linked worktree</span><span class="br">pr-42</span><p>HEAD · index · working files</p><p class="small">.git = a one-line file pointing to the repository</p></div>
+</div>
+<p style="margin-top:1.25rem">The folder you first created with <code>git clone</code> is the main worktree, and any folder you add with <code>git worktree add</code> is a linked worktree. The <code>.git</code> file in a linked worktree holds a single line: <code>gitdir: ~/src/myapp/.git/worktrees/myapp-hotfix-worktree</code>. Inside the repository, <code>.git/worktrees/&lt;name&gt;/</code> holds only bookkeeping such as HEAD and the index (24KB in this example). The working files go to the path you passed to <code>add</code>.</p>
+</section>
+
+<section>
+<h2 id="shared">Commits and branches are shared, working state is per folder</h2>
+<div class="grid2">
+  <div class="card">
+    <h3>Shared by every folder</h3>
+    <ul>
+      <li>Commits and file history (objects)</li>
+      <li>Branches, tags, and remote branches (under <code>refs/</code>, except a few such as <code>refs/bisect/</code>)</li>
+      <li>The stash list</li>
+      <li>Repository config (<code>.git/config</code>)</li>
+    </ul>
+    <p class="small">Commit in one folder and the others see it right away, with no push or fetch.</p>
+  </div>
+  <div class="card">
+    <h3>Separate for each folder</h3>
+    <ul>
+      <li>Working files (what is checked out)</li>
+      <li>HEAD (the branch currently checked out)</li>
+      <li>index (the staging area, what you added with <code>git add</code>)</li>
+      <li>In-progress state such as a bisect</li>
+    </ul>
+    <p class="small">So you can be mid-edit in one folder without affecting the others.</p>
+  </div>
+</div>
+</section>
+
+<section>
+<h2 id="share-meaning">Sharing means looking at the same labels</h2>
+<p>A branch is a label that says "I point to this commit." There is only one set of commits and labels, kept in the <code>.git</code> repository, and each worktree folder simply holds one of those labels as "in use" (HEAD). The numbered circles in the figure show where to look at each step.</p>
+<div class="sn" id="sn-share">
+  <div class="sn-list"></div>
+  <div class="sn-fig"></div>
+  <div class="sn-bar"><button class="pill sn-prev">← Prev</button><div class="sn-now" aria-live="polite"></div><button class="pill sn-next">Next →</button></div>
+  <p class="sn-desc"></p>
+  <pre class="term sn-term"></pre>
+</div>
+
+<div class="sh-note">
+  <h3>Is the commit from step 4 visible in myapp-hotfix too?</h3>
+  <p><b>You can see the commit's contents right away with <code>git log</code> and <code>git show</code>. But the change does not enter hotfix's working files or its branch (<code>hotfix/crash</code>).</b> The commit lives in the repository, so you can look at it from any folder. The files in a folder follow only the branch that folder has checked out. "I can see it" and "it is in my folder" are two different things.</p>
+  <div class="grid2">
+    <div>
+      <p class="sh-cap"><span class="tag tag-yes">Visible</span>Commit history, file contents, diffs</p>
+<pre class="term"><span class="cm"># in the myapp-hotfix folder</span>
+<span class="cmd">git log --oneline -1 feat/login</span>
+4710274 Login button
+<span class="cmd">git show feat/login:login.js</span>
+login
+more
+<span class="cmd">git show --format="%h %s" 4710274</span>
+4710274 Login button
+
+diff --git a/login.js b/login.js
+index a46884d..28e6572 100644
+--- a/login.js
++++ b/login.js
+@@ -1 +1,2 @@
+ login
++more</pre>
+    </div>
+    <div>
+      <p class="sh-cap"><span class="tag tag-no">Not brought in</span>Working files and the current branch's history</p>
+<pre class="term"><span class="cm"># in the myapp-hotfix folder</span>
+<span class="cmd">ls</span>
+app.js
+<span class="cmd">git log --oneline</span>
+beb4562 Fix crash
+afbf897 App skeleton
+<span class="cmd">git branch --contains 4710274</span>
++ feat/login</pre>
+      <p class="small">There is no <code>login.js</code> in the folder, and <code>4710274</code> is not in the current branch's history. The only branch containing this commit is <code>feat/login</code>.</p>
+    </div>
+  </div>
+  <p class="small">To look at a commit, use <code>git log</code> or <code>git show</code>, not <code>git commit</code>. <code>git commit</code> is the command that creates a new one. To bring the change into hotfix, integrate it yourself from the hotfix folder: <code>git merge feat/login</code>, <code>git rebase feat/login</code>, or, for just the one commit, <code>git cherry-pick 4710274</code>.</p>
+</div>
+
+<div class="sh-sum">
+  <div>
+    <h3>In backend terms, it is several sessions on one DB</h3>
+    <div class="scroll">
+    <table class="stack">
+      <thead><tr><th>git worktree</th><th>DB analogy</th></tr></thead>
+      <tbody>
+        <tr><td data-l="git worktree"><code>.git</code> repository</td><td data-l="DB analogy">One DB</td></tr>
+        <tr><td data-l="git worktree">A worktree folder</td><td data-l="DB analogy">A session. Each has its own cursor (HEAD)</td></tr>
+        <tr><td data-l="git worktree">Uncommitted changes</td><td data-l="DB analogy">An uncommitted transaction. Other sessions cannot see it</td></tr>
+        <tr><td data-l="git worktree"><code>git commit</code></td><td data-l="DB analogy">INSERT, UPDATE the label, then commit. Other sessions see it right away</td></tr>
+        <tr><td data-l="git worktree">A second clone</td><td data-l="DB analogy">Another server with a copy of the DB. Keeping them in sync takes push and fetch (replication)</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </div>
+  <div class="note">
+    <h3>In one line</h3>
+    <p><b>What you commit belongs to every folder. What you have not committed belongs to that folder alone.</b></p>
+    <p>"Shared" here is about folders on your own machine. To put work on a remote such as GitHub or share it with other people, you still have to <code>git push</code>.</p>
+  </div>
+</div>
+</section>
+
+<section>
+<h2 id="hotfix">A hotfix mid-task: fix it in the folder next door, no stash</h2>
+<p>You are building a login feature when an urgent bug hits production. As you move through the steps, the folder state and the real terminal output change.</p>
+<div class="sn" id="sn-hot">
+  <div class="sn-list"></div>
+  <div class="folders sn-fig"></div>
+  <div class="sn-bar"><button class="pill sn-prev">← Prev</button><div class="sn-now" aria-live="polite"></div><button class="pill sn-next">Next →</button></div>
+  <p class="sn-desc"></p>
+  <pre class="term sn-term"></pre>
+</div>
+</section>
+
+<section>
+<h2 id="pull">Pull new commits on main in the folder that has main open</h2>
+<p><code>git pull</code> has two stages. ① The commits that fetch brings in are visible to every folder, but ② merge applies them only to the current branch of the folder where you ran pull. So if you pull in a folder that has some other branch open, your local main does not move.</p>
+<div class="pl-flow" role="img" aria-label="git pull splits into a fetch that every folder sees and a merge that touches only the branch of the folder where you ran it">
+  <div class="pl-node"><b>Remote origin</b><span>new commits on main</span></div>
+  <div class="pl-arrow">① fetch</div>
+  <div class="pl-node pl-shared"><b>origin/main</b><span>in the repository, so <em>every folder</em> sees it</span></div>
+  <div class="pl-arrow">② merge</div>
+  <div class="pl-node pl-local"><b>Currently checked-out branch</b><span>only the branch of <em>the folder where you ran pull</em> changes</span></div>
+</div>
+<div class="scroll">
+<table class="stack">
+  <thead><tr><th>What you want</th><th>Where</th><th>Command</th></tr></thead>
+  <tbody>
+    <tr><td data-l="What you want">Bring new commits on main into your hotfix work</td><td data-l="Where">The hotfix folder</td><td data-l="Command"><code>git fetch origin</code><br><code>git rebase origin/main</code></td></tr>
+    <tr><td data-l="What you want">Update local main</td><td data-l="Where">The folder that has main open <span class="small">(updating it from another folder is refused)</span></td><td data-l="Command"><code>git pull</code></td></tr>
+    <tr><td data-l="What you want">Update local main (main is not open anywhere)</td><td data-l="Where">Any folder</td><td data-l="Command"><code>git fetch origin main:main</code></td></tr>
+  </tbody>
+</table>
+</div>
+<p class="note" style="margin-top:16px">Tip: if you keep the main folder (<code>~/src/myapp</code>) for the main branch only, there is just one thing to remember: "to update main, run <code>git pull</code> in myapp."</p>
+</section>
+
+<section>
+<h2 id="placement">Create worktrees in a sibling folder outside the repository</h2>
+<p>git does not stop you from using any of the four locations below. I created a worktree in each of the first three, and creating it and committing worked fine in all of them. The differences show up in IDEs and other tools.</p>
+<div class="grid2">
+  <div class="opt">
+    <span class="verdict v-no">Avoid</span>
+    <h3>Inside <code>.git</code></h3>
+<pre>myapp/
+├── .git/
+│   ├── worktrees/  bookkeeping
+│   └── wt-y/       working folder
+└── src/</pre>
+    <ul>
+      <li>VS Code's Explorer hides <code>.git</code> by default, so you cannot see it from the original window</li>
+      <li>If you move or delete <code>.git</code>, it goes too</li>
+      <li>Nobody does this by convention, so it confuses other people</li>
+    </ul>
+  </div>
+  <div class="opt">
+    <span class="verdict v-mid">Needs ignore + IDE exclude</span>
+    <h3>Inside the repository</h3>
+<pre>myapp/
+├── .git/
+├── .gitignore  .worktrees/
+├── .worktrees/
+│   └── x/      working folder
+└── src/</pre>
+    <ul>
+      <li>Until you ignore it, <code>git status</code> in the original shows <code>?? .worktrees/</code></li>
+      <li>An IDE that has the original open may include the copy in its tree, indexing, and search</li>
+      <li>Lint and tests that run on <code>**/*</code> from the root may pick up the copy too</li>
+      <li>Exclude it with <code>files.exclude</code> in VS Code or "Mark Directory as Excluded" in JetBrains IDEs</li>
+    </ul>
+  </div>
+  <div class="opt best">
+    <span class="verdict v-best">Recommended default</span>
+    <h3>Sibling folder outside</h3>
+<pre>~/src/
+├── myapp/
+└── myapp-login-worktree/</pre>
+    <ul>
+      <li>Completely separate from the original</li>
+      <li>Open one folder in one IDE window and you are done</li>
+      <li>The downside is a cluttered parent folder. Keep it tidy with a naming rule such as <code>&lt;repo&gt;-&lt;task&gt;-worktree</code></li>
+    </ul>
+  </div>
+  <div class="opt">
+    <span class="verdict v-many">For always having several</span>
+    <h3>Bare repository layout</h3>
+<pre>proj/
+├── .bare/  the repository
+├── .git    → .bare
+├── main/
+└── feat-login/</pre>
+    <ul>
+      <li>The repository and all worktrees live in one project folder</li>
+      <li>A bare clone does not set a fetch refspec. You need the git config line below for <code>origin/*</code> to update</li>
+      <li>In your IDE, open them one at a time, for example <code>proj/main</code></li>
+    </ul>
+  </div>
+</div>
+<pre class="term"><span class="cm"># setting up the bare layout (I ran these in this order to confirm)</span>
+<span class="cmd">git clone --bare &lt;remote URL&gt; proj/.bare</span>
+<span class="cmd">echo "gitdir: ./.bare" &gt; proj/.git</span>
+<span class="cmd">cd proj</span>
+<span class="cmd">git config remote.origin.fetch "+refs/heads/*:refs/remotes/origin/*"</span>
+<span class="cmd">git worktree add main main</span>
+<span class="cmd">git worktree add feat-login -b feat-login</span></pre>
+<ol class="recs">
+  <li><b>Default to a sibling folder.</b> The name alone tells you what the folder is, and it shows up next to the original in <code>ls ~/src</code></li>
+  <li><b>Open a separate IDE window for each worktree.</b> Do not open and edit another worktree's files from the original window. Since 1.103, VS Code can create worktrees and open them in a new window from the Source Control Repositories view</li>
+  <li><b>IDE settings do not come along.</b> <code>.idea</code>, or a <code>.vscode</code> you have not committed to git, is missing from a new worktree, so the IDE indexes again on first launch</li>
+  <li><b>If you always have three or four worktrees open, use the bare layout.</b> For one now and then, a sibling folder is enough</li>
+</ol>
+</section>
+
+<section>
+<h2 id="commands">add, list, and remove cover most of what you need</h2>
+<div class="scroll">
+<table class="cmdt stack">
+  <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td data-l="Command"><code>git worktree add &lt;path&gt; &lt;branch&gt;</code></td><td data-l="What it does">Checks out an existing branch into a new folder.</td></tr>
+    <tr><td data-l="Command"><code>git worktree add -b &lt;new-branch&gt; &lt;path&gt; [base]</code></td><td data-l="What it does">Creates a new branch and adds a folder for it. Without a base, it branches from the current HEAD.</td></tr>
+    <tr><td data-l="Command"><code>git worktree add &lt;path&gt;</code></td><td data-l="What it does">With no branch given, it uses the branch with the same name as the folder (its basename). If there is none, it creates one from HEAD. Example: <code>../hotfix-123</code> → branch <code>hotfix-123</code></td></tr>
+    <tr><td data-l="Command"><code>git worktree add --detach &lt;path&gt; [commit]</code></td><td data-l="What it does">Checks out a specific commit without a branch. Good for building an old version or reproducing a bug in it.</td></tr>
+    <tr><td data-l="Command"><code>git worktree list</code></td><td data-l="What it does">Shows the attached folders with their commits and branches. For scripts, use <code>--porcelain</code>.</td></tr>
+    <tr><td data-l="Command"><code>git worktree remove &lt;path&gt;</code></td><td data-l="What it does">Deletes the folder and its record. It refuses if there are modified or untracked files; to delete anyway, use <code>--force</code>. The branch stays.</td></tr>
+    <tr><td data-l="Command"><code>git worktree prune</code></td><td data-l="What it does">Cleans up the records left in the repository after you delete a folder directly with <code>rm -rf</code>.</td></tr>
+    <tr><td data-l="Command"><code>git worktree move &lt;path&gt; &lt;new-path&gt;</code></td><td data-l="What it does">Moves the folder and updates its link along with it.</td></tr>
+    <tr><td data-l="Command"><code>git worktree lock / unlock</code></td><td data-l="What it does">Keeps a worktree from being pruned. Use it for locations that are not always there, such as an external disk. Record why with <code>--reason</code>.</td></tr>
+    <tr><td data-l="Command"><code>git worktree repair</code></td><td data-l="What it does">Reconnects a worktree whose link broke because you moved the folder by hand with <code>mv</code>.</td></tr>
+  </tbody>
+</table>
+</div>
+</section>
+
+<section>
+<h2 id="compare">Compared with stash and a second clone</h2>
+<div class="scroll">
+<table class="stack">
+  <thead><tr><th></th><th>stash + switch branches</th><th>Second clone</th><th>worktree</th></tr></thead>
+  <tbody>
+    <tr><td><b>Working folders</b></td><td data-l="stash + switch branches">1</td><td data-l="Second clone">2</td><td data-l="worktree">Many</td></tr>
+    <tr><td><b>.git repository</b></td><td data-l="stash + switch branches">1</td><td data-l="Second clone">2 (fetched separately)</td><td data-l="worktree">1, shared</td></tr>
+    <tr><td><b>Moving between branches</b></td><td data-l="stash + switch branches">Put changes away → switch → restore. Rebuild and restart the dev server too</td><td data-l="Second clone">Just change folders</td><td data-l="worktree">Just change folders</td></tr>
+    <tr><td><b>Sharing commits and branches</b></td><td data-l="stash + switch branches">-</td><td data-l="Second clone">Visible only after push and fetch</td><td data-l="worktree">Visible right away</td></tr>
+    <tr><td><b>Extra disk</b></td><td data-l="stash + switch branches">None</td><td data-l="Second clone">Another full copy, history included, if cloned from the remote</td><td data-l="worktree">Checked-out files only</td></tr>
+    <tr class="hl"><td><b>Limitation</b></td><td data-l="stash + switch branches">One branch at a time</td><td data-l="Second clone">Remotes and config managed separately</td><td data-l="worktree">Cannot open the same branch in two folders at once</td></tr>
+  </tbody>
+</table>
+</div>
+</section>
+
+<section>
+<h2 id="caveats">Four things to know</h2>
+<div class="grid2">
+  <div class="card">
+    <h3>Open a branch in only one folder</h3>
+    <p>git refuses if you try to check out one branch in two places.</p>
+<pre class="term"><span class="cmd">git worktree add ../myapp-main2 main</span>
+Preparing worktree (checking out 'main')
+<span class="err">fatal: 'main' is already used by worktree at '~/src/myapp'</span></pre>
+    <p class="small">Create a new branch (<code>-b</code>) or open it with <code>--detach</code>. In <code>git branch</code>, a branch marked with <code>+</code> is in use in another folder.</p>
+  </div>
+  <div class="card">
+    <h3>Do not delete the folder with <code>rm -rf</code></h3>
+    <p>A record stays in the repository and is marked <code>prunable</code>, and the branch stays tied up as "in use."</p>
+<pre class="term"><span class="cmd">git worktree list</span>
+~/src/myapp         d3e4e11 [main]
+~/src/myapp-hotfix  d3e4e11 (detached HEAD) prunable
+<span class="cmd">git worktree prune -v</span>
+Removing worktrees/myapp-hotfix: gitdir file points to non-existent location</pre>
+    <p class="small">Delete it with <code>git worktree remove</code> in the first place and you never need this cleanup.</p>
+  </div>
+  <div class="card">
+    <h3>Ignored files do not come along</h3>
+    <p>Only files tracked by git are checked out into the new folder. Reinstall or copy <code>node_modules</code>, <code>.env</code>, and build output.</p>
+    <p class="small">On macOS (APFS), cloning them with <code>cp -cR</code> is fast and uses almost no extra disk.</p>
+  </div>
+  <div class="card">
+    <h3>Config applies to every folder</h3>
+    <p>Repository config you change with <code>git config</code> is shared by all worktrees. To make it differ per folder, turn on the extension and set values with <code>--worktree</code>.</p>
+<pre class="term"><span class="cmd">git config extensions.worktreeConfig true</span>
+<span class="cmd">git config --worktree core.sparseCheckout true</span></pre>
+    <p class="small">Once this extension is on, older versions of git cannot open the repository.</p>
+  </div>
+</div>
+</section>
+
+<section>
+<h2 id="uses">When to use it</h2>
+<ul class="uses">
+  <li><b>An urgent hotfix mid-task.</b> Fix it in the folder next door without stashing your current changes</li>
+  <li><b>PR reviews.</b> Open the branch under review separately and run it, without touching your own working folder</li>
+  <li><b>Long builds and tests.</b> Leave them running in one folder and keep working in another</li>
+  <li><b>Comparing two versions side by side.</b> Open the two folders in a diff tool or in two IDE windows</li>
+  <li><b>Running AI coding agents in parallel.</b> Give each agent its own folder and branch so they do not overwrite each other's files</li>
+</ul>
+</section>
+
+<section class="refs">
+<h2 id="refs">References</h2>
+<p>The terminal output comes from running the commands myself in example repositories with git 2.50.1. Only the paths are shortened to <code>~/src</code>, and commit messages and comments are translated for this English version.</p>
+<p><a href="https://git-scm.com/docs/git-worktree">git-worktree official documentation</a></p>
+<p><a href="https://code.visualstudio.com/updates/v1_103">VS Code 1.103 release notes (Git worktree support)</a></p>
+</section>
+
+<script>
+{
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const fillTerm = (pre, text) => {
+    pre.textContent = '';
+    text.split('\n').forEach((line, j) => {
+      if (j) pre.appendChild(document.createTextNode('\n'));
+      if (line.startsWith('$ ')) pre.appendChild(el('span', 'cmd', line.slice(2)));
+      else if (line.startsWith('# ')) pre.appendChild(el('span', 'cm', line));
+      else pre.appendChild(document.createTextNode(line));
+    });
+  };
+
+  // Hotfix steps: output from running git 2.50.1 in an example repository
+  const MAIN = {name:'myapp/', branch:'feat/login', c:'--accent-soft', note:'Editing: login.js · New file: form.js'};
+  const HOT = {name:'myapp-hotfix-worktree/', branch:'hotfix/crash', c:'--rose', note:'Commit 3989785 "Fix crash"'};
+  const hotSteps = [
+    {t:'Working on the login feature', d:'You are working in myapp/ on the feat/login branch, with changes you have not committed yet. Then a production crash report comes in.',
+     f:[MAIN], term:'$ git status --short\n M login.js\n?? form.js'},
+    {t:'Open one more folder for the hotfix', d:'No stash. Create the hotfix/crash branch from main and check it out in the folder next door. The changes in myapp/ stay as they are.',
+     f:[MAIN, {...HOT, note:'Clean, based on main', badge:'New'}],
+     term:"$ git worktree add -b hotfix/crash ../myapp-hotfix-worktree main\nPreparing worktree (new branch 'hotfix/crash')\nHEAD is now at 94376c9 App skeleton"},
+    {t:'Move to the new folder, fix, and commit', d:'cd over and work as usual. In git branch, the + before feat/login means it is checked out in another worktree. Push and open the PR from here too.',
+     f:[MAIN, HOT], term:'$ cd ../myapp-hotfix-worktree\n$ git branch\n+ feat/login\n* hotfix/crash\n  main\n# edit app.js\n$ git commit -q -am "Fix crash"\n$ git log --oneline -1\n3989785 Fix crash'},
+    {t:'The original folder sees the commit right away', d:'Both folders share one .git repository, so it is visible without push or fetch. This is the biggest difference from cloning the repository a second time.',
+     f:[MAIN, HOT], term:'$ cd ../myapp\n$ git log --oneline -1 hotfix/crash\n3989785 Fix crash'},
+    {t:'Check the attached folders', d:'You can see at a glance which folder uses which branch.',
+     f:[MAIN, HOT], term:'$ git worktree list\n~/src/myapp                  dded793 [feat/login]\n~/src/myapp-hotfix-worktree  3989785 [hotfix/crash]'},
+    {t:'Delete the folder when you are done', d:'remove deletes only the folder and its record in the repository; the branch stays. Delete the branch separately with git branch -d once it is merged. The changes in myapp/ are just as you left them.',
+     f:[MAIN, {...HOT, note:'Folder deleted · branch hotfix/crash remains', gone:true, badge:'Deleted'}],
+     term:'$ git worktree remove ../myapp-hotfix-worktree\n$ git status --short\n M login.js\n?? form.js\n$ git worktree list\n~/src/myapp  dded793 [feat/login]'}
+  ];
+  const drawHot = s => {
+    const box = document.querySelector('#sn-hot .sn-fig');
+    box.textContent = '';
+    s.f.forEach(f => {
+      const d = el('div', 'folder' + (f.gone ? ' gone' : ''));
+      d.style.setProperty('--c', 'var(' + f.c + ')');
+      const n = el('div', 'fn', f.name);
+      if (f.badge) n.appendChild(el('span', 'badge', f.badge));
+      const w = el('div'); w.style.marginTop = '6px'; w.appendChild(el('span', 'br', f.branch));
+      d.append(n, w, el('div', 'fx', f.note));
+      box.appendChild(d);
+    });
+  };
+
+  // Sharing steps: the hashes are the real values from the example repository
+  const A = ['afbf897', 'App skeleton'], L = ['988e9b7', 'Login screen'], X = ['beb4562', 'Fix crash'], B = ['4710274', 'Login button'];
+  const F_MAIN = {n:'myapp/', head:'feat/login', c:'--accent-soft', files:'editing login.js (uncommitted)', mk:3};
+  const F_HOT = {n:'myapp-hotfix/', head:'hotfix/crash', c:'--rose', files:'clean'};
+  const shareSteps = [
+    {t:'The folders share one repository', mark:1,
+     d:'Ask git where the repository is from the hotfix folder and it gives two answers: a space just for this folder (HEAD and index), and the shared repository. Commits and labels live in the shared repository.',
+     commits:[A, L],
+     tags:[{n:'main', to:'afbf897'}, {n:'feat/login', to:'988e9b7', who:'in use by myapp/', mk:4}, {n:'hotfix/crash', to:'afbf897', who:'in use by myapp-hotfix/', mk:2}],
+     folders:[F_MAIN, F_HOT],
+     term:'# in the hotfix folder\n$ git rev-parse --git-dir\n~/src/myapp/.git/worktrees/myapp-hotfix\n$ git rev-parse --git-common-dir\n~/src/myapp/.git'},
+    {t:'A commit moves the shared label', mark:2, fresh:'beb4562',
+     d:'Under the hood, a branch is a file containing one line: a hash. When you commit in the hotfix folder, the new commit goes into the store and the hash on the hotfix/crash label changes. The myapp folder reads the same file, so it sees the change right away without push or fetch.',
+     commits:[A, L, X],
+     tags:[{n:'main', to:'afbf897'}, {n:'feat/login', to:'988e9b7', who:'in use by myapp/', mk:4}, {n:'hotfix/crash', from:'afbf897', to:'beb4562', who:'in use by myapp-hotfix/', mk:2}],
+     folders:[F_MAIN, {...F_HOT, files:'clean · just committed beb4562'}],
+     term:'# in the myapp folder\n$ git rev-parse --short hotfix/crash\nafbf897\n# after committing "Fix crash" in the hotfix folder, back in the myapp folder\n$ git rev-parse --short hotfix/crash\nbeb4562\n$ cat .git/refs/heads/hotfix/crash\nbeb45629de8a9eb9cb76c98736d5a4c70ab72df4'},
+    {t:'Uncommitted changes stay in their folder', mark:3,
+     d:'The login.js edits you were making in myapp are not in the hotfix folder. Until you commit, they exist only in that folder\'s working files and index.',
+     commits:[A, L, X],
+     tags:[{n:'main', to:'afbf897'}, {n:'feat/login', to:'988e9b7', who:'in use by myapp/', mk:4}, {n:'hotfix/crash', to:'beb4562', who:'in use by myapp-hotfix/', mk:2}],
+     folders:[F_MAIN, F_HOT],
+     term:'# in the myapp folder\n$ git status --short\n M login.js\n# in the hotfix folder\n$ git status --short\n# no output: clean'},
+    {t:'One branch open in two folders gets out of step', mark:4, fresh:'4710274',
+     d:'Here I overrode the block with --force and opened feat/login in two folders (the edits in myapp were stashed first). Committing in myapp-login2 moved the label, and HEAD in myapp, which uses the same label, moved with it. But the files and index in myapp did not change, so it looks as if a change undoing that commit is staged. This is why git blocks it by default.',
+     commits:[A, L, X, B],
+     tags:[{n:'main', to:'afbf897'}, {n:'feat/login', from:'988e9b7', to:'4710274', who:'in use by both myapp/ and myapp-login2/', mk:4}, {n:'hotfix/crash', to:'beb4562', who:'in use by myapp-hotfix/', mk:2}],
+     folders:[{...F_MAIN, files:'files and index still at 988e9b7 → M  login.js', warn:true}, F_HOT, {n:'myapp-login2/', head:'feat/login', c:'--lavender', files:'just committed 4710274', badge:'--force'}],
+     term:'# the edits in myapp are stashed\n$ git worktree add -q --force ../myapp-login2 feat/login\n# after committing "Login button" in myapp-login2, in the myapp folder\n$ git log --oneline -1\n4710274 Login button\n$ git status --short\nM  login.js'}
+  ];
+  const drawShare = s => {
+    const fig = document.querySelector('#sn-share .sn-fig');
+    const on = s.mark;
+    const mk = n => n ? `<span class="sh-mk${n === on ? ' on' : ''}">${n}</span>` : '';
+    const hl = n => n && n === on ? ' sh-hl' : '';
+    fig.innerHTML = `<div class="sh-store${hl(on === 1 ? 1 : 0)}">
+        <div class="sh-h">${mk(1)}<span>.git repository</span><span class="dim">shared by every folder</span></div>
+        <div class="sh-cols">
+          <div><div class="sh-lab">Commit store</div>${s.commits.map(([h, m]) => `<div class="sh-c${h === s.fresh ? ' new' : ''}"><code>${h}</code> ${m}${h === s.fresh ? '<span class="sh-new">new commit</span>' : ''}</div>`).join('')}</div>
+          <div><div class="sh-lab">Labels (branches)</div>${s.tags.map(t => `<div class="sh-tag${hl(t.mk)}${t.from ? ' moved' : ''}">${mk(t.mk)}<code>${t.n}</code><span>→</span>${t.from ? `<s>${t.from}</s><span>→</span>` : ''}<code>${t.to}</code>${t.who ? `<span class="sh-who">${t.who}</span>` : ''}</div>`).join('')}</div>
+        </div>
+      </div>
+      <div class="sh-link" aria-hidden="true"></div>
+      <div class="sh-folders">${s.folders.map(f => `<div class="sh-f${f.warn ? ' warn' : ''}" style="--c:var(${f.c})"><div class="fn">${f.n}${f.badge ? `<span class="badge">${f.badge}</span>` : ''}</div><div class="sh-head">HEAD → <span class="br">${f.head}</span></div><div class="sh-files${hl(f.mk)}">${mk(f.mk)}<span>${f.files}</span></div></div>`).join('')}</div>`;
+  };
+
+  // Step engine: step shortcuts, and below the figure ← Prev · n / N · step name · Next →
+  const steppers = [];
+  function stepper(root, steps, draw) {
+    const q = sel => root.querySelector(sel);
+    const list = q('.sn-list'), now = q('.sn-now'), prev = q('.sn-prev'), next = q('.sn-next'), desc = q('.sn-desc'), term = q('.sn-term');
+    let cur = 0;
+    steps.forEach((s, i) => {
+      const b = el('button', 'pill', 'Step ' + (i + 1));
+      b.addEventListener('click', () => go(i));
+      list.appendChild(b);
+    });
+    function go(i) {
+      cur = Math.max(0, Math.min(steps.length - 1, i));
+      const s = steps[cur];
+      draw(s);
+      desc.textContent = s.d;
+      fillTerm(term, s.term);
+      now.textContent = '';
+      now.append(el('b', null, (cur + 1) + ' / ' + steps.length), document.createTextNode(s.t));
+      [...list.children].forEach((b, j) => b.setAttribute('aria-pressed', j === cur ? 'true' : 'false'));
+      prev.disabled = cur === 0;
+      next.disabled = cur === steps.length - 1;
+    }
+    prev.addEventListener('click', () => go(cur - 1));
+    next.addEventListener('click', () => go(cur + 1));
+    go(0);
+    steppers.push({root, step: d => go(cur + d)});
+  }
+  // The ← and → keys move through the step figures. They do not scroll
+  // If the figure holding the button you last pressed is on screen, move that one; otherwise move the one showing the most
+  // When embedded in the blog, the iframe is as tall as the whole article, so the visible range is measured against the outer window
+  const viewport = () => {
+    try {
+      const fr = window.frameElement;
+      if (fr) { const t = fr.getBoundingClientRect().top; return [-t, window.parent.innerHeight - t]; }
+    } catch (_) {}
+    return [0, innerHeight];
+  };
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    if (e.target.closest && e.target.closest('input,textarea,select')) return;
+    const [top, bottom] = viewport();
+    const shown = st => { const r = st.root.getBoundingClientRect(); return Math.min(r.bottom, bottom) - Math.max(r.top, top); };
+    const act = document.activeElement;
+    let best = steppers.find(st => act && st.root.contains(act) && shown(st) > 0) || null;
+    if (!best) {
+      let area = 0;
+      for (const st of steppers) { const v = shown(st); if (v > area) { area = v; best = st; } }
+    }
+    if (!best) return;
+    e.preventDefault();
+    best.step(e.key === 'ArrowRight' ? 1 : -1);
+  });
+  stepper(document.getElementById('sn-share'), shareSteps, drawShare);
+  stepper(document.getElementById('sn-hot'), hotSteps, drawHot);
+}
+</script>
+</body>
+</html>
