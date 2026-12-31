@@ -107,6 +107,7 @@ export default async function TagDetailPage({ params }: PageProps) {
                 <Link
                   key={t.tag}
                   href={`/en/tags/${encodeURIComponent(t.tag)}`}
+                  prefetch={false}
                   className={[
                     'inline-flex items-center gap-1.5 rounded-full bg-bento-card px-3.5 py-2 text-[13px] text-bento-ink no-underline',
                     FOCUS_RING,

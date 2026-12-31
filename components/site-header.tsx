@@ -150,6 +150,7 @@ export function SiteHeader() {
             >
               <Link
                 href={enHref}
+                prefetch={false}
                 onClick={() => { try { localStorage.setItem('preferred-lang', 'en'); } catch {} }}
                 aria-current={lang === 'en' ? 'true' : undefined}
                 className={[
@@ -163,6 +164,7 @@ export function SiteHeader() {
               <span aria-hidden className="text-bento-dim">│</span>
               <Link
                 href={koHref}
+                prefetch={false}
                 onClick={() => { try { localStorage.setItem('preferred-lang', 'ko'); } catch {} }}
                 aria-current={lang === 'ko' ? 'true' : undefined}
                 className={[
@@ -255,6 +257,7 @@ export function SiteHeader() {
                   >
                     <Link
                       href={enHref}
+                      prefetch={false}
                       onClick={() => {
                         try { localStorage.setItem('preferred-lang', 'en'); } catch {}
                         setMobileNavOpen(false);
@@ -271,6 +274,7 @@ export function SiteHeader() {
                     <span aria-hidden className="text-bento-dim">│</span>
                     <Link
                       href={koHref}
+                      prefetch={false}
                       onClick={() => {
                         try { localStorage.setItem('preferred-lang', 'ko'); } catch {}
                         setMobileNavOpen(false);
