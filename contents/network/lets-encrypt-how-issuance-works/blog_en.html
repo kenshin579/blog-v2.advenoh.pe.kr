@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How Let's Encrypt Issues Certificates</title>
+<style>
+/* blog-v2 Bento 테마용 blog.html 뼈대. embed-blog-html 스킬이 복사해서 쓴다.
+   - 블로그 글 본문 칼럼(약 720px)에 iframe 으로 들어간다. 제목·날짜·태그는 블로그 히어로 카드가 보여준다
+   - id 가 붙은 h2/h3 만 블로그 목차에 오른다. 자체 목차 nav 는 두지 않는다
+   - 임베드되면 html[data-framed] 가 붙는다. 배경을 투명하게 둬서 글 배경이 비치게 한다
+   - html/body 에 height:100% 나 vh 단위를 쓰지 않는다 (높이 자동 맞춤이 <html> 박스 높이를 읽는다)
+   - 글꼴은 블로그가 --font-sans / --font-mono 로 넘겨준다. :root 에서 이 두 변수를 직접 정의하지 않는다 */
+
+/* ---------- 테마 토큰 (app/globals.css 의 --bento-* 값과 같다) ---------- */
+:root{
+  color-scheme:light;
+  --bg:#F2EFEA;--card:#FFFFFF;--ink:#0F0F0F;--dim:#6B6B6B;
+  --line:rgb(15 15 15/.10);--line-soft:rgb(15 15 15/.06);
+  --accent:#16A968;--accent-ink:#0B7A48;--accent-soft:#CDEFDD;
+  --butter:#F5E6A8;--rose:#F5D5CB;--sage:#D9E4D4;--lavender:#E0D5F0;
+  --code-bg:#0F0F0F;--code-ink:#E8E6E1;--inline-code:rgb(15 15 15/.06);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme=light]){
+    color-scheme:dark;
+    --bg:#161512;--card:#1F1D1A;--ink:#F4F1EA;--dim:#8C857A;
+    --line:rgb(244 241 234/.12);--line-soft:rgb(244 241 234/.07);
+    --accent:#16A968;--accent-ink:#5BD39A;--accent-soft:#164C31;
+    --butter:#4A4220;--rose:#4A2F2F;--sage:#3A4A3A;--lavender:#3A3050;
+    --code-bg:#0B0B0B;--code-ink:#E8E6E1;--inline-code:rgb(255 255 255/.10);
+  }
+}
+:root[data-theme=dark]{
+  color-scheme:dark;
+  --bg:#161512;--card:#1F1D1A;--ink:#F4F1EA;--dim:#8C857A;
+  --line:rgb(244 241 234/.12);--line-soft:rgb(244 241 234/.07);
+  --accent:#16A968;--accent-ink:#5BD39A;--accent-soft:#164C31;
+  --butter:#4A4220;--rose:#4A2F2F;--sage:#3A4A3A;--lavender:#3A3050;
+  --code-bg:#0B0B0B;--code-ink:#E8E6E1;--inline-code:rgb(255 255 255/.10);
+}
+
+/* ---------- 기본 (블로그 .prose-bento 와 같은 타이포그래피) ---------- */
+*{box-sizing:border-box;min-width:0}
+html{background:var(--bg)}
+html[data-framed]{background:transparent}
+body{
+  margin:0 auto;max-width:760px;padding:32px 16px 48px;
+  color:var(--ink);
+  font:17px/1.75 var(--font-sans,"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif);
+  -webkit-font-smoothing:antialiased;overflow-x:clip;
+}
+[data-framed] body{max-width:none;padding:0}
+
+h2,h3{margin:0;color:var(--ink)}
+h2{font-size:1.875rem;font-weight:900;letter-spacing:-.035em;line-height:1.25;margin:0 0 .75rem;text-wrap:balance}
+h3{font-size:1.125rem;font-weight:800;letter-spacing:-.02em;line-height:1.35;margin-bottom:6px}
+p{margin:0 0 1.25rem}
+b,strong{font-weight:700}
+a{color:var(--accent-ink);text-underline-offset:2px;text-decoration-thickness:1px}
+a:hover{text-decoration-thickness:2px}
+ul,ol{padding-left:1.5rem;margin:0 0 1.25rem}
+li{margin-bottom:.5rem}
+li::marker{color:var(--dim)}
+code{font-family:var(--font-mono,"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace);font-size:.875em;padding:.125em .375em;border-radius:4px;background:var(--inline-code);overflow-wrap:anywhere}
+pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 var(--font-mono,"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace)}
+pre code{padding:0;background:none;font-size:inherit}
+
+section+section{margin-top:3rem}
+.intro{color:var(--dim)}
+
+/* ---------- 자주 쓰는 블록 ---------- */
+/* 흰 카드 (블로그 bento-card) */
+.card{background:var(--card);border-radius:20px;padding:20px}
+/* 요점 상자 */
+.note{padding:14px 16px;background:var(--accent-soft);border-radius:14px;font-size:15px;line-height:1.65}
+/* 주의 상자 */
+.warn{padding:20px 22px;border-radius:20px;background:var(--rose)}
+/* 강조 상자 (블로그 인용구 색) */
+.hi{padding:20px 22px;border-radius:20px;background:var(--butter)}
+/* 코드·명령 블록 (블로그 코드블록과 같은 어두운 카드) */
+.code{padding:16px 18px;border-radius:20px;background:var(--code-bg);color:var(--code-ink)}
+/* 2칸 격자 */
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+/* 알약 버튼 (선택형 토글) */
+.pill{font:inherit;font-size:14px;font-weight:600;min-height:40px;padding:6px 16px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.pill:hover{border-color:var(--ink)}
+.pill[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--card)}
+.pill:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+
+/* 표 (블로그 GFM 표) */
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;margin-top:16px;font-size:15px;line-height:1.6}
+thead{border-bottom:2px solid var(--line)}
+th,td{text-align:left;vertical-align:top;padding:10px 10px 10px 0}
+th{font-weight:700;font-size:13px;color:var(--dim)}
+tbody tr{border-bottom:1px solid var(--line-soft)}
+
+.refs{font-size:14px;color:var(--dim)}
+.refs h2{font-size:1.25rem}
+
+/* ---------- 이 글 전용 컴포넌트 ---------- */
+.eyebrow{font-size:13px;font-weight:700;letter-spacing:.04em;color:var(--accent-ink);margin-bottom:4px}
+.mono{font-family:var(--font-mono,"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace);font-size:.88em}
+
+/* 인증서 예시 카드 */
+.cert{background:var(--card);border-radius:20px;overflow:hidden}
+.cert-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 20px;border-bottom:1px solid var(--line-soft);font:13px/1.5 var(--font-mono,"JetBrains Mono",ui-monospace,monospace);color:var(--dim)}
+.lock{display:inline-flex;align-items:center;gap:8px;color:var(--accent-ink);font-weight:600}
+.lock svg{width:14px;height:14px}
+.lock svg path,.lock svg rect{fill:none;stroke:var(--accent-ink);stroke-width:2}
+.cert dl{margin:0;padding:14px 20px;display:grid;grid-template-columns:max-content 1fr;gap:6px 20px;font-size:15px;line-height:1.6}
+.cert dt{color:var(--dim);font-size:13px;padding-top:2px}
+.cert dd{margin:0}
+.cert-foot{padding:0 20px 16px;font-size:13px;color:var(--dim)}
+
+/* 표 보조 */
+td:first-child{font-weight:700;white-space:nowrap}
+.yes{color:var(--accent-ink);font-weight:600}
+.no{color:var(--dim)}
+.tag{display:inline-block;font-size:11px;font-weight:700;padding:1px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent-ink);margin-left:6px;vertical-align:2px}
+
+/* 순서도 공통 */
+.diagram{overflow-x:auto;background:var(--card);border-radius:20px;padding:10px 6px;margin:4px 0 14px}
+.diagram svg{display:block;width:100%;min-width:640px;height:auto}
+.diagram text{font-family:var(--font-sans,"Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo",system-ui,sans-serif)}
+.d-group{fill:var(--bg);stroke:var(--dim);stroke-opacity:.5;stroke-width:1.5;stroke-dasharray:6 4}
+.d-group-t{fill:var(--dim);font-size:12px;font-weight:600}
+.d-lane{fill:var(--accent-soft)}
+.d-lane.ext{fill:var(--lavender)}
+.d-lane-t{fill:var(--ink);font-size:13.5px;font-weight:700}
+.d-lane-s{fill:var(--dim);font-size:11.5px}
+.d-life{stroke:var(--dim);stroke-opacity:.4;stroke-width:1.5;stroke-dasharray:4 4}
+.d-arrow{stroke:var(--accent);stroke-width:1.8;fill:none}
+.d-arrow.lec{stroke:var(--ink)}
+.d-arrow.self{stroke:var(--dim);stroke-dasharray:5 4}
+.d-arrow.bad{stroke:var(--dim)}
+.d-arrow.ok{stroke:var(--accent)}
+.d-arrow.ghost{stroke:var(--dim);stroke-dasharray:5 4;stroke-opacity:.7}
+.d-head{fill:var(--accent)}
+.d-head.lec{fill:var(--ink)}
+.d-head.self,.d-head.bad,.d-head.ghost{fill:var(--dim)}
+.d-head.ok{fill:var(--accent)}
+.d-pass{fill:var(--card);stroke:var(--accent);stroke-width:1.5}
+.d-pass.lec{stroke:var(--ink)}
+.d-pass.self{stroke:var(--dim)}
+.d-label{fill:var(--ink);font-size:12.5px;paint-order:stroke;stroke:var(--card);stroke-width:5px;stroke-linejoin:round}
+.d-label.self{fill:var(--dim)}
+.d-box-bad{fill:var(--rose)}
+.d-box-ok{fill:var(--accent-soft)}
+.d-box-dns{fill:var(--butter)}
+.d-box-ghost{fill:none;stroke:var(--dim);stroke-width:1.2;stroke-dasharray:4 3}
+.d-t-mute{fill:var(--dim);font-size:12px}
+.d-x{fill:var(--dim);font-size:15px;font-weight:700}
+.d-pill-bad{fill:var(--rose)}
+.d-pill-ok{fill:var(--accent-soft)}
+.d-t-bad{fill:var(--ink);font-size:12px;font-weight:700}
+.d-t-ok{fill:var(--accent-ink);font-size:12px;font-weight:700}
+
+/* 단계별 보기 */
+.seq .step{transition:opacity .25s ease}
+.seq.stepping .step{opacity:.12}
+.seq.stepping .step.done{opacity:.4}
+.seq.stepping .step.cur{opacity:1}
+.seq.stepping .step.cur .d-arrow{stroke-width:2.8}
+.seq.stepping .step.cur .d-label{font-weight:700}
+@media (prefers-reduced-motion:reduce){.seq .step{transition:none}}
+.stepper{display:flex;flex-direction:column;gap:10px;margin-bottom:1.25rem}
+.step-nav{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.step-nav .count{font:13px/1 var(--font-mono,"JetBrains Mono",ui-monospace,monospace);color:var(--dim);min-width:4.5em;text-align:center;font-variant-numeric:tabular-nums}
+.step-nav .spacer{flex:1 1 auto}
+.pill.primary{background:var(--ink);border-color:var(--ink);color:var(--card)}
+.pill.primary:hover{opacity:.9}
+.pill:disabled{opacity:.4;cursor:default}
+.pill:disabled:hover{border-color:var(--line)}
+.dots{display:flex;flex-wrap:wrap;gap:6px}
+.dots .pill{min-height:32px;width:2.4rem;padding:2px 0;font-size:13px;color:var(--dim)}
+.dots .pill.done{color:var(--ink)}
+.dots .pill[aria-current=step]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink)}
+.step-panel{background:var(--card);border-radius:20px;padding:16px 20px;min-height:9.5rem}
+.step-who{font-size:12.5px;font-weight:600;color:var(--accent-ink);margin-bottom:4px}
+.step-panel p{margin:0;font-size:15px;line-height:1.7}
+.step-panel .aside{display:block;margin-top:8px;font-size:14px;color:var(--dim)}
+.small-note{font-size:14px;color:var(--dim)}
+
+/* 증명 원리 */
+.proof{background:var(--card);border-radius:20px;padding:20px;display:flex;flex-direction:column;gap:14px;margin:0 0 1.25rem}
+.proof-cap{font-size:14px;color:var(--dim)}
+.chain{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}
+.chain .node{flex:1 1 130px;border-radius:14px;padding:10px 12px;background:var(--bg);display:flex;flex-direction:column;gap:2px}
+.chain .node b{font-size:14px}
+.chain .node span{font-size:13px;color:var(--dim);line-height:1.5}
+.chain .node.target{background:var(--accent-soft)}
+.chain .node.target b{color:var(--accent-ink)}
+.chain .arr{align-self:center;color:var(--dim)}
+.formula{display:flex;flex-wrap:wrap;align-items:stretch;gap:6px}
+.formula .part{flex:1 1 180px;border-radius:14px;padding:10px 12px;background:var(--bg);display:flex;flex-direction:column;gap:4px;font:600 14px/1.5 var(--font-mono,"JetBrains Mono",ui-monospace,monospace)}
+.formula .part small{font:400 13px/1.55 var(--font-sans,"Pretendard Variable",Pretendard,system-ui,sans-serif);color:var(--dim)}
+.formula .part.lec{background:var(--lavender)}
+.formula .part.ours{background:var(--accent-soft)}
+.formula .part.result{flex-basis:100%;background:none;border:1px dashed var(--line)}
+.formula .op{align-self:center;color:var(--dim);font:14px var(--font-mono,"JetBrains Mono",ui-monospace,monospace);padding:0 2px}
+.where{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;font-size:14px;line-height:1.65;margin:0}
+.where dt{font-weight:700}
+.where dd{margin:0;color:var(--dim)}
+
+/* 요점 카드 목록 */
+.facts{list-style:none;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.facts.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.facts li{background:var(--card);border-radius:16px;padding:14px 16px;margin:0;display:flex;flex-direction:column;gap:4px}
+.facts b{font-size:15px}
+.facts span{color:var(--dim);font-size:14px;line-height:1.6}
+
+/* 수명 막대 */
+.life{background:var(--card);border-radius:20px;padding:18px 20px;display:flex;flex-direction:column;gap:16px;margin-bottom:1.25rem}
+.life-row{display:grid;grid-template-columns:8.5rem 1fr;gap:6px 14px;align-items:center}
+.life-name{font-size:14px;font-weight:700}
+.life-name span{display:block;font-weight:400;color:var(--dim);font-size:13px}
+.track{position:relative;height:22px}
+.bar{position:absolute;top:0;bottom:0;left:0;border-radius:6px 0 0 6px;background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent)}
+.renew{position:absolute;top:0;bottom:0;border-radius:0 6px 6px 0;background:var(--butter);box-shadow:inset 0 0 0 1px var(--line)}
+.axis{position:relative;height:18px;margin-left:calc(8.5rem + 14px);font:12px var(--font-mono,"JetBrains Mono",ui-monospace,monospace);color:var(--dim);font-variant-numeric:tabular-nums}
+.axis span{position:absolute;transform:translateX(-50%)}
+.axis span:first-child{transform:none}
+.axis span:last-child{transform:translateX(-100%)}
+.legend{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;color:var(--dim)}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.legend .l-ok{background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent)}
+.legend .l-renew{background:var(--butter);box-shadow:inset 0 0 0 1px var(--line)}
+
+/* 용어 */
+.gloss{margin:0;display:grid;grid-template-columns:max-content 1fr;gap:8px 18px;font-size:15px;line-height:1.65}
+.gloss dt{font-weight:700;color:var(--accent-ink);font-family:var(--font-mono,"JetBrains Mono",ui-monospace,monospace);font-size:14px;padding-top:1px}
+.gloss dd{margin:0}
+.warn,.hi{margin-bottom:1.25rem;font-size:15px;line-height:1.7}
+
+.step-title{font-size:1.05rem;font-weight:800;letter-spacing:-.02em;margin-bottom:4px}
+@media (max-width:600px){
+  h2{font-size:1.5rem}
+  .grid2{grid-template-columns:minmax(0,1fr)}
+  .facts,.facts.three{grid-template-columns:minmax(0,1fr)}
+  .life-row{grid-template-columns:1fr}
+  .axis{margin-left:0}
+  .gloss,.cert dl,.where{grid-template-columns:1fr;gap:2px}
+  .gloss dd,.cert dd,.where dd{margin-bottom:8px}
+  .step-nav .spacer{display:none}
+}
+</style>
+</head>
+<body>
+
+<section>
+<p>To get the padlock in the browser's address bar, you need a <strong>certificate signed by a certificate authority (CA)</strong>. Let's Encrypt is a nonprofit CA that issues those certificates <strong>for free, automatically, with no human in the loop</strong>. It is widely used, from personal blogs to large services.</p>
+<div class="cert" aria-label="Sample certificate for example.com">
+  <div class="cert-head">
+    <span class="lock"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>https://example.com</span>
+    <span>Sample certificate</span>
+  </div>
+  <dl>
+    <dt>Issuer</dt><dd>Let's Encrypt (intermediate under ISRG Root X1)</dd>
+    <dt>Validation level</dt><dd>DV, checks domain control only</dd>
+    <dt>Domains (SAN)</dt><dd class="mono">example.com · www.example.com · api.example.com</dd>
+    <dt>Lifetime</dt><dd>90 days; the ACME client renews it automatically about 30 days before expiry</dd>
+    <dt>Validation method</dt><dd>HTTP-01 (token check over port 80)</dd>
+  </dl>
+  <div class="cert-foot">Click the padlock in the address bar and open the certificate details, and you will see the same fields on any site.</div>
+</div>
+</section>
+
+<section>
+<div class="eyebrow">Why it exists</div>
+<h2 id="why">What changed from older certificates</h2>
+<p>Before 2015, you had to pay for a certificate, create and upload a CSR, install the files you got by email on the server yourself, and do it all again before it expired a year or two later. That is why many personal sites did not use HTTPS. Let's Encrypt, created by the nonprofit ISRG, turned this process into a standard protocol called <strong>ACME</strong> (RFC 8555) so that software can take care of it.</p>
+<div class="scroll">
+<table>
+  <thead><tr><th></th><th>Paid CA (the old way)</th><th>Let's Encrypt</th></tr></thead>
+  <tbody>
+    <tr><td>Cost</td><td>Tens to hundreds of thousands of Korean won a year</td><td class="yes">Free</td></tr>
+    <tr><td>Issuance</td><td>A person applies on a website and downloads files</td><td class="yes">An ACME client handles it through an API</td></tr>
+    <tr><td>Lifetime</td><td>A little over a year</td><td>90 days (short, on the assumption that renewal is automatic)</td></tr>
+    <tr><td>Validation level</td><td>DV · OV (organization) · EV (legal entity)</td><td class="no">DV only. No company name in the certificate</td></tr>
+    <tr><td>Wildcard</td><td>Yes</td><td>Yes, but requires DNS-01 validation</td></tr>
+  </tbody>
+</table>
+</div>
+</section>
+
+<section>
+<div class="eyebrow">The ACME flow</div>
+<h2 id="acme-flow">How ACME proves you control a domain</h2>
+<p>Let's Encrypt does not verify people. Instead, it tests <strong>whether you actually control the domain</strong>. It hands you a token, and if that token shows up at that domain, you pass. The example here runs example.com on a Kubernetes cluster and gets its certificate with cert-manager, a widely used ACME client. The token is served by a solver pod that cert-manager starts temporarily behind the Gateway (or Ingress). So the only thing on the outside is Let's Encrypt, and everything else is inside my cluster.</p>
+<div class="diagram seq" id="seq">
+  <svg viewBox="0 0 760 540" role="img" aria-label="Sequence diagram of ACME HTTP-01 issuance between Let's Encrypt on the outside and cert-manager, the Gateway, and the solver pod inside the cluster">
+    <defs>
+      <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path class="d-head" d="M0,0 L10,5 L0,10 z"/></marker>
+      <marker id="ah-lec" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path class="d-head lec" d="M0,0 L10,5 L0,10 z"/></marker>
+      <marker id="ah-self" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path class="d-head self" d="M0,0 L10,5 L0,10 z"/></marker>
+    </defs>
+    <rect class="d-group" x="226" y="8" width="526" height="522" rx="12"/>
+    <text class="d-group-t" x="242" y="27">My Kubernetes cluster (example.com)</text>
+    <text class="d-group-t" x="95" y="27" text-anchor="middle">Internet</text>
+
+    <rect class="d-lane ext" x="20" y="40" width="150" height="48" rx="10"/>
+    <text class="d-lane-t" x="95" y="61" text-anchor="middle">Let's Encrypt</text>
+    <text class="d-lane-s" x="95" y="78" text-anchor="middle">ACME server (CA)</text>
+    <rect class="d-lane" x="250" y="40" width="140" height="48" rx="10"/>
+    <text class="d-lane-t" x="320" y="61" text-anchor="middle">cert-manager</text>
+    <text class="d-lane-s" x="320" y="78" text-anchor="middle">ACME client</text>
+    <rect class="d-lane" x="425" y="40" width="140" height="48" rx="10"/>
+    <text class="d-lane-t" x="495" y="61" text-anchor="middle">Gateway</text>
+    <text class="d-lane-s" x="495" y="78" text-anchor="middle">As Ingress · :80 / :443</text>
+    <rect class="d-lane" x="595" y="40" width="140" height="48" rx="10"/>
+    <text class="d-lane-t" x="665" y="61" text-anchor="middle">solver pod</text>
+    <text class="d-lane-s" x="665" y="78" text-anchor="middle">Serves token (temp)</text>
+    <line class="d-life" x1="95" y1="88" x2="95" y2="515"/>
+    <line class="d-life" x1="320" y1="88" x2="320" y2="515"/>
+    <line class="d-life" x1="495" y1="88" x2="495" y2="515"/>
+    <line class="d-life" x1="665" y1="88" x2="665" y2="515"/>
+
+    <g class="step" data-step="1">
+      <text class="d-label" x="207" y="120" text-anchor="middle">① Register account + order</text>
+      <line class="d-arrow" x1="318" y1="130" x2="99" y2="130" marker-end="url(#ah)"/>
+    </g>
+    <g class="step" data-step="2">
+      <text class="d-label" x="207" y="166" text-anchor="middle">② Challenge token per domain</text>
+      <line class="d-arrow lec" x1="97" y1="176" x2="316" y2="176" marker-end="url(#ah-lec)"/>
+    </g>
+    <g class="step" data-step="3">
+      <text class="d-label" x="492" y="212" text-anchor="middle">③ Create solver pod + add HTTPRoute to Gateway</text>
+      <line class="d-arrow" x1="322" y1="222" x2="661" y2="222" marker-end="url(#ah)"/>
+    </g>
+    <g class="step" data-step="4">
+      <text class="d-label self" x="492" y="258" text-anchor="middle">④ Self-check (call it from inside the cluster first)</text>
+      <line class="d-arrow self" x1="322" y1="268" x2="661" y2="268" marker-end="url(#ah-self)"/>
+      <circle class="d-pass self" cx="495" cy="268" r="4"/>
+    </g>
+    <g class="step" data-step="5">
+      <text class="d-label" x="207" y="304" text-anchor="middle">⑤ Ready, please validate</text>
+      <line class="d-arrow" x1="318" y1="314" x2="99" y2="314" marker-end="url(#ah)"/>
+    </g>
+    <g class="step" data-step="6">
+      <text class="d-label" x="380" y="350" text-anchor="middle">⑥ From several regions: http://DOMAIN/.well-known/acme-challenge/TOKEN</text>
+      <line class="d-arrow lec" x1="97" y1="360" x2="661" y2="360" marker-end="url(#ah-lec)"/>
+      <circle class="d-pass lec" cx="495" cy="360" r="4"/>
+    </g>
+    <g class="step" data-step="7">
+      <text class="d-label" x="207" y="396" text-anchor="middle">⑦ Submit CSR</text>
+      <line class="d-arrow" x1="318" y1="406" x2="99" y2="406" marker-end="url(#ah)"/>
+    </g>
+    <g class="step" data-step="8">
+      <text class="d-label" x="207" y="442" text-anchor="middle">⑧ Signed certificate</text>
+      <line class="d-arrow lec" x1="97" y1="452" x2="316" y2="452" marker-end="url(#ah-lec)"/>
+    </g>
+    <g class="step" data-step="9">
+      <text class="d-label" x="407" y="488" text-anchor="middle">⑨ Save TLS Secret for :443</text>
+      <line class="d-arrow" x1="322" y1="498" x2="491" y2="498" marker-end="url(#ah)"/>
+    </g>
+  </svg>
+</div>
+<div class="stepper" id="seq-stepper">
+  <div class="step-nav">
+    <button type="button" class="pill" id="seq-prev" disabled>← Back</button>
+    <span class="count" id="seq-count">All</span>
+    <button type="button" class="pill primary" id="seq-next">Start at ① →</button>
+    <span class="spacer"></span>
+    <button type="button" class="pill" id="seq-all">Show all</button>
+  </div>
+  <div class="dots" id="seq-dots" aria-label="Jump to a step"></div>
+  <div class="step-panel" aria-live="polite">
+    <div class="step-who" id="seq-who">9 steps</div>
+    <div class="step-title" id="seq-title">Follow it one step at a time</div>
+    <p id="seq-body">Press the button to move forward. Only the arrow for that step stays bold in the diagram, and an explanation of what happens appears here. You can also use the ← → keys.</p>
+  </div>
+</div>
+<p>④ and ⑥ call the same address but take different paths. ⑥ comes in from the internet through port 80 on the server's public IP and into the Gateway, while in ④ cert-manager makes the call from inside the cluster. The circle in the middle means the request passes through the Gateway on its way to the solver pod. ④ is a check cert-manager does on its own to avoid a wasted trip, not a step Let's Encrypt requires. If it fails, cert-manager does not move on to ⑤ and just keeps waiting. Clusters behind a home router or NAT often get stuck here, because a request sent from inside to their own public address may not make it back in (NAT hairpinning).</p>
+<p class="small-note">The ACME standard and most explanations draw the client, the CA, and the web server as separate roles. That is because the client and the web server can be different machines, for example when you run certbot on another server. When the client lives in the same cluster as the web server, as cert-manager does, grouping them on one side as in the diagram above matches the real setup better.</p>
+</section>
+
+<section>
+<div class="eyebrow">How the proof works</div>
+<h2 id="proof">What gets checked is who controls the domain right now</h2>
+<p>Let's Encrypt does not look at domain registration records (WHOIS) or ID documents. Instead, it tests <strong>whether you can make a response you chose come back when someone connects to that domain</strong>. The only people who can do that are those who can change the DNS or who run the server the DNS points to. Either one is, in effect, the owner of the domain.</p>
+
+<h3 id="anyone-can-request">Why anyone can request a certificate but others can't get yours</h3>
+<p>If someone else sends "give me a certificate for example.com", they are not turned away, and they even get a token. The request itself proves nothing. What makes the difference is <strong>who decides where Let's Encrypt goes to check</strong>. It does not ask the requester. It asks public DNS, and goes only to the address DNS gives it.</p>
+<div class="diagram seq" id="atk">
+  <svg viewBox="0 0 760 416" role="img" aria-label="Diagram of someone else and cert-manager requesting a certificate for the same domain. Let's Encrypt goes to check only my server, which is what DNS points to, so the other person's token A fails with a 404 and only my token B passes">
+    <defs>
+      <marker id="m-bad" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path class="d-head bad" d="M0,0 L10,5 L0,10 z"/></marker>
+      <marker id="m-ok" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path class="d-head ok" d="M0,0 L10,5 L0,10 z"/></marker>
+      <marker id="m-lec" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path class="d-head lec" d="M0,0 L10,5 L0,10 z"/></marker>
+      <marker id="m-ghost" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path class="d-head ghost" d="M0,0 L10,5 L0,10 z"/></marker>
+    </defs>
+
+    <rect class="d-box-bad" x="20" y="35" width="140" height="50" rx="10"/>
+    <text class="d-lane-t" x="90" y="57" text-anchor="middle">Someone else</text>
+    <text class="d-lane-s" x="90" y="74" text-anchor="middle">Got token A</text>
+    <rect class="d-box-ghost" x="600" y="35" width="140" height="50" rx="10"/>
+    <text class="d-lane-t" x="670" y="57" text-anchor="middle">Their server</text>
+    <text class="d-lane-s" x="670" y="74" text-anchor="middle">198.51.100.7 · token A</text>
+    <rect class="d-box-ok" x="20" y="300" width="140" height="50" rx="10"/>
+    <text class="d-lane-t" x="90" y="322" text-anchor="middle">Me (cert-manager)</text>
+    <text class="d-lane-s" x="90" y="339" text-anchor="middle">Got token B</text>
+    <rect class="d-box-ok" x="600" y="290" width="140" height="60" rx="10"/>
+    <text class="d-lane-t" x="670" y="314" text-anchor="middle">My server</text>
+    <text class="d-lane-s" x="670" y="332" text-anchor="middle">Only has token B path</text>
+    <rect class="d-box-dns" x="310" y="98" width="140" height="44" rx="10"/>
+    <text class="d-lane-t" x="380" y="117" text-anchor="middle">Public DNS</text>
+    <text class="d-lane-s" x="380" y="133" text-anchor="middle">example.com → mine</text>
+    <rect class="d-lane ext" x="300" y="172" width="160" height="58" rx="10"/>
+    <text class="d-lane-t" x="380" y="196" text-anchor="middle">Let's Encrypt</text>
+    <text class="d-lane-s" x="380" y="214" text-anchor="middle">"Where do I go?"</text>
+
+    <g class="step" data-step="1">
+      <text class="d-t-mute" x="90" y="108" text-anchor="middle">Request → token A</text>
+      <line class="d-arrow bad" x1="160" y1="80" x2="298" y2="182" marker-end="url(#m-bad)"/>
+      <text class="d-t-mute" x="90" y="285" text-anchor="middle">Request → token B</text>
+      <line class="d-arrow ok" x1="160" y1="310" x2="298" y2="224" marker-end="url(#m-ok)"/>
+    </g>
+    <g class="step" data-step="2">
+      <text class="d-label" x="380" y="50" text-anchor="middle">Puts token A on their own server</text>
+      <line class="d-arrow bad" x1="160" y1="60" x2="596" y2="60" marker-end="url(#m-bad)"/>
+      <text class="d-label" x="380" y="333" text-anchor="middle">Registers token B as a solver pod</text>
+      <line class="d-arrow ok" x1="160" y1="341" x2="596" y2="341" marker-end="url(#m-ok)"/>
+    </g>
+    <g class="step" data-step="3">
+      <line class="d-arrow lec" x1="380" y1="170" x2="380" y2="146" marker-start="url(#m-lec)" marker-end="url(#m-lec)"/>
+    </g>
+    <g class="step" data-step="4">
+      <path class="d-arrow ghost" d="M460 186 H640 V91" marker-end="url(#m-ghost)"/>
+      <text class="d-label" x="550" y="178" text-anchor="middle">No reason to go there</text>
+      <text class="d-x" x="652" y="140">✗</text>
+    </g>
+    <g class="step" data-step="5">
+      <path class="d-arrow lec" d="M460 214 H700 V286" marker-end="url(#m-lec)"/>
+      <text class="d-label" x="575" y="234" text-anchor="middle">Only where DNS points</text>
+    </g>
+    <g class="step" data-step="6">
+      <rect class="d-pill-bad" x="590" y="360" width="160" height="22" rx="11"/>
+      <text class="d-t-bad" x="670" y="375" text-anchor="middle">GET …/A → 404, fail</text>
+      <rect class="d-pill-ok" x="590" y="388" width="160" height="22" rx="11"/>
+      <text class="d-t-ok" x="670" y="403" text-anchor="middle">GET …/B → OK, pass</text>
+    </g>
+  </svg>
+</div>
+<div class="stepper" id="atk-stepper">
+  <div class="step-nav">
+    <button type="button" class="pill" id="atk-prev" disabled>← Back</button>
+    <span class="count" id="atk-count">All</span>
+    <button type="button" class="pill primary" id="atk-next">Start at ① →</button>
+    <span class="spacer"></span>
+    <button type="button" class="pill" id="atk-all">Show all</button>
+  </div>
+  <div class="dots" id="atk-dots" aria-label="Jump to a step"></div>
+  <div class="step-panel" aria-live="polite">
+    <div class="step-who" id="atk-who">6 steps</div>
+    <div class="step-title" id="atk-title">Follow it one step at a time</div>
+    <p id="atk-body">Press the button to move forward. Only the arrows for that step stay bold, and an explanation shows where the other person's request and mine part ways.</p>
+  </div>
+</div>
+<p>For both requests, the place Let's Encrypt visits is the same: my server. My server only knows the path for token B, which my cert-manager registered, so it has no way to answer for the other person's token A. It works like SMS verification. You can type in someone else's number, but the code goes to the phone in the carrier's records. Here, DNS is the carrier's records and my server is the phone.</p>
+<p>To get a certificate, an outsider would have to take over the path Let's Encrypt follows. They would have to break into the DNS provider account and change the DNS, break into my server, or intercept traffic somewhere along the internet route. The first two mean they already have the domain in their hands, and the last one is countered by "Checks from multiple locations" below.</p>
+
+<div class="proof">
+  <div class="proof-cap">This is the path a request to example.com takes before it gets a response. You have to be able to change one of these points to decide what the response says.</div>
+  <div class="chain">
+    <div class="node"><b>DNS</b><span>A record → 203.0.113.10</span></div>
+    <div class="arr" aria-hidden="true">→</div>
+    <div class="node"><b>Server public IP :80</b><span>Passed to the cluster by a load balancer or port forwarding</span></div>
+    <div class="arr" aria-hidden="true">→</div>
+    <div class="node"><b>Gateway</b><span>Sends the /.well-known/acme-challenge/… path to the solver</span></div>
+    <div class="arr" aria-hidden="true">→</div>
+    <div class="node target"><b>solver pod</b><span>Returns the key authorization value</span></div>
+  </div>
+</div>
+
+<h3 id="key-authorization">The returned value has your account key mixed in</h3>
+<p>If you only had to post the token as is, someone could spy on the token and use it to hijack the validation for their own account. So the response includes <strong>a thumbprint of the ACME account's public key</strong>. Even if someone else sees the same file, it is useless for their account.</p>
+<div class="proof">
+  <div class="formula" aria-label="Parts of the key authorization: token, a dot, account public key thumbprint">
+    <div class="part lec">Token<small>Let's Encrypt issues a random one per domain</small></div>
+    <div class="op" aria-hidden="true">+ "." +</div>
+    <div class="part ours">Account public key thumbprint (SHA-256)<small>Computed from my ACME account key</small></div>
+    <div class="part result">= key authorization<small>Let's Encrypt checks that the value it receives matches "the token I gave + this account's thumbprint"</small></div>
+  </div>
+  <dl class="where">
+    <dt>HTTP-01</dt><dd>Serve this value as is at <code>http://DOMAIN/.well-known/acme-challenge/&lt;TOKEN&gt;</code> (proves you control the server)</dd>
+    <dt>DNS-01</dt><dd>Put the SHA-256 hash of this value in the <code>_acme-challenge.DOMAIN</code> TXT record (proves you control the DNS)</dd>
+  </dl>
+</div>
+<p>After validation passes, the request for the certificate itself (submitting the CSR) is also accepted only if it is signed with the same account key. So only the account that passed validation can get a certificate for that domain.</p>
+
+<h3 id="defenses">What makes it hard to cheat</h3>
+<ul class="facts three">
+  <li><b>Checks from multiple locations</b><span>Servers in different regions fetch the same URL. Even if one route is hijacked, the other locations will catch it</span></li>
+  <li><b>CAA record</b><span>If your DNS says "only letsencrypt.org may issue for this domain", other CAs must refuse. This is optional</span></li>
+  <li><b>Public record (CT logs)</b><span>Every issued certificate is recorded in public logs. Search for example.com on crt.sh and you will see all the certificates issued for that domain</span></li>
+</ul>
+<div class="warn">The limits come from the same principle. It only looks at "do you control it now", so anyone who takes over your DNS provider account or your server can also get a certificate the normal way. What Let's Encrypt prevents is someone obtaining a certificate for a domain that isn't theirs. It cannot prevent your own accounts from being compromised. The real line of defense is securing your DNS provider account and checking CT logs.</div>
+</section>
+
+<section>
+<div class="eyebrow">Challenge types</div>
+<h2 id="challenges">Three ways to validate</h2>
+<div class="scroll">
+<table>
+  <thead><tr><th>Method</th><th>How you prove it</th><th>Requirements</th><th>Wildcard</th></tr></thead>
+  <tbody>
+    <tr><td>HTTP-01<span class="tag">Most common</span></td><td>Serve the value at <code>http://DOMAIN/.well-known/acme-challenge/TOKEN</code></td><td>Port 80 must be reachable from outside</td><td class="no">No</td></tr>
+    <tr><td>DNS-01</td><td>Put the value in the <code>_acme-challenge.DOMAIN</code> TXT record</td><td>An API token for your DNS provider (Cloudflare, etc.). The server does not need to be open to the outside</td><td class="yes">Yes</td></tr>
+    <tr><td>TLS-ALPN-01</td><td>Present a special certificate in the TLS handshake on port 443</td><td>Port 443 and a server that supports it (rarely used)</td><td class="no">No</td></tr>
+  </tbody>
+</table>
+</div>
+</section>
+
+<section>
+<div class="eyebrow">Lifetime and renewal</div>
+<h2 id="lifetime">With a 90-day lifetime, automatic renewal is the key</h2>
+<p>The lifetime is short on purpose. If a key leaks, the damage does not last long, and because it is hard to keep up without automation, it also pushes people to automate. Unless you configure it otherwise, cert-manager renews <strong>when 2/3 of the lifetime has passed</strong>.</p>
+<div class="life" aria-label="Comparison of certificate lifetimes and renewal points, horizontal axis 0–90 days">
+  <div class="legend"><span><i class="l-ok"></i>Normal use</span><span><i class="l-renew"></i>Renewal window (cert-manager issues a new one)</span></div>
+  <div class="life-row">
+    <div class="life-name">Current default<span>90 days</span></div>
+    <div class="track"><div class="bar" style="width:66.67%"></div><div class="renew" style="left:66.67%;width:33.33%"></div></div>
+  </div>
+  <div class="life-row">
+    <div class="life-name">Planned Feb 2027<span>64 days</span></div>
+    <div class="track"><div class="bar" style="width:47.41%"></div><div class="renew" style="left:47.41%;width:23.70%"></div></div>
+  </div>
+  <div class="life-row">
+    <div class="life-name">Planned Feb 2028<span>45 days</span></div>
+    <div class="track"><div class="bar" style="width:33.33%"></div><div class="renew" style="left:33.33%;width:16.67%"></div></div>
+  </div>
+  <div class="axis" aria-hidden="true"><span style="left:0">0 days</span><span style="left:33.33%">30</span><span style="left:66.67%">60</span><span style="left:100%">90 days</span></div>
+</div>
+<div class="hi">In 2025, Let's Encrypt announced that it would shorten the lifetime in stages. The schedule may change, so check the official blog before each change takes effect. If you use a client that renews in proportion to the lifetime, as cert-manager does, there is nothing to change.</div>
+<p>Expiration notice emails also ended in 2025. You will not get a "your certificate is about to expire" email at the address registered with your ACME account, so to find out whether renewal has stopped, you have to look at the READY value in <code>kubectl get certificate</code> or use monitoring.</p>
+</section>
+
+<section>
+<div class="eyebrow">Limits</div>
+<h2 id="limits">Things that save you trouble if you know them</h2>
+<ul class="facts">
+  <li><b>Issuance limits</b><span>50 new certificates per week per registered domain (example.com), and 5 per week for certificates with exactly the same set of domains</span></li>
+  <li><b>Failed validation limit</b><span>If validation for the same domain fails 5 times in an hour, you are blocked for a while. Use staging when you are trying out different settings</span></li>
+  <li><b>Staging environment</b><span>It signs with a fake root, so browsers do not trust it, but the limits are much more generous. Just change the ACME server address to the staging one</span></li>
+  <li><b>Domains per certificate</b><span>One certificate can hold up to 100 SANs</span></li>
+</ul>
+</section>
+
+<section>
+<div class="eyebrow">Terms</div>
+<h2 id="glossary">Glossary</h2>
+<dl class="gloss">
+  <dt>CA</dt><dd>Certificate authority. It holds a root certificate that browsers and operating systems trust, and the padlock appears only for certificates it has signed</dd>
+  <dt>ISRG</dt><dd>The US nonprofit that runs Let's Encrypt. Its root certificates are named ISRG Root X1 and X2</dd>
+  <dt>ACME</dt><dd>The standard protocol for requesting, validating, and issuing certificates through an API. Clients include cert-manager, certbot, and Caddy</dd>
+  <dt>DV</dt><dd>Domain Validation. A certificate for which only domain control was checked</dd>
+  <dt>SAN</dt><dd>Subject Alternative Name. The list of domains in a single certificate</dd>
+  <dt>CSR</dt><dd>Certificate signing request. A file with your public key and domains that you send to the CA</dd>
+</dl>
+</section>
+
+<section class="refs">
+<h2 id="refs">References</h2>
+<ul>
+  <li><a href="https://letsencrypt.org/docs/">Let's Encrypt documentation</a></li>
+  <li><a href="https://cert-manager.io/docs/configuration/acme/">cert-manager ACME documentation</a></li>
+</ul>
+</section>
+
+
+<script>
+(function () {
+  var SEQ_STEPS = [
+    { who: "cert-manager → Let's Encrypt", title: "① Register account + order",
+      body: "The first time only, cert-manager creates an ACME account key and registers it with Let's Encrypt. The key is kept in a Secret in the cluster. Then it sends an order saying \"I want a certificate for example.com and www.example.com\". Every request from here on is signed with this account key.",
+      aside: "Anyone can make a request. Nothing has been proven so far." },
+    { who: "Let's Encrypt → cert-manager", title: "② Challenge token per domain",
+      body: "Let's Encrypt hands out one random token per domain. It is an assignment: \"show this token at that domain and I will accept that you control it\".",
+      aside: "Someone else who requests the same domain also gets a token. Getting one and showing it are two different things." },
+    { who: "cert-manager → Gateway → solver pod", title: "③ Create solver pod + add HTTPRoute",
+      body: "For each token, cert-manager starts a throwaway solver pod and attaches an HTTPRoute to the Gateway that sends the path <code>/.well-known/acme-challenge/&lt;TOKEN&gt;</code> to that pod. The solver pod responds with the token + \".\" + the account key thumbprint.",
+      aside: "The rule matches the exact path, so it is chosen ahead of the 80→443 redirect." },
+    { who: "cert-manager ⇢ Gateway ⇢ solver pod", title: "④ Self-check",
+      body: "Before telling Let's Encrypt, cert-manager calls the URL itself to confirm that the right value comes back. If the cluster is behind a home router or NAT, a request sent from inside to its own public IP may not make it back in (NAT hairpinning), and things can get stuck here. In that case, pointing the domain to the internal Gateway service in the cluster DNS fixes it.",
+      aside: "If this fails, cert-manager does not tell Let's Encrypt and just keeps retrying. So if a certificate stays pending, suspect this step first." },
+    { who: "cert-manager → Let's Encrypt", title: "⑤ Ready, please validate",
+      body: "Once the self-check passes, cert-manager tells Let's Encrypt \"the token is in place, please check it\".",
+      aside: "Failures from here on count toward the Let's Encrypt failure limit (5 per hour)." },
+    { who: "Let's Encrypt → server :80 → Gateway → solver pod", title: "⑥ Validation by Let's Encrypt",
+      body: "Let's Encrypt looks up public DNS itself and comes to the public IP of the server the domain points to. It gets the value from the solver pod through port 80 and the Gateway, and checks that it matches the token it gave + this account's key thumbprint. Servers in several regions check at the same time.",
+      aside: "Every domain in the order has to pass before the next step. If even one fails, the whole order fails." },
+    { who: "cert-manager → Let's Encrypt", title: "⑦ Submit CSR",
+      body: "cert-manager creates a private key for the certificate and sends a CSR containing its public key and the list of domains. This request is also signed with the account key, so only the very account that passed validation can get the certificate.",
+      aside: "The certificate key is separate from the account key. The account key is for talking to Let's Encrypt, and the certificate key is for TLS with visitors." },
+    { who: "Let's Encrypt → cert-manager", title: "⑧ Signed certificate",
+      body: "Let's Encrypt returns a certificate signed by its intermediate certificate. cert-manager cleans up the solver pod and HTTPRoute, which are no longer needed.",
+      aside: "The issued certificate goes into the public record (CT logs) at this point. You can see it on crt.sh." },
+    { who: "cert-manager → Gateway", title: "⑨ Save Secret, use on 443",
+      body: "The certificate and private key are stored in the TLS Secret named in the Certificate resource. The https listener on the Gateway references this Secret, so it picks up the new certificate.",
+      aside: "About 60 days later (2/3 of the lifetime), cert-manager goes through the same process again from the start." }
+  ];
+  var ATK_STEPS = [
+    { who: "Someone else · cert-manager → Let's Encrypt", title: "① Both request the same domain",
+      body: "Someone else and my cert-manager both request a certificate for example.com. Let's Encrypt accepts both and gives each a different token (A and B).",
+      aside: "At this step, it does not ask whether the requester is the real owner." },
+    { who: "Someone else → their server · cert-manager → my server", title: "② Each puts up their token",
+      body: "The other person puts token A on their own server, 198.51.100.7, and cert-manager registers token B with my solver pod. Both can say \"it is in place\".",
+      aside: "The other person has no way to add a path on my server. They can only put it on their own." },
+    { who: "Let's Encrypt ↔ public DNS", title: "③ It asks DNS where to go",
+      body: "Let's Encrypt does not ask the requester which address to check. It asks public DNS directly, and DNS returns my server's address (203.0.113.10), as registered by the domain owner.",
+      aside: "Only someone with the DNS provider account can change this answer." },
+    { who: "Let's Encrypt ⇢ their server (never goes)", title: "④ It does not go to their server",
+      body: "198.51.100.7 is not in the DNS answer, so Let's Encrypt has no reason to go there. However well token A is set up, nobody comes to look at it." },
+    { who: "Let's Encrypt → my server :80", title: "⑤ To my server, where DNS points",
+      body: "Both requests lead to the same place, port 80 on my server, where Let's Encrypt fetches each token path, <code>/.well-known/acme-challenge/A</code> and <code>…/B</code>.",
+      aside: "Servers in several regions come at the same time, so hijacking a single internet route does not help." },
+    { who: "My server's response", title: "⑥ Result",
+      body: "The path <code>…/A</code> was never registered, so it returns a 404 and the other person's validation fails. For <code>…/B</code>, the solver pod returns the value and it passes.",
+      aside: "To succeed, an outsider would have to change the DNS or break into my server. That is the same as already having the domain in their hands." }
+  ];
+  var MARKS = ["①","②","③","④","⑤","⑥","⑦","⑧","⑨"];
+
+  function setup(prefix, STEPS) {
+    var seq = document.getElementById(prefix);
+    var stepper = document.getElementById(prefix + "-stepper");
+    if (!seq || !stepper) return;
+    var $ = function (n) { return document.getElementById(prefix + "-" + n); };
+    var groups = seq.querySelectorAll(".step");
+    var prev = $("prev"), next = $("next"), all = $("all"), count = $("count");
+    var who = $("who"), title = $("title"), body = $("body"), dotsBox = $("dots");
+    var intro = { who: who.textContent, title: title.textContent, body: body.innerHTML };
+    var dots = STEPS.map(function (_, i) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "pill";
+      b.textContent = MARKS[i];
+      b.setAttribute("aria-label", "Go to step " + (i + 1));
+      b.addEventListener("click", function () { go(i + 1); });
+      dotsBox.appendChild(b);
+      return b;
+    });
+    var cur = 0;
+
+    function go(n) {
+      cur = Math.max(0, Math.min(STEPS.length, n));
+      seq.classList.toggle("stepping", cur > 0);
+      groups.forEach(function (g) {
+        var k = Number(g.getAttribute("data-step"));
+        g.classList.toggle("cur", k === cur);
+        g.classList.toggle("done", k < cur);
+      });
+      dots.forEach(function (d, i) {
+        if (i + 1 === cur) d.setAttribute("aria-current", "step"); else d.removeAttribute("aria-current");
+        d.classList.toggle("done", i + 1 < cur);
+      });
+      prev.disabled = cur === 0;
+      if (cur === 0) {
+        count.textContent = "All";
+        next.textContent = "Start at ① →";
+        who.textContent = intro.who; title.textContent = intro.title; body.innerHTML = intro.body;
+        return;
+      }
+      var s = STEPS[cur - 1];
+      count.textContent = cur + " / " + STEPS.length;
+      next.textContent = cur === STEPS.length ? "Start over" : "Next →";
+      who.textContent = s.who;
+      title.textContent = s.title;
+      body.innerHTML = s.body + (s.aside ? '<span class="aside">' + s.aside + "</span>" : "");
+    }
+
+    prev.addEventListener("click", function () { go(cur - 1); });
+    next.addEventListener("click", function () { go(cur === STEPS.length ? 0 : cur + 1); });
+    all.addEventListener("click", function () { go(0); });
+    stepper.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowRight") { e.preventDefault(); go(cur === STEPS.length ? cur : cur + 1); }
+      if (e.key === "ArrowLeft") { e.preventDefault(); go(cur - 1); }
+    });
+  }
+
+  setup("seq", SEQ_STEPS);
+  setup("atk", ATK_STEPS);
+})();
+</script>
+</body>
+</html>
