@@ -30,7 +30,7 @@ IT 블로그. Next.js 16 App Router 의 정적 내보내기(`output: 'export'`)�
 npm run dev          # 개발 서버 (포트 3000)
 npm run check        # 타입 검사 (lint 스크립트는 없다)
 npm run check:quiz   # 퀴즈 검사
-npm run build        # 생성 스크립트 4개 → next build → out/
+npm run build        # 생성 스크립트 4개 → next build → 영문 HTML 의 lang 고치기 → out/
 npm start            # out/ 미리보기 (포트 3000)
 
 node scripts/translate/find.mjs                                    # 영문 파일이 없는 글과 번역 PR 상태
