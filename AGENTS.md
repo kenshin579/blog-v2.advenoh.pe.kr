@@ -20,6 +20,7 @@ IT 블로그. Next.js 16 App Router 의 정적 내보내기(`output: 'export'`)�
 | 빌드 때 도는 생성기 (manifest, 검색 색인, RSS, 자산 복사) | `scripts/` |
 | 영어 번역 도구 | `scripts/translate/` |
 | 인기 검색어 | `config/popular-searches.ts` (손으로 고른다) |
+| 광고가 나오는 자리 | `config/ads.ts` (애드센스의 자동 광고 설정은 다른 사이트와 함께 쓰므로 여기서 정한다) |
 | 외부 서비스 호출 (챗봇, 명언 위젯) | `lib/chat-api.ts`, `lib/inspireme.ts` |
 | 주소 옮김(301)과 응답 머리글 | `cloudflare/_redirects`, `cloudflare/_headers` |
 | 디자인 지침 | `design_guidelines.md` |

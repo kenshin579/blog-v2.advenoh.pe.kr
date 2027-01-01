@@ -1,3 +1,5 @@
+import { AdSlot } from '@/components/ad-slot';
+import { ADS } from '@/config/ads';
 import type { TOCItem } from '@/lib/markdown';
 import type { Lang } from '@/lib/i18n/lang';
 import { ArticleBody } from './article-body';
@@ -35,6 +37,7 @@ export function ArticleLayout({ html, toc, lang }: ArticleLayoutProps) {
       <div className="article-layout__grid xl:grid xl:grid-cols-[1fr_240px] xl:gap-10">
         <article className="article-layout__body prose-bento mx-auto max-w-prose xl:mx-0">
           <ArticleBody html={html} lang={lang} />
+          {ADS.article && <AdSlot unit={ADS.article} lang={lang} className="mt-12 max-w-prose" />}
         </article>
 
         {hasToc && (
