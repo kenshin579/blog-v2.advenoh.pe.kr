@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Script from 'next/script';
 import './globals.css';
 import { ThemeProvider } from '@/components/theme-provider';
+import { HtmlLang } from '@/components/html-lang';
 import { LangRedirect } from '@/components/lang-redirect';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
@@ -118,6 +119,7 @@ export default function RootLayout({
           enableSystem
           disableTransitionOnChange
         >
+          <HtmlLang />
           <LangRedirect />
           <div className="min-h-screen flex flex-col">
             <SiteHeader />

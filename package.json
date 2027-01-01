@@ -5,14 +5,15 @@
   "license": "MIT",
   "scripts": {
     "dev": "next dev",
-    "build": "npm run generate:manifest && npm run generate:search && npm run generate:feeds && npm run copy:assets && next build",
+    "build": "npm run generate:manifest && npm run generate:search && npm run generate:feeds && npm run copy:assets && next build && npm run set:html-lang",
     "start": "npx serve@latest out -l 3000",
     "check": "tsc",
     "check:quiz": "tsx scripts/check-quiz.ts",
     "generate:manifest": "tsx scripts/generate-content-manifest.ts",
     "generate:search": "tsx scripts/generate-search-index.ts",
     "generate:feeds": "tsx scripts/generate-feeds.ts",
-    "copy:assets": "tsx scripts/copy-assets.ts"
+    "copy:assets": "tsx scripts/copy-assets.ts",
+    "set:html-lang": "tsx scripts/set-html-lang.ts"
   },
   "dependencies": {
     "@radix-ui/react-accordion": "^1.2.4",
