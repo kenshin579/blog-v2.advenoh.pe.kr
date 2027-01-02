@@ -46,7 +46,6 @@ node scripts/translate/check.mjs contents/{카테고리}/{영어-slug}   # 번�
 | 글을 영어로 옮기기 | `translate-article-en` |
 | 발표용 슬라이드 만들기 | `generate-slides` |
 | 퀴즈를 쓰거나 고치기 | `generate-quiz` |
-| 커버 그림 만들기 | `generate-blog-image` |
 | 주간 IT 뉴스 쓰기, 나온 글 고치기 | `weekly-news` |
 
 ## Content Management
