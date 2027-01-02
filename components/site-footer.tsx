@@ -98,6 +98,13 @@ export function SiteFooter() {
               >
                 {t.footer.series}
               </Link>
+              {/* advenoh.pe.kr 아래 사이트가 함께 쓰는 안내 (v2.advenoh.pe.kr 저장소) */}
+              <a
+                href={lang === 'en' ? 'https://advenoh.pe.kr/privacy/' : 'https://advenoh.pe.kr/ko/privacy/'}
+                className="block text-sm text-bento-dim hover:text-bento-ink hover:underline transition-colors"
+              >
+                {t.footer.privacy}
+              </a>
             </div>
           </div>
         </div>
