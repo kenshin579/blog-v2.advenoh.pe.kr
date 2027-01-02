@@ -5,7 +5,7 @@ type Dict = {
   article: { related: string; prev: string; next: string; toc: string; wideOn: string; wideOff: string };
   posts: { all: string; categories: string };
   language: { ko: string; en: string };
-  footer: { tagline: string; categories: string; info: string; rss: string; sitemap: string; series: string };
+  footer: { tagline: string; categories: string; info: string; rss: string; sitemap: string; series: string; privacy: string };
   slides: { frameTitle: string; open: string; hint: string };
   blogHtml: { frameTitle: string; open: string };
   quiz: {
@@ -33,6 +33,7 @@ const ko: Dict = {
     rss: 'RSS',
     sitemap: '사이트맵',
     series: '시리즈',
+    privacy: '개인정보 처리 안내',
   },
   slides: {
     frameTitle: '슬라이드',
@@ -68,6 +69,7 @@ const en: Dict = {
     rss: 'RSS',
     sitemap: 'Sitemap',
     series: 'Series',
+    privacy: 'Privacy',
   },
   slides: {
     frameTitle: 'slides',
